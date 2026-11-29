@@ -10,12 +10,12 @@ import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
-import { artOf, gameData, speciesIdBySlug, spriteKey } from '../../app/renderer/core/data.mjs';
+import { artOf, gameData, speciesIdBySlug, speciesOf, spriteKey } from '../../app/renderer/core/data.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { SCHOOLING_LEVEL, settleForme, standingTypes } from '../../app/renderer/engine/forms.mjs';
 import { formeMoveNeed, itemActions, useItem } from '../../app/renderer/engine/items.mjs';
 import { availableMoves, createPokemon, evolveInto, maxHp, setMove } from '../../app/renderer/engine/pokemon.mjs';
-import { defaultAutoBattle } from '../../app/renderer/engine/session.mjs';
+import { defaultAutoBattle, Session } from '../../app/renderer/engine/session.mjs';
 import { battlerArt } from '../../app/renderer/render/battler.mjs';
 
 const ready = await useRealGameData();
@@ -39,12 +39,24 @@ function fight(player, foe = make('geodude', 20, ['defense-curl'])) {
   return new Battle({ rng: new Rng(3), player, foes: [foe], policy: defaultAutoBattle() });
 }
 
-/** @param {Record<string, number>} contents @param {any} pokemon */
-function bag(contents, pokemon) {
+/** A Calyrex's two steeds, waiting in the box. */
+const steeds = () => [make('glastrier', 70), make('spectrier', 70)];
+
+/** @param {Record<string, number>} contents @param {any} pokemon @param {any[]} [box] */
+function bag(contents, pokemon, box = []) {
   return /** @type {any} */ ({
     bag: { ...contents },
     active: pokemon,
+    box,
     machines: [],
+    storeInBox(/** @type {any} */ stored) {
+      const free = this.box.indexOf(null);
+      if (free >= 0) this.box[free] = stored;
+      else this.box.push(stored);
+      return true;
+    },
+    returnRider: Session.prototype.returnRider,
+    release: Session.prototype.release,
     countOf(slug) {
       return this.bag[slug] ?? 0;
     },
@@ -156,7 +168,7 @@ test('a fusion trades its moves, and parting forgets what the fusion brought', o
   // A Calyrex learns its steed's move, and off the steed forgets it along
   // with whatever only the rider could learn.
   const calyrex = make('calyrex', 70, ['psychic', 'giga-drain']);
-  const reins = bag({ 'reins-of-unity': 1 }, calyrex);
+  const reins = bag({ 'reins-of-unity': 1 }, calyrex, steeds());
   useItem(reins, 'reins-of-unity');
   assert.deepEqual(calyrex.moves.map((slot) => slot.move), ['psychic', 'giga-drain', 'glacial-lance']);
   setMove(calyrex, 3, 'icicle-crash');
@@ -167,7 +179,7 @@ test('a fusion trades its moves, and parting forgets what the fusion brought', o
 
   // One that knew nothing but the fusion's move remembers a Confusion.
   const lone = make('calyrex', 70, ['psychic']);
-  const lonely = bag({ 'reins-of-unity': 1 }, lone);
+  const lonely = bag({ 'reins-of-unity': 1 }, lone, steeds());
   useItem(lonely, 'reins-of-unity');
   lone.moves = [{ move: 'glacial-lance', pp: 5, ppUp: 0 }];
   useItem(lonely, 'reins-of-unity');
@@ -186,7 +198,7 @@ test('a fusion trades its moves, and parting forgets what the fusion brought', o
 test('a full moveset asks what the new move goes over, and a Rotom cannot skip it', options, () => {
   // A Calyrex with four moves may give Glacial Lance up and ride anyway…
   const calyrex = make('calyrex', 70, ['psychic', 'giga-drain', 'energy-ball', 'solar-beam']);
-  const reins = bag({ 'reins-of-unity': 1 }, calyrex);
+  const reins = bag({ 'reins-of-unity': 1 }, calyrex, steeds());
   assert.deepEqual(formeMoveNeed(reins, 'reins-of-unity'), {
     move: 'glacial-lance',
     required: false,
@@ -199,7 +211,7 @@ test('a full moveset asks what the new move goes over, and a Rotom cannot skip i
 
   // …or learn it over the move the player picked.
   const picked = make('calyrex', 70, ['psychic', 'giga-drain', 'energy-ball', 'solar-beam']);
-  useItem(bag({ 'reins-of-unity': 1 }, picked), 'reins-of-unity', { forget: 1 });
+  useItem(bag({ 'reins-of-unity': 1 }, picked, steeds()), 'reins-of-unity', { forget: 1 });
   assert.deepEqual(picked.moves.map((slot) => slot.move), ['psychic', 'glacial-lance', 'energy-ball', 'solar-beam']);
 
   // A Rotom that will not make room stays out of the appliance.
@@ -224,6 +236,59 @@ test('a full moveset asks what the new move goes over, and a Rotom cannot skip i
   useItem(catalog, 'rotom-catalog');
   assert.equal(rotom.forme ?? null, null);
   assert.deepEqual(rotom.moves.map((slot) => slot.move), ['thunder-shock']);
+});
+
+test('a Calyrex rides only a steed from the box, which leaves the box until they part', options, () => {
+  const slugs = (/** @type {any[]} */ box) => box.map((pokemon) => (pokemon ? speciesOf(pokemon.speciesId)?.slug : null));
+
+  // No steed, no ride: the reins cannot be used just now.
+  const alone = make('calyrex', 70, ['psychic']);
+  const empty = bag({ 'reins-of-unity': 1 }, alone, [make('pikachu', 30)]);
+  const refused = useItem(empty, 'reins-of-unity');
+  assert.equal(refused.ok, false);
+  assert.equal(alone.forme ?? null, null);
+  assert.match(String(refused.message), /items\.cannotUse|cannot be used|사용할 수 없/);
+  assert.equal(formeMoveNeed(empty, 'reins-of-unity'), null);
+
+  // With both, it rides Glastrier first, and Glastrier leaves the box.
+  const calyrex = make('calyrex', 70, ['psychic']);
+  const session = bag({ 'reins-of-unity': 1 }, calyrex, [make('pikachu', 30), ...steeds()]);
+  assert.equal(useItem(session, 'reins-of-unity').ok, true);
+  assert.equal(calyrex.forme, 'calyrex-ice');
+  assert.equal(speciesOf(calyrex.rider?.speciesId)?.slug, 'glastrier');
+  assert.deepEqual(slugs(session.box), ['pikachu', null, 'spectrier']);
+
+  // Then Glastrier comes back and Spectrier goes.
+  useItem(session, 'reins-of-unity');
+  assert.equal(calyrex.forme, 'calyrex-shadow');
+  assert.equal(speciesOf(calyrex.rider?.speciesId)?.slug, 'spectrier');
+  assert.deepEqual(slugs(session.box), ['pikachu', 'glastrier', null]);
+
+  // And off the steed, Spectrier is back too.
+  useItem(session, 'reins-of-unity');
+  assert.equal(calyrex.forme ?? null, null);
+  assert.equal(calyrex.rider, undefined);
+  assert.deepEqual(slugs(session.box), ['pikachu', 'glastrier', 'spectrier']);
+
+  // With only a Spectrier it rides straight to the Shadow Rider, and gets
+  // off after it rather than waiting on a Glastrier.
+  const shadow = make('calyrex', 70, ['psychic']);
+  const one = bag({ 'reins-of-unity': 1 }, shadow, [make('spectrier', 70)]);
+  useItem(one, 'reins-of-unity');
+  assert.equal(shadow.forme, 'calyrex-shadow');
+  assert.deepEqual(slugs(one.box), [null]);
+  useItem(one, 'reins-of-unity');
+  assert.equal(shadow.forme ?? null, null);
+  assert.deepEqual(slugs(one.box), ['spectrier']);
+
+  // A fused Calyrex let go of from the box leaves its steed behind.
+  const boxed = make('calyrex', 70, ['psychic']);
+  const stable = bag({ 'reins-of-unity': 1 }, boxed, [make('glastrier', 70)]);
+  useItem(stable, 'reins-of-unity');
+  stable.box.push(boxed);
+  const left = stable.release(1);
+  assert.equal(speciesOf(left?.speciesId)?.slug, 'glastrier');
+  assert.deepEqual(slugs(stable.box), ['glastrier', null]);
 });
 
 test('a variety walks in its own art, and a female in hers where her species draws one', options, () => {

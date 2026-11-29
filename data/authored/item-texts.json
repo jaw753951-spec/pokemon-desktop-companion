@@ -1,5 +1,5 @@
 {
-  "_comment": "PokeAPI가 설명문이나 한국어 이름을 싣지 않은 아이템의 설명과 이름. 게임이 데이터를 불러올 때 생성 데이터 위에 덮어쓴다(core/data.mjs). 효과는 이 게임에서 실제로 하는 일과 어긋나지 않게 쓴다. 이름은 확인된 공식 명칭만 쓴다: 로셀열매는 PokeAPI의 item_names.csv, 순백떡은 한국어 포켓몬 위키. 전설 포켓몬의 폼체인지 도구는 이 게임에서 실제로 하는 일(지니게 하면/사용하면 어떤 모습이 되는지)로 설명을 바꿔 쓴다. 원시회귀 구슬(쪽빛구슬·주홍구슬)은 본가 설명을 그대로 쓰고, 쓰고 나면 없어지는지/남는지는 적지 않는다.",
+  "_comment": "PokeAPI가 설명문이나 한국어 이름을 싣지 않은 아이템의 설명과 이름. 게임이 데이터를 불러올 때 생성 데이터 위에 덮어쓴다(core/data.mjs). 효과는 이 게임에서 실제로 하는 일과 어긋나지 않게 쓴다. 이름은 확인된 공식 명칭만 쓴다: 로셀열매는 PokeAPI의 item_names.csv, 순백떡은 한국어 포켓몬 위키. 전설 포켓몬의 폼체인지 도구는 이 게임에서 실제로 하는 일(지니게 하면/사용하면 어떤 모습이 되는지)로 설명을 바꿔 쓴다. 원시회귀 구슬(쪽빛구슬·주홍구슬)과 유대의고삐는 본가 설명을 그대로 쓰고, 쓰고 나면 없어지는지/남는지는 적지 않는다.",
   "items": {
     "booster-energy": {
       "text": {
@@ -247,12 +247,6 @@
       "text": {
         "ko": "토네로스, 볼트로스, 랜드로스, 러브로스에게 사용하면 영물폼이 된다. 한 번 더 사용하면 화신폼으로 돌아온다.",
         "en": "Use it on Tornadus, Thundurus, Landorus or Enamorus to change it into its Therian Forme; use it again to return it to its Incarnate Forme."
-      }
-    },
-    "reins-of-unity": {
-      "text": {
-        "ko": "버드렉스에게 사용할 때마다 백마 탄 모습, 흑마 탄 모습, 원래 모습 순서로 바뀐다.",
-        "en": "Each use on Calyrex makes it the Ice Rider, then the Shadow Rider, then itself again."
       }
     },
     "meteorite": {

@@ -286,8 +286,10 @@ async function openMenu(app, session, index, update, state) {
 
   if (choice === 'release') {
     if (!(await confirm(app, t('box.releaseConfirm'), { danger: true }))) return;
-    session.box[index] = null;
-    app.toast(t('box.released', { name: label }));
+    // A fused Calyrex's steed stays behind, back in the box.
+    const rider = session.release(index);
+    const back = rider ? ` ${t('items.formePartnerBack', { partner: nameOf(rider) })}` : '';
+    app.toast(`${t('box.released', { name: label })}${back}`);
     update();
   }
 }

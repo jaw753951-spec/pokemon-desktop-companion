@@ -199,6 +199,19 @@ const CROWNED_MOVES = {
   'zamazenta-crowned': { 'iron-head': 'behemoth-bash' },
 };
 
+/**
+ * The move a battler is seen to use for the one it chose: a Crowned Zacian
+ * that chose Iron Head is announced using Behemoth Blade, as the games name
+ * it. The PP still comes off the Iron Head it chose.
+ *
+ * @param {{marks: {forme?: string|null}}} battler
+ * @param {string} slug
+ */
+const crownedSlug = (battler, slug) => {
+  const crowned = CROWNED_MOVES[battler.marks.forme ?? '']?.[slug];
+  return crowned && moveOf(crowned) ? crowned : slug;
+};
+
 /** The moves the other side knows but never chooses (see `chooseMove`). */
 const FOE_NEVER_USES = new Set(['destiny-bond']);
 
@@ -2835,7 +2848,8 @@ export class Battle {
     };
     takeStance(move, moveName);
 
-    log.push({ kind: 'move', side: attacker.side, data: reappears ? { move: moveName, reveal: true } : { move: moveName } });
+    const announced = crownedSlug(attacker, moveName);
+    log.push({ kind: 'move', side: attacker.side, data: reappears ? { move: announced, reveal: true } : { move: announced } });
     if (attacker.side === 'player') this.seenMoves.add(moveName);
     const moveLogStart = log.length;
 
@@ -2857,7 +2871,7 @@ export class Battle {
       // A Me First hits half again as hard as the move it took.
       if (caller === 'me-first' && move.power) move = { ...move, power: Math.floor(move.power * 1.5) };
       takeStance(move, called);
-      log.push({ kind: 'move', side: attacker.side, data: { move: called } });
+      log.push({ kind: 'move', side: attacker.side, data: { move: crownedSlug(attacker, called) } });
     }
     this.lastMoveUsed = moveName;
     // A Sunsteel Strike or a Photon Geyser ignores the ability in its way.
@@ -3347,8 +3361,8 @@ export class Battle {
     move = { ...move, slug };
     // A Crowned Zacian's Iron Head is a Behemoth Blade, a Crowned
     // Zamazenta's a Behemoth Bash.
-    const crowned = CROWNED_MOVES[attacker.marks.forme ?? '']?.[slug];
-    if (crowned && moveOf(crowned)) move = { ...moveOf(crowned), slug: crowned };
+    const crowned = crownedSlug(attacker, slug);
+    if (crowned !== slug) move = { ...moveOf(crowned), slug: crowned };
     // A signature move is whatever type the item behind it says: an Ivy
     // Cudgel the mask, a Judgment the plate, a Multi-Attack the memory, a
     // Techno Blast the drive.

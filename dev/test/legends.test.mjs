@@ -120,6 +120,24 @@ test('a Primal orb, a rusted sword, a Z crystal take hold only in battle', optio
   zacian.heldItem = 'rusted-sword';
   assert.equal(fight(zacian).player.marks.forme, 'zacian-crowned');
 
+  // Crowned, its Iron Head is announced as the Behemoth Blade it is, and
+  // the PP still comes off the Iron Head.
+  for (const [slug, item, move] of [['zacian', 'rusted-sword', 'behemoth-blade'], ['zamazenta', 'rusted-shield', 'behemoth-bash']]) {
+    const crowned = make(slug, 60, ['iron-head']);
+    crowned.heldItem = item;
+    const battle = fight(crowned, { foes: [make('snorlax', 80, ['splash'])] });
+    const log = battle.takeTurn();
+    assert.deepEqual(
+      log.filter((entry) => entry.kind === 'move' && entry.side === 'player').map((entry) => entry.data.move),
+      [move],
+    );
+    assert.equal(crowned.moves[0].move, 'iron-head');
+    assert.equal(crowned.moves[0].pp, (moveOf('iron-head')?.pp ?? 0) - 1);
+  }
+  const plain = make('zacian', 60, ['iron-head']);
+  const uncrowned = fight(plain, { foes: [make('snorlax', 80, ['splash'])] }).takeTurn();
+  assert.equal(uncrowned.find((entry) => entry.kind === 'move' && entry.side === 'player')?.data.move, 'iron-head');
+
   // Ultra Burst needs a fused Necrozma first.
   const necrozma = make('necrozma');
   necrozma.heldItem = 'ultranecrozium-z--held';

@@ -370,6 +370,35 @@ export class Session {
     return true;
   }
 
+  /**
+   * Put the partner a Pokémon is fused with back in the box, if it has one:
+   * a Calyrex getting off its steed.
+   *
+   * @param {import('./pokemon.mjs').Pokemon} pokemon
+   * @returns {import('./pokemon.mjs').Pokemon|null} the partner put back
+   */
+  returnRider(pokemon) {
+    const rider = pokemon?.rider ?? null;
+    if (!rider) return null;
+    delete pokemon.rider;
+    this.storeInBox(rider);
+    return rider;
+  }
+
+  /**
+   * Let a Pokémon in the box go. A fused Calyrex leaves its steed behind in
+   * the box rather than taking it away too.
+   *
+   * @param {number} index
+   * @returns {import('./pokemon.mjs').Pokemon|null} the partner left behind
+   */
+  release(index) {
+    const pokemon = this.box[index];
+    if (!pokemon) return null;
+    this.box[index] = null;
+    return this.returnRider(pokemon);
+  }
+
   /** Whether the box has no room: never, since it holds as many as are caught. */
   get boxFull() {
     return false;

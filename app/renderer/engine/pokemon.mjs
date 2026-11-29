@@ -52,6 +52,8 @@ import {
  *   move some evolution counts — Rage Fist, for a Primeape
  * @property {string} [standing] the shape a key item left it in — a Sky Forme
  *   Shaymin's, a fused Necrozma's — kept until the item is used again
+ * @property {Pokemon} [rider] the partner fused into that shape, out of the
+ *   box until they part — a Calyrex's Glastrier or Spectrier
  * @property {string[]} [learned] every move it has come to be able to use, in
  *   the order it came to — the newest last; see {@link noteLearnedMoves}
  * @property {boolean} [favorite] marked a favourite in the box, which keeps

@@ -39,6 +39,7 @@ import {
   FORME_MOVE_RULES,
   formeAbility,
   nextForme,
+  partnerIndex,
   SET_FORMES,
   settleForme,
   signatureItems,
@@ -113,8 +114,12 @@ export function useItem(session, slug, choice = {}) {
   // A legendary's key item changes its shape and stays in the bag.
   if (item.use?.forme) {
     const own = speciesOf(pokemon.speciesId)?.slug ?? '';
-    const forme = nextForme(pokemon, slug);
+    const box = session.box ?? [];
+    const forme = nextForme(pokemon, slug, box);
     if (forme === false) {
+      // A Calyrex with the reins and no steed in the box to ride: the item is
+      // for it, just not now.
+      if (nextForme(pokemon, slug) !== false) return { used: false, ok: false, message: t('items.cannotUse') };
       return { used: false, ok: false, message: t('items.formeNothing', { name: nameOf(pokemon), item: label }) };
     }
     const plan = reshapeMoves(pokemon, pokemon.standing ?? own, forme ?? own, choice);
@@ -128,14 +133,27 @@ export function useItem(session, slug, choice = {}) {
         message: t('items.formeNoRoom', { name: nameOf(pokemon), move: localized(moveOf(plan.waiting)?.name, plan.waiting) }),
       };
     }
-    useFormeItem(pokemon, slug);
+    useFormeItem(pokemon, slug, box);
     pokemon.moves = plan.moves;
+    // The steed it was riding goes back to the box, and the one it rides
+    // now comes out of it.
+    const back = pokemon.rider ? session.returnRider(pokemon) : null;
+    const took = partnerIndex(box, forme);
+    const joined = took >= 0 ? box[took] : null;
+    if (joined) {
+      pokemon.rider = joined;
+      box[took] = null;
+    }
     // A nectar is drunk; a catalog or a meteorite stays in the bag.
     if (item.use.consumed) session.removeItem(slug);
     const form = speciesOf(pokemon.speciesId)?.forms?.find((entry) => entry.slug === forme);
-    const changed = form
-      ? t('items.formeChanged', { name: nameOf(pokemon), form: localized(form.name, forme ?? '') })
-      : t('items.formeReverted', { name: nameOf(pokemon) });
+    const changed = [
+      ...(back ? [t('items.formePartnerBack', { partner: nameOf(back) })] : []),
+      ...(joined ? [t('items.formePartnerJoined', { name: nameOf(pokemon), partner: nameOf(joined) })] : []),
+      form
+        ? t('items.formeChanged', { name: nameOf(pokemon), form: localized(form.name, forme ?? '') })
+        : t('items.formeReverted', { name: nameOf(pokemon) }),
+    ].join(' ');
     // What it forgot, then what it learned, in the order the games say it.
     const moves = [
       ...plan.forgot.map((move) => t('items.formeForgot', { name: nameOf(pokemon), move: localized(moveOf(move)?.name, move) })),
@@ -597,7 +615,7 @@ export function eventModifiers(session) {
 export function formeMoveNeed(session, slug) {
   const pokemon = session.active;
   if (!pokemon || !itemOf(slug)?.use?.forme) return null;
-  const forme = nextForme(pokemon, slug);
+  const forme = nextForme(pokemon, slug, session.box ?? []);
   if (forme === false) return null;
   const own = speciesOf(pokemon.speciesId)?.slug ?? '';
   const plan = reshapeMoves(pokemon, pokemon.standing ?? own, forme ?? own);

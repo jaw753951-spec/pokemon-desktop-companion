@@ -173,6 +173,32 @@ export const USE_FORMES = new Map([
 ]);
 
 /**
+ * The shapes a Pokémon only takes with another one from the box, and that
+ * one's species: a Calyrex rides its Glastrier or its Spectrier. The partner
+ * leaves the box while they are fused, carried as the Pokémon's `rider`, and
+ * comes back when they part.
+ *
+ * @type {Map<string, string>}
+ */
+export const FORME_PARTNERS = new Map([
+  ['calyrex-ice', 'glastrier'],
+  ['calyrex-shadow', 'spectrier'],
+]);
+
+/**
+ * Where in the box the partner a shape needs is: the first of its species, in
+ * box order, or -1.
+ *
+ * @param {Array<{speciesId: number}|null>} box
+ * @param {string|null|undefined} forme
+ */
+export function partnerIndex(box, forme) {
+  const partner = FORME_PARTNERS.get(forme ?? '');
+  if (!partner) return -1;
+  return box.findIndex((pokemon) => Boolean(pokemon) && speciesOf(pokemon?.speciesId)?.slug === partner);
+}
+
+/**
  * The items that put a Pokémon in one particular shape rather than stepping
  * it through several: an Oricorio drinks a nectar and dances in that
  * nectar's style. `null` is the species' own shape.
@@ -365,11 +391,13 @@ export function settleForme(pokemon) {
  *
  * @param {import('./pokemon.mjs').Pokemon} pokemon
  * @param {string} item
+ * @param {Array<{speciesId: number}|null>} [box] the box a partner is
+ *   looked for in (see `nextForme`)
  * @returns {string|null|false} the forme it is now in (null for its own), or
  *   false when the item does nothing for it
  */
-export function useFormeItem(pokemon, item) {
-  const next = nextForme(pokemon, item);
+export function useFormeItem(pokemon, item, box) {
+  const next = nextForme(pokemon, item, box);
   if (next === false) return false;
   if (next) pokemon.standing = next;
   else delete pokemon.standing;
@@ -381,12 +409,18 @@ export function useFormeItem(pokemon, item) {
  * The shape a key item would put a Pokémon in, without putting it there — so
  * what the change costs can be asked about first.
  *
+ * Given the box, a shape that needs a partner (see `FORME_PARTNERS`) is
+ * passed over while the partner is not in it: a Calyrex with only a
+ * Spectrier rides straight to its Shadow Rider, and one riding Glastrier with
+ * no Spectrier to change to gets off. Without the box, every shape is there.
+ *
  * @param {{speciesId: number, standing?: string|null}|null|undefined} pokemon
  * @param {string} item
+ * @param {Array<{speciesId: number}|null>} [box]
  * @returns {string|null|false} the forme (null for its own), or false when the
- *   item does nothing for it
+ *   item does nothing for it — a Calyrex with no steed in the box included
  */
-export function nextForme(pokemon, item) {
+export function nextForme(pokemon, item, box) {
   const species = speciesOf(pokemon?.speciesId);
   const set = SET_FORMES.get(item);
   if (set?.has(species?.slug ?? '')) {
@@ -398,7 +432,11 @@ export function nextForme(pokemon, item) {
   const cycle = USE_FORMES.get(item)?.get(species?.slug ?? '')?.filter((slug) => hasForme(species, slug));
   if (!cycle?.length) return false;
   const at = cycle.indexOf(pokemon?.standing ?? '');
-  return at < 0 ? cycle[0] : cycle[at + 1] ?? null;
+  if (!box) return at < 0 ? cycle[0] : cycle[at + 1] ?? null;
+  const next = cycle.slice(at + 1).find((forme) => !FORME_PARTNERS.has(forme) || partnerIndex(box, forme) >= 0);
+  if (next) return next;
+  // In its own shape with no partner to take, nothing happens.
+  return at < 0 ? false : null;
 }
 
 /**

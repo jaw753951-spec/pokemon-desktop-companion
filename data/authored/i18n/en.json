@@ -168,6 +168,8 @@
   "items.formeReverted": "{name} returned to its original form!",
   "items.formeNothing": "The {item} does nothing for {name}.",
   "items.formeNoRoom": "{name} has no room for {move}, so its form did not change.",
+  "items.formePartnerJoined": "{partner} came out of the box and fused with {name}!",
+  "items.formePartnerBack": "{partner} went back to the box.",
   "items.formeLearned": "{name} learned {move}!",
   "items.formeForgot": "{name} forgot {move}.",
   "items.formeGaveUp": "{name} did not learn {move}.",

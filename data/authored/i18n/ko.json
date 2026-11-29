@@ -168,6 +168,8 @@
   "items.formeReverted": "{name}이(가) 원래 모습으로 돌아왔다!",
   "items.formeNothing": "{item}은(는) {name}에게 쓸 수 없다.",
   "items.formeNoRoom": "{name}은(는) {move}을(를) 배울 자리가 없어서 모습을 바꾸지 않았다.",
+  "items.formePartnerJoined": "{partner}이(가) 박스에서 나와 {name}과(와) 합체했다!",
+  "items.formePartnerBack": "{partner}은(는) 박스로 돌아갔다.",
   "items.formeLearned": "{name}은(는) {move}을(를) 배웠다!",
   "items.formeForgot": "{name}은(는) {move}을(를) 잊어버렸다.",
   "items.formeGaveUp": "{name}은(는) {move}을(를) 배우지 않았다.",
