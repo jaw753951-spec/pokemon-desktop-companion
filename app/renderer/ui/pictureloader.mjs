@@ -78,12 +78,19 @@ export function pictureLoader(grid, row) {
     let to = spaces.length;
     // A single row — what a search can leave — is all in the window.
     if (spaces.length > row) {
+      // The stage is scaled with a transform, so the rects below come out in
+      // screen pixels while the scroll is in the grid's own: they are brought
+      // back to the grid's before the two are mixed. Mixed as they came, at
+      // twice the scale the last row was never in the stretch wanted.
+      const box = grid.getBoundingClientRect();
+      const scale = grid.offsetHeight > 0 ? box.height / grid.offsetHeight : 1;
+      if (!(scale > 0)) return [];
       const first = spaces[0].getBoundingClientRect();
-      const stride = spaces[row].getBoundingClientRect().top - first.top;
+      const stride = (spaces[row].getBoundingClientRect().top - first.top) / scale;
       if (stride <= 0) return [];
       // Where the first row sits in the scrolled content, and the stretch of
       // it wanted now.
-      const offset = first.top - grid.getBoundingClientRect().top + grid.scrollTop;
+      const offset = (first.top - box.top) / scale + grid.scrollTop;
       const top = grid.scrollTop - FETCH_AHEAD - offset;
       const bottom = grid.scrollTop + grid.clientHeight + FETCH_AHEAD - offset;
       from = Math.max(0, Math.floor(top / stride)) * row;
