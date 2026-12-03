@@ -208,6 +208,23 @@ test('rampage fatigue is one line, not two', options, () => {
   assert.ok(!log.some((entry) => entry.kind === 'message' && entry.data?.key === 'move.fatigue'), 'no second line');
 });
 
+test('a rampage that hits a Fairy type ends there, not never', options, () => {
+  const player = fixed(id('dragonite'), 60, ['outrage', 'fire-punch']);
+  const foe = fixed(id('clefable'), 100, ['defense-curl']);
+  const battle = new Battle({ rng: new Rng(11), player, foes: [foe], policy: defaultAutoBattle() });
+  // Mid-rampage, as if it had started on something else.
+  battle.player.volatile.locked = { move: 'outrage', turns: 2, started: true, paid: true };
+  battle.takeTurn();
+  assert.equal(battle.player.lastMove, 'outrage');
+  assert.equal(battle.player.volatile.locked, null, 'the lock let go');
+  const chosen = [];
+  for (let turn = 0; turn < 4 && battle.running; turn++) {
+    battle.takeTurn();
+    chosen.push(battle.player.lastMove);
+  }
+  assert.ok(chosen.some((move) => move !== 'outrage'), `stuck on it: ${chosen}`);
+});
+
 test('a used-up item comes back after the battle, but a berry eaten does not', options, () => {
   const pokemon = fixed(4, 30);
   assert.equal(restoreHeldItem(pokemon, 'focus-sash'), true);

@@ -3186,6 +3186,11 @@ export class Battle {
           this.confuse(attacker, log, { fatigue: true });
         }
       }
+    } else if (move?.rules?.selfVolatile === 'lockedmove' && attacker.volatile.locked?.move === moveName) {
+      // A rampage that came to nothing — an Outrage into a Fairy type, a
+      // Raging Fury under a Powder — is over, as a miss ends one. Left
+      // alone, the count never ran down and the lock never let go.
+      this.breakLock(attacker);
     }
     // A Dancer dances along to any dance the other side finishes.
     const dancer = this.other(attacker);
