@@ -5,8 +5,8 @@
  *   npx electron dev/tools/trailer/record.mjs --ffmpeg path/to/ffmpeg [--out trailer] [--lang en] [--only fight-1] [--stills 30]
  *     [--upright] [--no-captions] [--sound-only] [--music mus_route119]
  *     [--cut encounter [--seed 7] [--dry]]
- *     [--cut moment --plan catch|shiny|evolve|gym|road [--seed 3] [--desktop] [--companion 390] [--dry]]
- *     [--cut episode [--journey trailer/journey] [--starter Squirtle] [--catch 263,25] [--order berry,ball,battle,berry] [--whole-fights] [--no-foe-berries] [--leave-out 3] [--events 6] [--budget 42] [--dry [--advance]]]
+ *     [--cut moment --plan catch|shiny|evolve|gym|road [--seed 3] [--desktop] [--companion 390] [--swap-move sleep-powder:sludge-bomb] [--dry]]
+ *     [--cut episode [--journey trailer/journey] [--starter Squirtle] [--catch 263,25] [--order berry,ball,battle,berry] [--whole-fights] [--no-foe-berries] [--teach] [--leave-out 3] [--foe 2:37] [--events 6] [--budget 42] [--dry [--advance]]]
  *
  * Boots the game's own main-process modules (as the screenshot harness does)
  * into a hidden 1920x1080 window, hands the page to `director.js`, and
@@ -139,6 +139,12 @@ app.whenReady().then(async () => {
   // is told to go; sized again once there, it is its full size.
   window.setContentSize(size.width, size.height);
   window.webContents.on('console-message', (event) => console.log(`[page] ${/** @type {any} */ (event).message}`));
+  // A page that dies leaves the filming waiting on it for ever: stop instead
+  // (2026-12-01: a run sat three hours on a dead page).
+  window.webContents.on('render-process-gone', (_event, details) => {
+    console.error(`the page went away (${details.reason}, code ${details.exitCode}): filming stopped`);
+    app.exit(1);
+  });
   await window.loadFile(join(RENDERER_DIR, 'index.html'));
   const run = (code) => window.webContents.executeJavaScript(code, true);
   const inner = await run('[innerWidth, innerHeight]');
@@ -164,7 +170,7 @@ async function film(run, window, video) {
   const wallpaperFile = await readFile(option('--wallpaper', 'C:/Windows/Web/Wallpaper/Windows/img0.jpg')).catch(() => null);
   const wallpaper = wallpaperFile ? `data:image/jpeg;base64,${wallpaperFile.toString('base64')}` : 'none';
   const icon = `data:image/png;base64,${(await readFile(join(ROOT, 'dev', 'build', 'icon.png'))).toString('base64')}`;
-  const shots = await run(`window.__trailer.setup(${JSON.stringify({ wallpaper, icon, upright: UPRIGHT, captions: !BARE, cut: SHORT ?? 'trailer', seed: SEED, plan: PLAN, intro: DESKTOP, companion: Number(option('--companion', '0')) || null, ...(JOURNEY ? { day: JOURNEY.day, resume: Boolean(JOURNEY.save), events: Number(option('--events', '6')), budget: Number(option('--budget', '42')), starter: option('--starter', 'Squirtle'), wanted: option('--catch', '').split(',').filter(Boolean).map(Number), order: option('--order', '').split(',').filter(Boolean), wholeFights: args.includes('--whole-fights'), noFoeBerries: args.includes('--no-foe-berries'), leaveOut: option('--leave-out', '').split(',').filter(Boolean).map(Number) } : {}) })})`);
+  const shots = await run(`window.__trailer.setup(${JSON.stringify({ wallpaper, icon, upright: UPRIGHT, captions: !BARE, cut: SHORT ?? 'trailer', seed: SEED, plan: PLAN, intro: DESKTOP, companion: Number(option('--companion', '0')) || null, level: Number(option('--level', '0')) || null, wild: Number(option('--wild', '0')) || null, moves: option('--moves', '').split(',').filter(Boolean), wildMoves: option('--wild-moves', '').split(',').filter(Boolean), moveSwap: option('--swap-move', '').split(',').filter(Boolean).map((pair) => pair.split(':')), ...(JOURNEY ? { day: JOURNEY.day, resume: Boolean(JOURNEY.save), events: Number(option('--events', '6')), budget: Number(option('--budget', '42')), starter: option('--starter', 'Squirtle'), wanted: option('--catch', '').split(',').filter(Boolean).map(Number), order: option('--order', '').split(',').filter(Boolean), wholeFights: args.includes('--whole-fights'), noFoeBerries: args.includes('--no-foe-berries'), teach: args.includes('--teach'), leaveOut: option('--leave-out', '').split(',').filter(Boolean).map(Number), foeSwap: option('--foe', '').split(',').filter(Boolean).map((pair) => { const [at, species] = pair.split(':').map(Number); return { at, species }; }) } : {}) })})`);
   console.log(shots.map((shot) => `${shot.name}:${shot.frames}`).join(' '));
 
   const encoder = DRY ? null : spawn(FFMPEG, [

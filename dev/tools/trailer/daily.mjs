@@ -2,7 +2,7 @@
 /**
  * Film today's reel for the feed, whichever kind today's is.
  *
- *   node dev/tools/trailer/daily.mjs [--date 2026-11-14] [--again] [--dry] [--music mus_route119]
+ *   node dev/tools/trailer/daily.mjs [--date 2026-11-14] [--again] [--dry] [--music mus_route119] [--seed 55] [--swap-move sleep-powder:sludge-bomb]
  *   node dev/tools/trailer/daily.mjs --posted [--date 2026-11-14]
  *
  * Four days of the week are the serial — the next day of the journey
@@ -100,17 +100,19 @@ let entry;
 if (kind === 'episode') {
   if (reel?.day) rewindJourney(reel.day);
   const next = read(join(JOURNEY, 'journey.json'), { days: [] }).days.length + 1;
-  flags = ['--cut', 'episode', '--seed', '11', ...(option('--order') ? ['--order', option('--order')] : []), ...(option('--leave-out') ? ['--leave-out', option('--leave-out')] : []), ...['--whole-fights', '--no-foe-berries'].filter((flag) => args.includes(flag))];
+  flags = ['--cut', 'episode', '--seed', '11', ...(option('--order') ? ['--order', option('--order')] : []), ...(option('--leave-out') ? ['--leave-out', option('--leave-out')] : []), ...(option('--foe') ? ['--foe', option('--foe')] : []), ...['--whole-fights', '--no-foe-berries', '--teach'].filter((flag) => args.includes(flag))];
   entry = { date: DATE, kind, day: next, file: `trailer/journey/day-${pad(next, 3)}.mp4` };
 } else {
   // Counted over the reels of this kind made so far, so the scripts come round in turn.
   const count = reel?.count ?? log.reels.filter((made) => made.kind === 'moment' && made.date !== DATE).length;
-  const plan = PLANS[count % PLANS.length];
-  const seed = 3 + count * 7;
+  // `--plan catch` films a given script instead of the one due in turn.
+  const plan = option('--plan') ?? PLANS[count % PLANS.length];
+  // `--seed` films a given seed of the day's script, as when one that came off is filmed over.
+  const seed = Number(option('--seed', 0)) || 3 + count * 7;
   // The desktop opening now and then: one stand-alone reel in six, about once a fortnight.
   const desktop = count % 6 === 5;
-  flags = ['--cut', 'moment', '--plan', plan, '--seed', String(seed), ...(desktop ? ['--desktop'] : []), ...(option('--companion') ? ['--companion', option('--companion')] : [])];
-  entry = { date: DATE, kind, count, plan, seed, desktop, ...(option('--companion') ? { companion: Number(option('--companion')) } : {}), file: momentFile(plan, seed, desktop) };
+  flags = ['--cut', 'moment', '--plan', plan, '--seed', String(seed), ...(desktop ? ['--desktop'] : []), ...(option('--companion') ? ['--companion', option('--companion')] : []), ...['--level', '--wild', '--moves', '--wild-moves'].flatMap((flag) => (option(flag) ? [flag, option(flag)] : []))];
+  entry = { date: DATE, kind, count, plan, seed, desktop, ...(option('--companion') ? { companion: Number(option('--companion')) } : {}), ...(option('--level') ? { level: Number(option('--level')) } : {}), ...(option('--wild') ? { wild: Number(option('--wild')) } : {}), ...(option('--moves') ? { moves: option('--moves') } : {}), ...(option('--wild-moves') ? { wildMoves: option('--wild-moves') } : {}), file: momentFile(plan, seed, desktop) };
 }
 
 /** Where the recorder leaves a stand-alone reel. */
@@ -150,6 +152,13 @@ function film(withFlags) {
     throw new Error(`the recorder exited with ${run.status}`);
   }
   return told;
+}
+
+// A move of the companion's swapped for another (`--swap-move`), kept for a film over.
+const swapMove = option('--swap-move', reel?.swapMove);
+if (swapMove) {
+  flags.push('--swap-move', swapMove);
+  entry.swapMove = swapMove;
 }
 
 // Another of the game's songs under the road (`--music`), kept for a film over.

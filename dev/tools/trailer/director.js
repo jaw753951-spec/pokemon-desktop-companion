@@ -110,7 +110,11 @@
       audio[method] = (...args) => {
         if (method === 'playMusic') audio.wanted = args[0] ?? null;
         try { onSound?.(method, args); } catch (error) { console.error(error); }
-        if (recording && !(hushed && method === 'playCry')) audioLog.push({ t: filmTime, method, args });
+        // Buttons pressed in the one frame (a bag opened straight on a pocket)
+        // click once: their blips laid together were louder than any other
+        // sound (user, 2026-12-01).
+        const doubled = method === 'blip' && audioLog.some((entry) => entry.t === filmTime && entry.method === 'blip');
+        if (recording && !doubled && !(hushed && method === 'playCry')) audioLog.push({ t: filmTime, method, args });
         return Promise.resolve();
       };
     }
@@ -183,11 +187,57 @@
   const FLASH_FRAMES = 12;
   /** How far a shot has closed the shutter itself, 0 open to 1 shut, over whatever the cuts ask for. */
   let manualShut = 0;
+  /** Puts another species, at the same level, in a waiting foe's place (`--foe`); its own dice, so the road's are not moved. */
+  let foeSwapper = /** @type {((combatant: any, species: number) => void) | null} */ (null);
   async function scriptTurns() {
     const { Battle } = await load('./engine/battle.mjs');
+    const { createPokemon, levelOf, setMove } = await load('./engine/pokemon.mjs');
+    const { Rng } = await load('./core/rng.mjs');
+    foeSwapper = (combatant, species) => {
+      const old = combatant.pokemon;
+      const pokemon = createPokemon(new Rng(species * 7919 + levelOf(old)), species, levelOf(old));
+      pokemon.shiny = false;
+      pokemon.heldItem = journey.noFoeBerries && old.heldItem?.endsWith('-berry') ? null : old.heldItem;
+      combatant.pokemon = pokemon;
+      combatant.turn.startHp = pokemon.hp;
+    };
     if (Battle.prototype.__trailer) return;
     const take = Battle.prototype.takeTurn;
     Battle.prototype.__trailer = true;
+    // On film only: on the capture screen a big Pokémon is drawn smaller, standing where it stood,
+    // so its wings and head stay inside the phone's picture (user, 2026-12-03: Salamence was cut).
+    const { Battler } = await load('./render/battler.mjs');
+    const drawBattler = Battler.prototype.draw;
+    Battler.prototype.draw = function draw(context) {
+      if (!this.sprite || !document.querySelector('.capture-screen')) return drawBattler.call(this, context);
+      const scale = this.scale;
+      const fit = Math.min(1, CAPTURE_FIT.width / (this.sprite.width * scale), (this.y - CAPTURE_FIT.top) / (this.sprite.height * scale));
+      this.scale = scale * fit;
+      try {
+        return drawBattler.call(this, context);
+      } finally {
+        this.scale = scale;
+      }
+    };
+    // On film only (`--foe 1:58`): the lead is swapped as the battle is built, before the screen shows it;
+    // the ones after it wait for the first turn below (user, 2026-12-02: "테오키스 빼고 다른 포켓몬으로").
+    Object.defineProperty(Battle.prototype, 'foe', {
+      configurable: true,
+      get() { return this.__foe; },
+      set(combatant) {
+        // On film only (`--wild-moves dragon-claw,flamethrower`): a wild foe's moves, in order.
+        if (combatant && this.foe === undefined && !this.trainerBattle && journey.wildMoves?.length) {
+          journey.wildMoves.forEach((move, index) => setMove(combatant.pokemon, index, move));
+          if (turnLog) console.log('wild moves: ' + combatant.pokemon.moves.map((entry) => entry.move).join(','));
+        }
+        if (combatant && this.foe === undefined && this.trainerBattle && this.foeCount > 1) {
+          if (turnLog) console.log('foes: ' + [combatant, ...(this.foeQueue ?? [])].map((foe) => `${foe.pokemon.speciesId}@${levelOf(foe.pokemon)}`).join(' '));
+          const lead = journey.foeSwap.find(({ at }) => at === 1);
+          if (lead && !journey.foeSwapped && foeSwapper) foeSwapper(combatant, lead.species);
+        }
+        this.__foe = combatant;
+      },
+    });
     Battle.prototype.takeTurn = function takeTurn() {
       // A fight that has played its script is over as far as the film goes:
       // the turn after it would open with whatever the engine has queued up,
@@ -198,6 +248,16 @@
         for (const foe of [this.foe, ...(this.foeQueue ?? [])]) {
           if (foe?.pokemon.heldItem?.endsWith('-berry')) foe.pokemon.heldItem = null;
         }
+      }
+      // On film only (`--foe 2:37`): a trainer's Pokémon at a place in their party swapped for another species
+      // at the same level, before the first turn of the day's first trainer fight with that many (user, 2026-11-29).
+      if (journey.foeSwap.length && !journey.foeSwapped && this.turn === 0 && this.foeCount > 1 && foeSwapper) {
+        const line = [this.foe, ...(this.foeQueue ?? [])];
+        for (const { at, species } of journey.foeSwap) {
+          const combatant = line[at - 1];
+          if (combatant && at > 1) foeSwapper(combatant, species);
+        }
+        journey.foeSwapped = true;
       }
       if (!scripted) {
         const entries = take.call(this);
@@ -436,6 +496,10 @@
   const PHONE = { width: 540, height: 960 };
   /** The landscape frame to the phone's, for a picture that fills its height: eight screen pixels a game pixel. */
   const LOOK = 2;
+  /** The capture screen a little further out, so a big Pokémon's wings and head stay in the picture (user, 2026-12-03); 1.78 is as far as the frame's height allows. */
+  const CAPTURE_LOOK = 1.8;
+  /** The most a Pokémon on the capture screen may take up, in field pixels (240x135): as wide as the phone's picture there, less a margin, and its top clear of the name. */
+  const CAPTURE_FIT = { width: 64, top: 14 };
   /** Where the two sides of a battle stand, as shares of the frame's width. */
   const FOE_SIDE = 0.72;
   const PLAYER_SIDE = 0.28;
@@ -549,14 +613,15 @@
    * Slide the frame under the phone so it looks at a point: shares of the
    * frame's width and height, kept from running past its edges.
    */
-  function aim(across, down = 0.5) {
-    const width = PHONE.width / LOOK;
-    const height = PHONE.height / LOOK;
+  function aim(across, down = 0.5, look = LOOK) {
+    const width = PHONE.width / look;
+    const height = PHONE.height / look;
     const left = Math.min(FRAME.width - width, Math.max(0, across * FRAME.width - width / 2));
     const top = Math.min(FRAME.height - height, Math.max(0, down * FRAME.height - height / 2));
     // To the screen pixel, of which there are two to the page's.
-    film.style.left = `${-Math.round(left * LOOK * 2) / 2}px`;
-    film.style.top = `${-Math.round(top * LOOK * 2) / 2}px`;
+    film.style.left = `${-Math.round(left * look * 2) / 2}px`;
+    film.style.top = `${-Math.round(top * look * 2) / 2}px`;
+    film.style.transform = `scale(${look})`;
   }
 
   /**
@@ -1575,12 +1640,24 @@
     /** Whether the other side's held berries are taken off before a fight's first turn (`--no-foe-berries`). */
     noFoeBerries: false,
     /**
+     * Whether a machine found on camera is taught there and then, through the
+     * bag, and the day's filming ends on it (`--teach`; user, 2026-12-01).
+     */
+    teach: false,
+    /** The bag being gone through to teach a machine just found, while it is. */
+    teaching: /** @type {any} */ (null),
+    /** Whether the machine has been taught, which is the day's last filmed moment. */
+    taught: false,
+    /**
      * Filmed events (counted from 1) that happen as usual but are left off the
      * film (`--leave-out 3`), from the moment the event is asked for until the
      * road crosses into another area or the next event is asked for, so the
      * rest of the day rolls out as it would have (user, 2026-11-27).
      */
     leaveOut: /** @type {number[]} */ ([]),
+    /** A trainer's Pokémon swapped for another species on film (`--foe 2:37`: the second, for a Vulpix), and whether it has been. */
+    foeSwap: /** @type {{at: number, species: number}[]} */ ([]),
+    foeSwapped: false,
     /** The area a left-out event began in, while it is being left off the film. */
     leaving: /** @type {string | null | undefined} */ (undefined),
     /** The frame the last filmed event let go of the road on, for the walk before the next. */
@@ -1649,16 +1726,18 @@
   /**
    * How long a day walks before its first event is asked for, on top of the
    * walk up to it: time to read the day's number and see who is walking.
+   * 4.5 s since 2026-11-29 (user: the first ball 3 s later).
    */
-  const FIRST_EVENT_AFTER_S = 1.5;
+  const FIRST_EVENT_AFTER_S = 4.5;
   /**
    * How long a day walks between one filmed event and the next asked for, by
    * the kind just shown (user, 2026-11-22: wider gaps; then a longer one after
    * a berry tree, a shorter one after a ball; then each a second longer;
-   * 2026-11-27: each half a second longer again).
+   * 2026-11-27: each half a second longer again; 2026-11-29: each a second
+   * longer again; 2026-12-01: a second more after a fight).
    */
-  const EVENT_GAP_S = { berry: 4.5, ball: 1.5 };
-  const eventGap = () => EVENT_GAP_S[journey.lastKind] ?? 2;
+  const EVENT_GAP_S = { berry: 5.5, ball: 2.5, battle: 4 };
+  const eventGap = () => EVENT_GAP_S[journey.lastKind] ?? 3;
   /**
    * How long a berry tree is picked, and a ball on the road opened, on film:
    * shorter than the game takes (10 s and 5 s) and filmed whole rather than
@@ -1719,7 +1798,7 @@
     journey.since = frame;
     journey.current = {
       filmed: journey.filming && !journey.away, level: await levelNow(), badges: s.badges.length, species: s.active.speciesId,
-      evolved: false, fought: false, tray: new Set(s.tray),
+      evolved: false, fought: false, tray: new Set(s.tray), bag: { ...s.bag },
     };
     if (journey.plan) {
       const step = journey.plan[journey.done];
@@ -1899,6 +1978,10 @@
           return;
         }
       }
+      if (journey.teach && !journey.plan && event.kind === 'ball') {
+        journey.teaching = await teachingFor(event, frame);
+        if (journey.teaching) return;
+      }
     }
     afterJourneyEvent(frame);
   }
@@ -1907,7 +1990,7 @@
   function afterJourneyEvent(frame) {
     journey.endedAt = frame;
     // A day asked for an order is filmed for exactly that many events, however long they take.
-    const enough = journey.order && !journey.plan ? journey.done >= journey.order.length : frameNumber / FPS >= journey.budget;
+    const enough = journey.taught || (journey.order && !journey.plan ? journey.done >= journey.order.length : frameNumber / FPS >= journey.budget);
     if (journey.filming && !journey.away && (enough || journey.done >= journey.events)) {
       journey.tail = frame;
       if (!journey.plan && SERIAL_EXTRAS) void closingCard();
@@ -1931,6 +2014,9 @@
     if (!parts.length) return;
     // Under the count of throws rather than beside it: the phone is narrow.
     if (name) name.style.top = '44px';
+    // The balls and berries up off the message box and a size larger, into the empty ground under the Pokémon (user, 2026-12-03).
+    const tray = /** @type {HTMLElement | null} */ (screen.querySelector('.capture-tray'));
+    if (tray) Object.assign(tray.style, { bottom: '104px', transform: 'scale(1.3)', transformOrigin: 'center bottom' });
     restoreToast();
     // A toast of the road still up would show under the capture screen's own line, at the game's size.
     const toast = document.getElementById('toast');
@@ -2049,6 +2135,344 @@
     journey.log.push(entry);
     console.log('capture: ' + JSON.stringify(entry));
     if (capture.throws) journey.lastKind = 'capture';
+    afterJourneyEvent(frame);
+  }
+
+  // ------------------------------------------------------------------ teaching
+
+  /** How long the road is seen between a machine found and the bag opened for it. */
+  const TEACH_AFTER_FIND_S = 1.2;
+  /** How much a step of the bag is held longer or shorter than its own time, at most. */
+  const TEACH_JITTER_S = 0.18;
+  /** The two halves of the phone the bag is shown in while a machine is taught, and their copies of it. */
+  const bagPanels = { host: /** @type {HTMLElement | null} */ (null), halves: /** @type {HTMLElement[]} */ ([]), key: '', copies: /** @type {any[]} */ ([]) };
+
+  /** How far across the bag a node of it starts, in the game's pixels. */
+  function bagLeft(node, bag) {
+    let x = 0;
+    for (let at = node; at && at !== bag; at = /** @type {HTMLElement} */ (at.offsetParent)) x += at.offsetLeft;
+    return x;
+  }
+
+  /**
+   * Where the bag is cut in two, across: its list (or the Pokémon's picture
+   * and numbers) on the left, and what the player reads and presses — the
+   * item's description and its button, the move slots — on the right.
+   */
+  function bagSplit(bag) {
+    const inspector = /** @type {HTMLElement | null} */ (bag.querySelector('.items-split > :last-child'));
+    if (inspector?.offsetWidth) return bagLeft(inspector, bag) - 3;
+    const moves = /** @type {HTMLElement | null} */ (bag.querySelector('.move-grid')?.parentElement ?? null);
+    if (moves?.offsetWidth) return bagLeft(moves, bag) - 3;
+    return 240;
+  }
+
+  /**
+   * A copy of the bag as it stands, and any window it has open, to be shown
+   * in one half of the phone: the bag cannot be in two places, so each half
+   * has its own. It is made again only when the bag changes — made every
+   * frame, the copies' drawings filled the page's memory until it died
+   * (2026-12-01) — and in between its drawings are drawn again and its lists
+   * scrolled as the bag's are.
+   */
+  function copyBag(bag, windows) {
+    const holder = document.createElement('div');
+    const look = getComputedStyle(stage());
+    Object.assign(holder.style, {
+      position: 'absolute', left: '0', top: '0', width: '480px', height: '270px', transformOrigin: 'top left', overflow: 'hidden',
+      fontFamily: look.fontFamily, fontSize: look.fontSize, color: look.color, lineHeight: look.lineHeight,
+    });
+    const pictures = [];
+    const lists = [];
+    for (const source of [bag, ...(windows ? document.querySelectorAll('.modal') : [])]) {
+      const copy = /** @type {HTMLElement} */ (source.cloneNode(true));
+      const from = [source, ...source.querySelectorAll('*')];
+      const to = [copy, ...copy.querySelectorAll('*')];
+      from.forEach((node, index) => {
+        if (node instanceof HTMLCanvasElement) pictures.push([node, to[index]]);
+        else if (/auto|scroll/.test(getComputedStyle(node).overflow)) lists.push([node, to[index]]);
+      });
+      holder.append(copy);
+    }
+    return { holder, pictures, lists };
+  }
+
+  /** What the bag shows, as words: a copy of it is made again when this changes. */
+  function bagKey(bag) {
+    return bag.innerHTML + [...document.querySelectorAll('.modal')].map((modal) => modal.outerHTML).join('');
+  }
+
+  /** A copy brought up to the bag's drawings and scrolling. */
+  function refreshCopy(copy) {
+    for (const [source, picture] of copy.pictures) {
+      const pen = picture.getContext('2d');
+      if (!pen) continue;
+      pen.clearRect(0, 0, picture.width, picture.height);
+      pen.drawImage(source, 0, 0);
+    }
+    for (const [source, list] of copy.lists) {
+      list.scrollTop = source.scrollTop;
+      list.scrollLeft = source.scrollLeft;
+    }
+  }
+
+  /**
+   * The bag in two halves, one over the other, as a fight is shown: each half
+   * of it as the game lays it out, cut rather than laid out again, as large
+   * as the phone's half allows, and still (user, 2026-12-01: "두 칸으로 나누기",
+   * after a camera panning across a whole bag with bands above and below it
+   * was not liked). A window the bag opens is shown in the lower half.
+   */
+  function frameBag(teach) {
+    const bag = /** @type {HTMLElement | null} */ (document.querySelector('.inventory-screen'));
+    if (!bag || !upright) return;
+    // The game brings a move's card into view with the browser's own scroll,
+    // which would move the bag itself inside its frame too: those are made
+    // boxes that cannot be scrolled.
+    if (!teach.clipped) {
+      teach.clipped = [];
+      for (let at = /** @type {HTMLElement | null} */ (bag); at; at = at.parentElement) {
+        teach.clipped.push([at, at.style.overflow]);
+        if (getComputedStyle(at).overflow !== 'visible') at.style.overflow = 'clip';
+        at.scrollTop = 0;
+        at.scrollLeft = 0;
+      }
+    }
+    if (!bagPanels.host) {
+      const host = document.createElement('div');
+      Object.assign(host.style, { position: 'absolute', inset: '0', zIndex: '2', display: 'none', overflow: 'hidden' });
+      // The copies live where the page's searches do not reach: found as the
+      // bag or its window, they were copied again with it, twice over each
+      // time, until the page died (2026-12-01). The game's styles go with them.
+      const room = host.attachShadow({ mode: 'open' });
+      const styles = new CSSStyleSheet();
+      styles.replaceSync([...document.styleSheets].flatMap((sheet) => { try { return [...sheet.cssRules].map((rule) => rule.cssText); } catch { return []; } }).join('\n'));
+      room.adoptedStyleSheets = [styles];
+      for (const row of [0, 1]) {
+        const half = document.createElement('div');
+        Object.assign(half.style, { position: 'absolute', left: '0', top: `${(row * PHONE.height) / 2}px`, width: `${PHONE.width}px`, height: `${PHONE.height / 2}px`, overflow: 'hidden' });
+        room.append(half);
+        bagPanels.halves.push(half);
+      }
+      phone.append(host);
+      bagPanels.host = host;
+    }
+    if (!teach.framed) {
+      const header = /** @type {HTMLElement | null} */ (bag.querySelector('.screen-header'));
+      const body = /** @type {HTMLElement | null} */ (bag.querySelector('.screen-body'));
+      const shown = (node) => { const colour = node ? getComputedStyle(node).backgroundColor : ''; return colour && colour !== 'rgba(0, 0, 0, 0)' && colour !== 'transparent' ? colour : null; };
+      const seam = shown(header) ?? '#384a63';
+      const under = shown(body) ?? shown(bag) ?? '#f4f4ef';
+      bagPanels.halves.forEach((half, row) => {
+        half.style.background = under;
+        half.style.borderTop = row ? `3px solid ${seam}` : 'none';
+        half.style.boxSizing = 'border-box';
+      });
+      bagPanels.host.style.display = 'block';
+      teach.framed = true;
+    }
+    const cut = bagSplit(bag);
+    const box = /** @type {HTMLElement | null} */ (document.querySelector('.modal .panel'));
+    // The open window, rather than the right of the bag, below.
+    const lower = box?.offsetWidth ? [bagLeft(box, /** @type {HTMLElement} */ (box.closest('.modal'))) - 6, bagLeft(box, /** @type {HTMLElement} */ (box.closest('.modal'))) + box.offsetWidth + 6] : [cut, 480];
+    const parts = [[0, cut], lower];
+    const key = bagKey(bag);
+    const fresh = key !== bagPanels.key || bagPanels.copies.length !== 2;
+    bagPanels.key = key;
+    bagPanels.halves.forEach((half, row) => {
+      const [from, to] = parts[row];
+      const across = Math.max(1, to - from);
+      const room = { width: PHONE.width, height: PHONE.height / 2 };
+      const scale = Math.min(room.height / 270, room.width / across);
+      if (fresh) {
+        // Only the lower half shows a window the bag opens, as a whole.
+        bagPanels.copies[row] = copyBag(bag, row === 1);
+        half.replaceChildren(bagPanels.copies[row].holder);
+      }
+      const copy = bagPanels.copies[row];
+      const { holder } = copy;
+      holder.style.transform = `translate(${room.width / 2 - (from + across / 2) * scale}px, ${room.height / 2 - 135 * scale}px) scale(${scale})`;
+      holder.style.clipPath = `inset(0px ${480 - to}px 0px ${from}px)`;
+      refreshCopy(copy);
+    });
+  }
+
+  /** The road again once the bag is shut. */
+  function unframeBag(teach) {
+    for (const [node, overflow] of teach?.clipped ?? []) node.style.overflow = overflow;
+    if (teach) teach.clipped = null;
+    if (!teach?.framed) return;
+    if (bagPanels.host) {
+      bagPanels.host.style.display = 'none';
+      for (const half of bagPanels.halves) half.replaceChildren();
+      bagPanels.copies = [];
+      bagPanels.key = '';
+    }
+    teach.framed = false;
+  }
+
+  /**
+   * A machine just found that the companion can learn and has not been
+   * taught, and the move it is to go over: the weakest of its own type, or
+   * the weakest of all where none is.
+   */
+  async function teachingFor(event, frame) {
+    const s = session();
+    const { gameData } = await load('./core/data.mjs');
+    const { learnsMachine } = await load('./engine/items.mjs');
+    const { name: localized } = await load('./core/i18n.mjs');
+    const data = gameData();
+    const found = Object.keys(s.bag).filter((slug) => (s.bag[slug] ?? 0) > (event.bag?.[slug] ?? 0));
+    const slug = found.find((name) => data.items[name]?.pocket === 'machines' && learnsMachine(s.active, name) && !s.machines.includes(data.items[name].move));
+    if (!slug) return null;
+    const move = data.items[slug].move;
+    const type = data.moves[move]?.type;
+    const known = s.active.moves.map((entry, index) => ({ index, move: entry.move, type: data.moves[entry.move]?.type, power: data.moves[entry.move]?.power ?? 0 }));
+    if (known.some((entry) => entry.move === move)) return null;
+    const pool = known.filter((entry) => entry.type === type).length ? known.filter((entry) => entry.type === type) : known;
+    const over = known.length < 4 ? { index: known.length } : pool.sort((a, b) => a.power - b.power)[0];
+    const name = localized(data.moves[move]?.name, move);
+    console.log(`teaching ${slug} (${move}) over slot ${over.index + 1}${over.move ? ` (${over.move})` : ''}`);
+    return { slug, move, name, use: (await load('./core/i18n.mjs')).t('items.use'), replace: (await load('./core/i18n.mjs')).t('pokemon.replaceMove'), slot: over.index, over: over.move ?? null, phase: 'open', at: frame };
+  }
+
+  /**
+   * Bring a node into view in the list it is in, and nothing more: the
+   * browser's own way scrolls every box around it too, the phone's picture
+   * among them.
+   */
+  function scrollWithin(node) {
+    for (let at = node.parentElement; at && at !== stage(); at = at.parentElement) {
+      if (at.scrollHeight <= at.clientHeight + 1) continue;
+      const { overflowY } = getComputedStyle(at);
+      if (overflowY !== 'auto' && overflowY !== 'scroll') continue;
+      // Where each is laid out, which scrolling does not change.
+      const down = (el) => {
+        let sum = 0;
+        for (let up = el; up && up !== stage(); up = /** @type {HTMLElement} */ (up.offsetParent)) sum += up.offsetTop;
+        return sum;
+      };
+      const top = down(node) - down(at) - at.clientTop;
+      if (top < at.scrollTop) at.scrollTop = top;
+      else if (top + node.offsetHeight > at.scrollTop + at.clientHeight) at.scrollTop = top + node.offsetHeight - at.clientHeight;
+      return;
+    }
+  }
+
+  /** A button whose words are exactly these, pressed. */
+  function pressText(selector, text) {
+    const node = /** @type {HTMLElement | undefined} */ ([...document.querySelectorAll(selector)].find((entry) => (entry.textContent || '').trim() === text));
+    node?.click();
+    return Boolean(node);
+  }
+
+  /**
+   * Teach the machine just found, as a player would: the bag opened, the
+   * machine found in its pocket and used, then the Pokémon's page, the slot
+   * it is to go over and the move picked from the list — each held long
+   * enough to be read — and the bag shut again.
+   */
+  async function driveTeach(frame) {
+    const teach = journey.teaching;
+    const t = (frame - teach.at) / FPS;
+    const step = (phase) => {
+      teach.phase = phase;
+      teach.at = frame;
+    };
+    const inBag = (selector) => `.inventory-screen ${selector}`;
+    const find = (selector) => /** @type {HTMLElement | null} */ (document.querySelector(selector));
+    // How long a step is held, a little more or less each time as a hand
+    // would (user, 2026-12-01: "버튼 누르는 간격에 조금씩 차이를 둬서"): the
+    // same for the same machine and step, so a take films again alike.
+    const held = (seconds) => {
+      let hash = 7;
+      for (const letter of teach.slug + teach.phase) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
+      return seconds + ((hash % 1000) / 1000 - 0.5) * TEACH_JITTER_S * 2;
+    };
+    if (teach.phase !== 'open' && teach.phase !== 'bag' && teach.phase !== 'closing') frameBag(teach);
+    if (teach.phase === 'open') {
+      // The road, and the game's word on what was found, first.
+      const told = !document.getElementById('toast')?.hidden;
+      if (t < TEACH_AFTER_FIND_S || (told && t < TEACH_AFTER_FIND_S + 2.5) || (!roadClear() && t < 8)) return;
+      // The film cuts from the road straight to the machines' pocket (user,
+      // 2026-12-01: the way there is not shown): the bag, its Items tab and
+      // the pocket are pressed in the one frame, before it is filmed.
+      teach.items = await line('inventory.items');
+      teach.machines = await line('items.pocket.machines');
+      if (!pressText('button', await line('field.inventory'))) return endTeach(frame);
+      step('bag');
+    }
+    if (teach.phase === 'bag') {
+      // The bag drawn a frame late is pressed through then.
+      if (!pressText(inBag('.tab-strip .tab'), teach.items) || !pressText(inBag('.pocket-tabs button'), teach.machines)) return t > 1 ? endTeach(frame) : undefined;
+      step('pocket');
+      frameBag(teach);
+    } else if (teach.phase === 'pocket') {
+      if (t < held(0.9)) return;
+      const row = /** @type {HTMLElement | null} */ (document.querySelector(inBag(`.item-row[data-slug="${teach.slug}"]`)));
+      if (!row) return endTeach(frame);
+      scrollWithin(row);
+      row.click();
+      step('row');
+    } else if (teach.phase === 'row') {
+      // The move the machine holds, read in the bag's own words.
+      if (t < held(1.8)) return;
+      // The item's own button, under its description: the bag also has a pocket called Use.
+      const use = /** @type {HTMLElement | undefined} */ ([...document.querySelectorAll(inBag('.items-split button'))].filter((node) => (node.textContent || '').trim() === 'Use' || (node.textContent || '').trim() === teach.use).pop());
+      if (!use) return endTeach(frame);
+      use.click();
+      step('taught');
+    } else if (teach.phase === 'taught') {
+      if (t < held(1.4)) return;
+      if (!pressText(inBag('.tab-strip .tab'), await line('inventory.pokemon'))) return endTeach(frame);
+      step('page');
+    } else if (teach.phase === 'page') {
+      if (t < held(0.8)) return;
+      const slot = /** @type {HTMLElement | undefined} */ (document.querySelectorAll(inBag('.move-slot'))[teach.slot]);
+      if (!slot) return endTeach(frame);
+      scrollWithin(slot);
+      slot.click();
+      step('slot');
+    } else if (teach.phase === 'slot') {
+      if (t < held(0.75)) return;
+      // An empty slot goes straight to the list.
+      if (!document.querySelector('.modal') && !pressText(inBag('button'), await line('pokemon.replaceMove'))) return endTeach(frame);
+      step('list');
+    } else if (teach.phase === 'list') {
+      if (t < held(1)) return;
+      const choice = /** @type {HTMLElement | undefined} */ ([...document.querySelectorAll('.modal button.slot')].find((node) => (node.textContent || '').includes(teach.name)));
+      if (!choice) return endTeach(frame);
+      scrollWithin(choice);
+      choice.click();
+      step('set');
+    } else if (teach.phase === 'set') {
+      // The new move in its slot.
+      if (t < held(1.7)) return;
+      pressText('.inventory-screen .screen-header button', await line('common.close'));
+      step('closing');
+    } else if (teach.phase === 'closing') {
+      if (document.querySelector('.inventory-screen') && t < 2) return;
+      unframeBag(teach);
+      endTeach(frame);
+    }
+  }
+
+  function endTeach(frame) {
+    const teach = journey.teaching;
+    journey.teaching = null;
+    unframeBag(teach);
+    const pokemon = session().active;
+    const taught = pokemon.moves.some((entry) => entry.move === teach.move);
+    if (!taught) console.log(`teaching ${teach.slug} stopped at ${teach.phase}`);
+    // Out of the bag whatever happened, by its own button, so the road walks on and rolls again.
+    const close = /** @type {HTMLElement | undefined} */ ([...document.querySelectorAll('.inventory-screen .screen-header button')].pop());
+    close?.click();
+    if (document.querySelector('.inventory-screen')) closeAll();
+    const entry = { kind: 'teach', filmed: true, machine: teach.slug, move: teach.move, over: teach.over, taught };
+    journey.log.push(entry);
+    console.log('teach: ' + JSON.stringify(entry));
+    journey.lastKind = 'teach';
+    journey.taught = true;
     afterJourneyEvent(frame);
   }
 
@@ -2384,10 +2808,11 @@
     });
     const big = document.createElement('div');
     big.textContent = `DAY ${journey.day}`;
-    Object.assign(big.style, { fontSize: '92px', letterSpacing: '0.02em', color: LOGO.yellow, textShadow: `${outline(6.5, LOGO.blue)}, 0 9px 0 ${LOGO.navy}` });
+    // Letters a little closer (user, 2026-12-02: "글자간 간격을 조금 붙여보자").
+    Object.assign(big.style, { fontSize: '92px', letterSpacing: '-0.02em', color: LOGO.yellow, textShadow: `${outline(6.5, LOGO.blue)}, 0 9px 0 ${LOGO.navy}` });
     const small = document.createElement('div');
     small.textContent = 'OF BECOMING CHAMPION';
-    Object.assign(small.style, { fontSize: '30px', letterSpacing: '0.04em', color: '#fff', textShadow: outline(3.5, LOGO.blue) });
+    Object.assign(small.style, { fontSize: '30px', letterSpacing: '0.01em', color: '#fff', textShadow: outline(3.5, LOGO.blue) });
     node.append(big, small);
     if (labelled && SERIAL_EXTRAS) {
       // Who is walking, at what level, and where — kept up to date as it changes.
@@ -2453,11 +2878,14 @@
     // goes as a fight, an evolution, a catch or the League opens over the
     // road, so as not to sit on them, and comes back once the road is back.
     if (journey.label) {
-      const covered = Boolean(document.querySelector('.battle-screen, .evolution-screen, .capture-screen, .league-screen, .fame-screen'));
-      const wanted = journey.filming && !covered && !holdingUp() ? 1 : 0;
+      const covered = Boolean(document.querySelector('.battle-screen, .evolution-screen, .capture-screen, .league-screen, .fame-screen, .inventory-screen'));
+      // Once a fight has been on film the label stays down for the rest of the day (user, 2026-12-02: "전투 후에 데이9 자막은 빼버리고").
+      if (journey.filming && document.querySelector('.battle-screen')) journey.labelDone = true;
+      // Gone before the bag a machine is taught in, which the film cuts to.
+      const wanted = journey.filming && !covered && !journey.teaching && !journey.labelDone && !holdingUp() ? 1 : 0;
       const step = 1 / (LABEL_FADE_S * FPS);
       // Up and waiting while a left-out event is off the film, so the film comes back to it whole.
-      if (journey.leaving !== undefined) journey.labelLevel = 1;
+      if (journey.leaving !== undefined) journey.labelLevel = journey.labelDone ? 0 : 1;
       else journey.labelLevel = wanted > (journey.labelLevel ?? 0)
         ? Math.min(wanted, (journey.labelLevel ?? 0) + step)
         : Math.max(wanted, (journey.labelLevel ?? 0) - step);
@@ -2657,6 +3085,7 @@
 
       if (journey.transition) return driveTransition(frame);
       if (journey.capture) return driveCapture(frame);
+      if (journey.teaching) return driveTeach(frame);
       if (journey.league) return driveLeague(frame);
 
       const clear = roadClear();
@@ -2674,7 +3103,7 @@
           s.eventTimer = 0;
         }
       }
-      if (journey.running || journey.over || journey.capture || !clear) return;
+      if (journey.running || journey.over || journey.capture || journey.teaching || !clear) return;
       // The walk on after the last event filmed, and then the camera is off.
       if (journey.tail >= 0) {
         if (frame - journey.tail < Math.round(tailSeconds() * FPS)) return;
@@ -2754,6 +3183,7 @@
     // On the companion on the road; on the middle of the picture for what opens over it.
     pan: () => (journey.league?.target ? journey.league.target.x : document.querySelector('.evolution-screen, .capture-screen, .league-screen, .fame-screen') ? 0.5 : PICKING_FOCUS.x),
     tilt: () => (journey.league?.target ? journey.league.target.y : document.querySelector('.evolution-screen') ? 0.62 : document.querySelector('.capture-screen') ? 0.47 : document.querySelector('.league-screen, .fame-screen') ? 0.5 : PICKING_FOCUS.y),
+    look: () => (document.querySelector('.capture-screen') ? CAPTURE_LOOK : LOOK),
     skip: () => !journey.filming || journey.cut || journey.dark || journey.leaving !== undefined,
     over: () => journey.over,
   };
@@ -2779,6 +3209,13 @@
     [816, 15], [906, 15], [909, 15], [912, 15], [92, 24], [280, 19], [403, 14], [147, 29], [443, 23], [610, 37], [633, 49],
     [246, 29], [371, 29], [744, 24], [129, 19], [63, 15], [374, 19], [436, 32], [602, 38],
   ];
+
+  /**
+   * Other balls and the catching berries in the capture screen's tray, there to be seen and not used
+   * (user, 2026-12-03); the throws stay Ultra Balls, as they were when the Ultra Ball was the likeliest.
+   */
+  const SHOWN_TRAY = { 'great-ball': 3, 'timer-ball': 2, 'silver-razz-berry': 2, 'golden-razz-berry': 1 };
+  const ULTRA_ONLY = ['ultra-ball', 'ultra-ball', 'ultra-ball', 'ultra-ball', 'ultra-ball'];
 
   /** The everyday Pokémon of the first routes, for a fight the companion is to win. */
   const ROUTE_REGULARS = [16, 19, 10, 13, 161, 163, 261, 263, 265, 396, 399, 506, 504, 519, 659, 661, 731, 734, 819, 821, 831, 915, 921];
@@ -2806,9 +3243,9 @@
     switch (name) {
       // One moment each, at the game's pace: the walk up to it, it, and the walk on.
       case 'catch':
-        return { scene: { companion, level: 18, grown: true, road, hour }, steps: [{ kind: 'wild', species: caught, catch: true }] };
+        return { scene: { companion, level: 18, grown: true, road, hour, bag: SHOWN_TRAY }, steps: [{ kind: 'wild', species: caught, catch: true, balls: ULTRA_ONLY }] };
       case 'shiny':
-        return { scene: { companion, level: 20, grown: true, road, hour }, steps: [{ kind: 'wild', species: caught, shiny: true, catch: true }] };
+        return { scene: { companion, level: 20, grown: true, road, hour, bag: SHOWN_TRAY }, steps: [{ kind: 'wild', species: caught, shiny: true, catch: true, balls: ULTRA_ONLY }] };
       case 'evolve': {
         const [species, level] = pick(MOMENT_EVOLVERS);
         return { scene: { companion: species, level, almost: true, road, hour }, steps: [{ kind: 'wild', species: pick(ROUTE_REGULARS) }] };
@@ -2875,6 +3312,15 @@
       (scene.trained.moves ?? []).forEach((move, index) => setMove(companion, index, move));
       if (scene.trained.item) companion.heldItem = scene.trained.item;
       fullyHeal(companion);
+    }
+    // The companion's moves set on film only (`--moves power-whip,sludge-bomb`), in order.
+    for (const [index, move] of (journey.moves ?? []).entries()) (await load('./engine/pokemon.mjs')).setMove(companion, index, move);
+    if (journey.moves?.length && turnLog) console.log('companion moves: ' + companion.moves.map((entry) => entry.move).join(','));
+    // A move of the companion's swapped for another on film only (`--swap-move sleep-powder:sludge-bomb`), in the same slot.
+    for (const [out, into] of journey.moveSwap ?? []) {
+      const slot = companion.moves.findIndex((entry) => entry.move === out);
+      if (slot >= 0) (await load('./engine/pokemon.mjs')).setMove(companion, slot, into);
+      else console.warn(`--swap-move: the companion does not know ${out}`);
     }
     // Balls good enough to be done in a throw or two.
     s.bag['ultra-ball'] = Math.max(s.bag['ultra-ball'] ?? 0, 5);
@@ -2945,15 +3391,18 @@
     BAR,
 
     /** Boot a fresh run with Charmander on Route 101, and take the clock. */
-    async setup({ wallpaper, icon, upright: lying = false, captions: lines = true, cut = 'trailer', seed = 1, day = 1, resume = false, events = 6, budget = 42, starter = 'Squirtle', wanted = [], order = null, wholeFights = false, noFoeBerries = false, leaveOut = [], plan = 'road', intro = false, companion = null }) {
+    async setup({ wallpaper, icon, upright: lying = false, captions: lines = true, cut = 'trailer', seed = 1, day = 1, resume = false, events = 6, budget = 42, starter = 'Squirtle', wanted = [], order = null, wholeFights = false, noFoeBerries = false, teach = false, leaveOut = [], foeSwap = [], plan = 'road', intro = false, companion = null, moveSwap = [], level = null, wild = null, moves = [], wildMoves = [] }) {
       encounter.seed = seed;
-      Object.assign(journey, { day, resume, events: Math.max(events, order?.length ?? 0), budget, starter, wanted, order: order?.length ? order : null, wholeFights, noFoeBerries, leaveOut });
+      Object.assign(journey, { day, resume, events: Math.max(events, order?.length ?? 0), budget, starter, wanted, order: order?.length ? order : null, wholeFights, noFoeBerries, teach, leaveOut, foeSwap, foeSwapped: false, moves, wildMoves });
       if (cut === 'moment') {
         const script = momentPlan(plan, seed);
         // A companion asked for by name (`--companion 390`) walks as itself, not grown along its line.
         if (companion && plan !== 'showcase') Object.assign(script.scene, { companion, grown: false });
+        // `--level 55` sets the companion's level (the wild one comes out near it); `--wild 371` names who is met.
+        if (level && plan !== 'showcase') script.scene.level = level;
+        if (wild && plan !== 'showcase') for (const step of script.steps) if (step.kind === 'wild') step.species = wild;
         // All of it is filmed: a script is as long as it was written to be.
-        Object.assign(journey, { plan: script.steps, scene: script.scene, events: script.steps.length, budget: 1e9, intro });
+        Object.assign(journey, { plan: script.steps, scene: script.scene, events: script.steps.length, budget: 1e9, intro, moveSwap });
       }
       SHOTS = cut === 'episode' ? episodeShots() : cut === 'moment' ? momentShots() : CUTS[cut] ?? TRAILER;
       // The serial's first day is filmed from the choice of a partner on.
@@ -3062,7 +3511,7 @@
       const skipped = Boolean(shot.skip?.call(shot, frame));
       if (shot.skip) recording = !skipped;
       if (upright) {
-        aim(shot.pan?.call(shot, frame, counts[index]) ?? 0.5, shot.tilt?.call(shot, frame, counts[index]) ?? 0.5);
+        aim(shot.pan?.call(shot, frame, counts[index]) ?? 0.5, shot.tilt?.call(shot, frame, counts[index]) ?? 0.5, shot.look?.call(shot, frame) ?? LOOK);
         drawCaption(captions ? (shot.says?.call(shot, frame) ?? null) : null);
       }
       drawTransition(index, frame);
