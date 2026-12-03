@@ -727,6 +727,8 @@ const FORM_ONLY_ABILITIES = new Set([
   'eelevate',
   'fire-mane',
   'aura-guard',
+  // Pokémon Champions' Mega Tatsugiri, the same again.
+  'special-order',
   // Ogerpon's Embody Aspect acts only when it Terastallizes, which this game
   // does not have; the masks' own abilities stay.
   'embody-aspect',
