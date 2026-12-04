@@ -1713,10 +1713,11 @@
    */
   // A scripted step may ask for more of its fight (the gym reel, so blows are traded on film).
   const fightOpening = () => (journey.plan ? journey.plan[journey.done]?.opening ?? 16 : journey.wholeFights ? Infinity : FIGHT_OPENING_S);
-  // A day that ends on a fight walks on a while and fades out slowly (user, 2026-11-22: 1.5 s, then 2.5 s of fade).
+  // A day that ends on a fight walks on a while and fades out slowly (user, 2026-11-22: 1.5 s, then 2.5 s of fade;
+  // 2026-12-04: a second longer walk, 2.5 s).
   const endsOnFight = () => !journey.plan && journey.lastKind === 'battle';
   const fadeOutSeconds = () => (endsOnFight() ? 2.5 : FADE_OUT_S);
-  const tailSeconds = () => (endsOnFight() ? 1.5 + fadeOutSeconds() : (journey.plan ? 3 : 2.5) - (journey.lastKind === 'capture' ? CATCH_TAIL_CUT_S : 0));
+  const tailSeconds = () => (endsOnFight() ? 2.5 + fadeOutSeconds() : (journey.plan ? 3 : 2.5) - (journey.lastKind === 'capture' ? CATCH_TAIL_CUT_S : 0));
   /** How much shorter the walk out is after a catch (user, 2026-11-21: a second). */
   const CATCH_TAIL_CUT_S = 1;
   /** The film's fade from black as it opens, and to black as it closes. */
