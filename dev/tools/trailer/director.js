@@ -1018,8 +1018,10 @@
         placeStage(corner.x, corner.y, corner.scale);
       },
       // The corner the companion's window is in, and the taskbar under it.
-      pan: () => 1,
-      tilt: () => 1,
+      // Upright, it looks where the zoom's first frame does (the companion in
+      // its window), so the camera does not jump as the zoom begins.
+      pan: () => (upright ? (cornerRect().x + PICKING_FOCUS.x * 480 * cornerRect().scale) / frameWidth() : 1),
+      tilt: () => (upright ? (cornerRect().y + PICKING_FOCUS.y * 270 * cornerRect().scale) / frameHeight() : 1),
     },
     {
       name: 'zoom',
@@ -1712,7 +1714,8 @@
    * out is a little shorter than a day's.
    */
   // A scripted step may ask for more of its fight (the gym reel, so blows are traded on film).
-  const fightOpening = () => (journey.plan ? journey.plan[journey.done]?.opening ?? 16 : journey.wholeFights ? Infinity : FIGHT_OPENING_S);
+  // `--whole-fights` films a fight uncut in a stand-alone reel too (user, 2026-12-08).
+  const fightOpening = () => (journey.wholeFights ? Infinity : journey.plan ? journey.plan[journey.done]?.opening ?? 16 : FIGHT_OPENING_S);
   // A day that ends on a fight walks on a while and fades out slowly (user, 2026-11-22: 1.5 s, then 2.5 s of fade;
   // 2026-12-04: a second longer walk, 2.5 s).
   const endsOnFight = () => !journey.plan && journey.lastKind === 'battle';
@@ -1727,9 +1730,11 @@
   /**
    * How long a day walks before its first event is asked for, on top of the
    * walk up to it: time to read the day's number and see who is walking.
-   * 4.5 s since 2026-11-29 (user: the first ball 3 s later).
+   * 4.5 s from 2026-11-29 (user: the first ball 3 s later); 1 s since
+   * 2026-12-09 (user: a Pokémon in the first second; the serial's 3-second
+   * skip rate had climbed past 0.5 with the long walk in).
    */
-  const FIRST_EVENT_AFTER_S = 4.5;
+  const FIRST_EVENT_AFTER_S = 1;
   /**
    * How long a day walks between one filmed event and the next asked for, by
    * the kind just shown (user, 2026-11-22: wider gaps; then a longer one after
@@ -1876,6 +1881,8 @@
         };
       }
     }
+    // A road trainer, never a leader in their place: leaders stay away for it.
+    if (step.kind === 'trainer') s.leaderRest = Math.max(s.leaderRest ?? 0, 1);
     // A fight written out rather than fought: one blow, and it is over.
     if (step.blow) scripted = moveTurn({ move: step.blow, foeHp: 0, effectiveness: null, faint: true, won: true });
   }
@@ -3048,6 +3055,14 @@
             standing.worldX = Math.min(standing.worldX, app().scene.offset + BALL_EDGE_AHEAD + past);
             standing.phaseDuration = Math.min(standing.phaseDuration ?? Infinity, GATHER_FILMED_MS[standing.kind]);
           }
+          // The day's first event a fight: its Pokémon or trainer put just past
+          // the picture's right edge too, so the film has a Pokémon in its
+          // first seconds rather than a long walk up to it (user, 2026-12-09).
+          if ((standing.kind === 'wild' || standing.kind === 'trainer') && standing.phase === 'approach' && !standing.edged && journey.done === 0) {
+            standing.edged = true;
+            const past = Math.ceil((standing.prop?.sprite?.meta?.width ?? 48) / 2);
+            standing.worldX = Math.min(standing.worldX, app().scene.offset + BALL_EDGE_AHEAD + past);
+          }
           // Out of the Center and the building gone past the picture's left
           // edge: the walk past it is over, and the road free for what is next.
           const width = standing.prop?.sprite?.meta?.width ?? 64;
@@ -3255,6 +3270,12 @@
         // Two badges held, so the leader's team stands at 26-30 against a level 33
         // companion: a fight with blows traded, not one-hit knockouts of a level 10 team.
         return { scene: { companion, level: 33, grown: true, road, hour, badges: ['rock', 'normal'] }, steps: [{ kind: 'leader', opening: 26 }] };
+      case 'trainer':
+        // A road trainer, not a leader, met on the companion's way (user,
+        // 2026-12-06: one with two Pokémon; the game decides the party, so a
+        // seed is picked by `--dry` for a pair). Past level 17 a road trainer
+        // brings one or two.
+        return { scene: { companion, level: 30, grown: true, road, hour }, steps: [{ kind: 'trainer', opening: 26 }] };
       case 'showcase': {
         // Charmander, Charmeleon and Charizard each at a gym of its own; the
         // League walked into and won, to the Hall of Fame; and three catches —
@@ -3464,7 +3485,7 @@
       // A day of the serial is covered by its opening: the first day once its
       // partner has been looked at on the starter screen, any other once the
       // film is in from black, the companion walking under the day's number.
-      if (cut === 'episode') journey.coverAt = resume ? 2 : 2.5;
+      if (cut === 'episode') journey.coverAt = resume ? 1.2 : 2.5;
       counts = frameCounts();
       return SHOTS.map((shot, index) => ({
         name: shot.name,

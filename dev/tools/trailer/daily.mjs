@@ -109,10 +109,11 @@ if (kind === 'episode') {
   const plan = option('--plan') ?? PLANS[count % PLANS.length];
   // `--seed` films a given seed of the day's script, as when one that came off is filmed over.
   const seed = Number(option('--seed', 0)) || 3 + count * 7;
-  // The desktop opening now and then: one stand-alone reel in six, about once a fortnight.
-  const desktop = count % 6 === 5;
-  flags = ['--cut', 'moment', '--plan', plan, '--seed', String(seed), ...(desktop ? ['--desktop'] : []), ...(option('--companion') ? ['--companion', option('--companion')] : []), ...['--level', '--wild', '--moves', '--wild-moves'].flatMap((flag) => (option(flag) ? [flag, option(flag)] : []))];
-  entry = { date: DATE, kind, count, plan, seed, desktop, ...(option('--companion') ? { companion: Number(option('--companion')) } : {}), ...(option('--level') ? { level: Number(option('--level')) } : {}), ...(option('--wild') ? { wild: Number(option('--wild')) } : {}), ...(option('--moves') ? { moves: option('--moves') } : {}), ...(option('--wild-moves') ? { wildMoves: option('--wild-moves') } : {}), file: momentFile(plan, seed, desktop) };
+  // The desktop opening only when asked for with `--desktop` (user, 2026-12-09: its reels
+  // had the worst 3-second skip rates, 0.54-0.57; it was one reel in six before).
+  const desktop = args.includes('--desktop');
+  flags = ['--cut', 'moment', '--plan', plan, '--seed', String(seed), ...(desktop ? ['--desktop'] : []), ...(option('--companion') ? ['--companion', option('--companion')] : []), ...['--level', '--wild', '--moves', '--wild-moves'].flatMap((flag) => (option(flag) ? [flag, option(flag)] : [])), ...(args.includes('--whole-fights') ? ['--whole-fights'] : [])];
+  entry = { date: DATE, kind, count, plan, seed, desktop, ...(option('--companion') ? { companion: Number(option('--companion')) } : {}), ...(option('--level') ? { level: Number(option('--level')) } : {}), ...(option('--wild') ? { wild: Number(option('--wild')) } : {}), ...(option('--moves') ? { moves: option('--moves') } : {}), ...(option('--wild-moves') ? { wildMoves: option('--wild-moves') } : {}), ...(args.includes('--whole-fights') ? { wholeFights: true } : {}), file: momentFile(plan, seed, desktop) };
 }
 
 /** Where the recorder leaves a stand-alone reel. */
