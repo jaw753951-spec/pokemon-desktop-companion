@@ -116,7 +116,6 @@ export function createHud(handlers) {
       button(t('field.inventory'), handlers.onInventory, { className: 'small' }),
       button(t('field.pokedex'), handlers.onPokedex, { className: 'small' }),
       button(t('field.settings'), handlers.onSettings, { className: 'small' }),
-      button(t('friends.hud'), handlers.onFriends, { className: 'small' }),
     ]),
   ]);
 
@@ -131,6 +130,8 @@ export function createHud(handlers) {
       gap: '4px',
     },
   }, [
+    // Friends, beside the shop.
+    button(t('friends.hud'), handlers.onFriends, { className: 'small' }),
     button(t('field.shop'), handlers.onShop, { className: 'small' }),
     el('div.hud-window', { style: { padding: '2px 8px' } }, [areaLabel]),
   ]);

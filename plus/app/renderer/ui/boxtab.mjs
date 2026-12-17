@@ -83,7 +83,7 @@ export function boxTab(app, session, state) {
     const [hintText, sortButtons] = header(app, session, state, update);
     hint.textContent = hintText;
     setChildren(sort, sortButtons);
-    sort.hidden = moving !== null || !!state.onPick;
+    sort.hidden = moving !== null || !!state.onPick || !!state.trade;
     search.hidden = moving !== null;
     // Only while nothing is being moved: a Pokémon is put down in the whole box.
     const query = moving === null ? (state.boxQuery ?? '').trim() : '';
@@ -275,11 +275,22 @@ function pokemonDetails(app, session, pokemon, state, update, close) {
   }, { className });
   const stats = statsOf(pokemon);
   const moves = (pokemon.moves ?? []).filter((slot) => slot?.move);
+  // Opened from a friend trade: the one thing to do with it is put it up.
+  const trade = state.trade;
+  const tradeNote = trade ? trade.blocked?.(pokemon) ?? null : null;
+  const tradeActions = trade
+    ? el('div.box-detail-actions', {}, [
+        tradeNote
+          ? el('span.meta', { text: tradeNote })
+          : button(trade.label, () => trade.addPokemon(pokemon), { className: 'small primary' }),
+      ])
+    : null;
   return el('div', {}, [
     el('div.box-detail-title', {}, [el('strong', { text: label }), shinyMark(pokemon)]),
     path ? el('img.box-preview', { src: url('assets', path), alt: '' }) : null,
     el('div', { text: t('slot.level', { level: levelOf(pokemon) }) }),
     el('div.pokemon-types', {}, standingTypes(pokemon).map((type) => typeChip(type))),
+    tradeActions,
     el('div', { text: t('pokemon.hp') + ' ' + Math.max(0, Math.round(pokemon.hp)) + '/' + maxHp(pokemon) }),
     el('dl.box-detail-stats', {}, ['atk', 'def', 'spa', 'spd', 'spe'].flatMap((key) => [
       el('dt', { text: t('stat.' + key) }),
@@ -294,7 +305,7 @@ function pokemonDetails(app, session, pokemon, state, update, close) {
         return el('div', { text: name + ' · ' + t('move.power') + ' ' + power });
       }),
     ]),
-    el('div.box-detail-actions', {}, [
+    trade ? null : el('div.box-detail-actions', {}, [
       action('switch', t('box.switch')),
       action('move', t('box.move')),
       action('favorite', pokemon.favorite ? t('box.unfavorite') : t('box.makeFavorite')),

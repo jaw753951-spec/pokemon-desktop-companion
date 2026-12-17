@@ -1,16 +1,26 @@
 import { url } from './core/bridge.mjs';
-import { fullyHeal, levelOf, maxHp, statsOf } from './engine/pokemon.mjs';
+import { el, button as uiButton, setChildren } from './core/dom.mjs';
+import { fullyHeal, levelOf, matchesName, maxHp, maxPp, statsOf } from './engine/pokemon.mjs';
+import { experienceForLevel } from './engine/stats.mjs';
+import { FRIENDLY_MOVE } from './engine/battle.mjs';
+import { standingTypes } from './engine/forms.mjs';
 import { oneAtATime } from './engine/shop.mjs';
-import { artPath, itemOf, speciesOf, moveOf, typeEffectiveness } from './core/data.mjs';
+import { artPath, itemOf, speciesOf, moveOf } from './core/data.mjs';
 import { name as localized, language, t } from './core/i18n.mjs';
 import { boxTab } from './ui/boxtab.mjs';
 import { itemsTab } from './ui/itemstab.mjs';
+import { typeChip } from './ui/typechip.mjs';
+import { moveCard } from './ui/movecard.mjs';
 import { battleScene } from './scenes/battle.mjs';
 import { Rng } from './core/rng.mjs';
 import { normalizeAutoBattle } from './engine/session.mjs';
 import { backdropForArea } from './render/backdrop.mjs';
 
-const cmd = async x => { try { return await globalThis.pdc.friends.command(x); } catch(e) { throw Error(translateError(e.message || String(e))); } };
+// Electron wraps a main-process error as "Error invoking remote method '…': Error: …";
+// the player sees only the room's own words.
+const plainError = (text) => String(text)
+  .replace(/^Error invoking remote method '[^']*':\s*/, '').replace(/^(?:Error:\s*)+/, '').replace(/^friends:command:\s*/, '');
+const cmd = async x => { try { return await globalThis.pdc.friends.command(x); } catch(e) { throw Error(translateError(plainError(e.message || String(e)))); } };
 const translations = {"친구 대전 · 교환 (같은 네트워크)":"Friend Battle & Trade (Same Network)","한 명이 방을 만들고 친구에게 초대 코드를 보내세요.":"Create a room and send the invite code to your friend.","포켓몬 교환":"Pokémon Trade","친구 대전":"Friend Battle","1인당 판돈 (게임 머니)":"Stake per player (in-game money)","방 만들기":"Create Room","소지금이 부족합니다.":"Not enough money.","친구의 초대 코드":"Friend's invite code","참가":"Join","닫기":"Close","미선택":"Not selected","가방 · 박스":"Bag · Box","교환할 포켓몬을 선택하세요.":"Choose a Pokémon to trade.","합체한 포켓몬은 교환할 수 없습니다.":"Fused Pokémon cannot be traded.","돌아가기":"Back","초대 코드 (친구에게 전달):":"Invite code (send to your friend):","초대 코드 복사":"Copy Invite Code","초대 코드를 복사했습니다.":"Invite code copied.","친구가 방에서 나갔습니다.":"Your friend left the room.","친구 연결됨":"Friend connected","친구 연결 대기 중":"Waiting for friend","가방 박스 열기":"Open Bag Box","선택한 포켓몬 · ":"Selected Pokémon · ","교환 제안":"Offer Trade","상자에서 포켓몬을 다시 선택하세요.":"Select a Pokémon from the box again.","내 제안: ":"Your offer: "," / 친구: ":" / Friend: ","내 포켓몬":"Your Pokémon","친구 포켓몬":"Friend's Pokémon","교환 저장 완료":"Trade saved","교환 확정됨":"Trade confirmed","교환 저장":"Save Trade","친구의 확인을 기다립니다.":"Waiting for your friend to confirm.","교환 확정":"Confirm Trade","친구의 재대전 확인을 기다립니다.":"Waiting for rematch confirmation.","재대전":"Rematch","필드로 돌아오면 자동으로 시작합니다.":"The battle starts when you return to the field.","제안된 출전 수 · ":"Proposed team size · ","마리 / 판돈 ":" Pokémon / Stake ","원":" coins","출전 수를 제안하세요.":"Propose a team size.","출전 수 동의":"Agree to Team Size","상대 동의 대기 중":"Waiting for agreement","마리":" Pokémon","1인당 판돈":"Stake per player","출전 수 제안":"Propose Team Size","양쪽 동의 완료 · ":"Both agreed · ","현재 포켓몬 포함 출전 수":"Team size including current Pokémon"," (현재 포켓몬)":" (Current Pokémon)","추가 선택 ":"Additional selected ","선택 한도입니다. 선택한 포켓몬을 다시 눌러 해제하세요.":"Team is full. Click a selected Pokémon to remove it.","대전 준비":"Ready for Battle","선택한 출전 수에 맞춰 포켓몬을 골라주세요.":"Choose the agreed number of Pokémon.","판돈을 낼 소지금이 부족합니다.":"Not enough money for the stake.","친구의 준비를 기다립니다.":"Waiting for your friend to get ready.","방 나가기":"Leave Room","친구의 포켓몬 정보를 읽을 수 없습니다.":"Could not read your friend’s Pokémon data.","턴 ":"Turn ","후퇴하면 이번 대전에서 패배합니다. 후퇴할까요?":"Retreating forfeits this battle. Retreat?","친구의 행동을 기다립니다.":"Waiting for your friend’s action.","행동을 한 번 눌러 확정하세요.":"Click an action to confirm it.","자동 공격":"Auto Attack","교체할 포켓몬":"Switch Pokémon","후퇴 (패배)":"Retreat (Forfeit)","무승부":"Draw","승리!":"Victory!","패배":"Defeat","받은 포켓몬 정보 오류. 저장하지 않았습니다.":"Invalid received Pokémon. Nothing was saved.","원래 제안한 포켓몬을 찾을 수 없습니다.":"Could not find the offered Pokémon.","방이 없습니다.":"Room not found.","전투 턴 오류":"Invalid battle turn.","이미 행동을 선택했습니다.":"Action already selected.","교체 포켓몬 오류":"Invalid Pokémon selection.","재대전 요청 오류":"Invalid rematch request.","친구가 아직 연결되지 않았습니다.":"Your friend is not connected yet.","이미 제안했습니다.":"Already offered.","포켓몬 정보가 올바르지 않습니다.":"Invalid Pokémon data.","교환 준비가 필요합니다.":"Trade preparation required.","교환 기록을 찾을 수 없습니다.":"Trade record not found.","출전 수 오류":"Invalid team size.","판돈 오류":"Invalid stake.","대전 설정이 변경되었습니다.":"Battle settings changed.","대전을 시작할 수 없습니다.":"Cannot start battle.","판돈이 일치하지 않습니다.":"Stake does not match.","양쪽의 출전 수 동의가 필요합니다.":"Both players must agree to the team size.","대전 포켓몬 정보 오류":"Invalid battle Pokémon data.","알 수 없는 요청":"Unknown request.","잘못된 요청":"Invalid request.","판돈은 0~1,000,000원으로 입력하세요.":"Enter a stake from 0 to 1,000,000.","접속 코드 오류":"Invalid connection code.","요청 크기 초과":"Request too large.","접속 오류":"Connection error.","이미 사용 중인 방입니다.":"Room is already in use.","초대 코드 형식 오류":"Invalid invite code format.","먼저 방을 만들거나 참가하세요.":"Create or join a room first.","연결 오류":"Connection error.","판돈 ":"Stake ","원 · 내 소지금 ":" coins · Your balance "};
 Object.assign(translations, {
   '수량이 반영됐어요. 내용을 확인하고 다시 확정하세요.':'Quantities updated. Review the offer and confirm again.',
@@ -135,766 +145,1480 @@ function translateError(message) {
   }
   return message;
 }
+/** How long a dropped line may take to come back before the room counts the friend as gone. */
+const LINK_GRACE_MS = 20000;
+/** Whether an error is the line between the two games rather than the room saying no. */
+function linkLost(error) {
+  const text = String(error?.message ?? error);
+  return [tr('연결이 잠시 끊겼습니다. 다시 연결하는 중입니다.'), tr('친구 방에 연결할 수 없습니다. 초대 코드와 인터넷 연결을 확인하세요.'), tr('연결 오류')].includes(text)
+    || /fetch failed|timed? ?out|abort|ECONN|network/i.test(text);
+}
 function node(tag, text, cls) {
   const n = document.createElement(tag);
   if (text != null) n.textContent = text;
   if (cls) n.className = cls;
   return n;
 }
+// New strings for the friend room. English here; Japanese and Spanish in the
+// language sheets under the friends.text.N keys listed below.
+const ROOM_STRINGS = [
+  ['멀티플레이어', 'Multiplayer'],
+  ['친구 방', 'Friend Room'],
+  ['초대 코드', 'Invite code'],
+  ['복사', 'Copy'],
+  ['포켓몬 배틀', 'Pokémon Battle'],
+  ['무엇을 할까요?', 'What would you like to do?'],
+  ['친구가 들어오면 교환이나 배틀을 고를 수 있어요.', 'Once your friend joins, pick a trade or a battle.'],
+  ['친구 방으로', 'Back to Room'],
+  ['항목 추가', 'Add'],
+  ['메시지 입력', 'Type a message'],
+  ['보내기', 'Send'],
+  ['나', 'Me'],
+  ['친구', 'Friend'],
+  ['친구가 들어왔습니다.', 'Your friend joined.'],
+  ['교환 화면을 열었습니다.', 'Trade screen opened.'],
+  ['배틀 준비를 열었습니다.', 'Battle setup opened.'],
+  ['친구 방으로 돌아왔습니다.', 'Back in the room.'],
+  ['교환이 완료되었습니다.', 'Trade complete.'],
+  ['대전 결과', 'Battle result'],
+  ['친구가 대전을 마무리하는 중…', 'Waiting for your friend to finish the battle…'],
+  ['친구 화면을 기다리는 중…', 'Waiting for your friend’s screen…'],
+  ['양쪽 모두 최신 버전으로 실행해야 합니다.', 'Both players need the latest version.'],
+  ['친구 방에 연결할 수 없습니다. 초대 코드와 인터넷 연결을 확인하세요.', 'Could not reach the room. Check the invite code and your internet connection.'],
+  ['친구 연결 대기 중 · 같은 네트워크에서만 참가 가능', 'Waiting for friend · same network only'],
+  ['연결이 잠시 끊겼습니다. 다시 연결하는 중입니다.', 'The connection dropped for a moment. Reconnecting…'],
+  ['메시지를 입력하세요.', 'Type a message first.'],
+  ['조금 천천히 보내 주세요.', 'Slow down a little.'],
+  ['다른 화면으로 바뀌었습니다. 다시 시도하세요.', 'The room changed screens. Try again.'],
+  ['친구가 다른 활동을 열었습니다.', 'Your friend opened something else.'],
+  ['거래가 마무리되는 중입니다.', 'The trade is finishing.'],
+  ['대전 중에는 친구 방으로 돌아갈 수 없습니다.', 'You cannot go back during a battle.'],
+  ['더 올릴 수 없습니다.', 'The offer is full.'],
+  ['교환할 항목 고르기', 'Choose what to offer'],
+  ['배틀 룰', 'Battle rules'],
+  ['대전 형식', 'Format'],
+  ['싱글 (1 대 1)', 'Single (1 vs 1)'],
+  ['총 출전 수', 'Team size'],
+  ['엔트리 수', 'Battle entries'],
+  ['레벨', 'Level'],
+  ['그대로', 'As is'],
+  ['모두 Lv.50', 'All Lv. 50'],
+  ['모두 Lv.100', 'All Lv. 100'],
+  ['행동 대기 시간', 'Time per turn'],
+  ['전투 준비 시간', 'Team preview time'],
+  ['{seconds}초', '{seconds}s'],
+  ['지닌 도구', 'Held items'],
+  ['같은 포켓몬 중복', 'Duplicate Pokémon'],
+  ['허용', 'Allowed'],
+  ['금지', 'Banned'],
+  ['규칙 제안', 'Propose rules'],
+  ['이 규칙에 동의', 'Agree to these rules'],
+  ['규칙을 정해 제안하세요. 둘 다 동의하면 포켓몬을 등록합니다.', 'Set the rules and propose them. Once both agree, register your Pokémon.'],
+  ['호스트가 규칙을 제안했습니다. 확인하고 동의하세요.', 'The host proposed these rules. Check them and agree.'],
+  ['호스트가 규칙을 정하고 있습니다.', 'The host is setting the rules.'],
+  ['규칙은 호스트만 정할 수 있습니다.', 'Only the host can set the rules.'],
+  ['친구의 동의를 기다립니다.', 'Waiting for your friend to agree.'],
+  ['출전할 포켓몬 등록', 'Register your team'],
+  ['포켓몬 {count}마리를 고르세요. ({chosen}/{count})', 'Pick {count} Pokémon. ({chosen}/{count})'],
+  ['등록', 'Register'],
+  ['친구의 등록을 기다립니다.', 'Waiting for your friend to register.'],
+  ['팀 미리보기', 'Team preview'],
+  ['친구의 팀', 'Your friend’s team'],
+  ['내 팀', 'Your team'],
+  ['싸울 포켓몬 {count}마리를 순서대로 고르세요. 첫 번째가 선두입니다.', 'Pick {count} to battle, in order. The first one leads.'],
+  ['엔트리 확정', 'Confirm entries'],
+  ['친구의 선택을 기다립니다.', 'Waiting for your friend to choose.'],
+  ['남은 시간 {seconds}초 · 시간이 지나면 등록한 순서대로 나갑니다.', '{seconds}s left · If time runs out, your team goes in the order registered.'],
+  ['같은 포켓몬은 한 마리만 낼 수 있습니다.', 'Only one of each Pokémon may be registered.'],
+  ['대전 규칙 오류', 'Invalid battle rules.'],
+  ['엔트리 오류', 'Invalid entries.'],
+  ['다시 고르기', 'Choose again'],
+  ['기술 선택', 'Moves'],
+  ['직접 선택', 'Pick by hand'],
+  ['자동 선택', 'Automatic'],
+  ['{count}마리', '{count} Pokémon'],
+  ['내 소지금 {money}', 'Your money: {money}'],
+  ['멀티플레이어 방', 'Multiplayer Room'],
+  ['상태 확인', 'Status'],
+  ['교체', 'Switch'],
+  ['기술 확인', 'Moves'],
+  ['후퇴', 'Retreat'],
+  ['날씨', 'Weather'],
+  ['필드', 'Terrain'],
+  ['없음', 'None'],
+  ['상대', 'Opponent'],
+  ['남은 {turns}턴', '{turns} turns left'],
+  ['교환', 'Trade'],
+  ['배틀', 'Battle'],
+  ['대전에서 승리했습니다.', 'You won the battle.'],
+  ['대전에서 패배했습니다.', 'You lost the battle.'],
+  ['대전이 무승부로 끝났습니다.', 'The battle ended in a draw.'],
+];
+ROOM_STRINGS.forEach(([ko, en], index) => {
+  translations[ko] = en;
+  friendKeys[ko] = 'friends.text.' + (90 + index);
+});
+/** An amount of money as the rest of the game writes it. */
+function money(amount) {
+  return t('money.label', { amount: Math.abs(amount).toLocaleString(language()) });
+}
+/** A room string with its {placeholders} filled in. */
+function fill(ko, values) {
+  return tr(ko).replace(/\{(\w+)\}/g, (whole, key) => (key in values ? String(values[key]) : whole));
+}
+
+/** What each battle rule may be set to, in the order its stepper walks them. */
+const RULE_FIELDS = [
+  ['format', '대전 형식', ['single'], () => tr('싱글 (1 대 1)')],
+  ['teamSize', '총 출전 수', [1, 2, 3, 4, 5, 6], v => fill('{count}마리', { count: v })],
+  ['entrySize', '엔트리 수', [1, 2, 3, 4, 5, 6], v => fill('{count}마리', { count: v })],
+  ['moveChoice', '기술 선택', ['manual', 'auto'], v => tr(v === 'manual' ? '직접 선택' : '자동 선택')],
+  ['level', '레벨', [0, 50, 100], v => tr(v === 0 ? '그대로' : v === 50 ? '모두 Lv.50' : '모두 Lv.100')],
+  ['turnSeconds', '행동 대기 시간', [5, 10, 15, 20, 30, 45, 60], v => fill('{seconds}초', { seconds: v })],
+  ['prepSeconds', '전투 준비 시간', [30, 60, 90, 120, 180], v => fill('{seconds}초', { seconds: v })],
+  ['heldItems', '지닌 도구', [true, false], v => tr(v ? '허용' : '금지')],
+  ['speciesClause', '같은 포켓몬 중복', [false, true], v => tr(v ? '금지' : '허용')],
+  ['stake', '1인당 판돈', [0, 100, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000],
+    v => money(v)],
+];
+
+/**
+ * A Pokémon as the rules have it fight: at the level they set, without its
+ * held item if they ban them, fully healed. Both windows make the same copy.
+ */
+function underRules(pokemon, rules) {
+  const p = structuredClone(pokemon);
+  if (rules?.level) {
+    const species = speciesOf(p.speciesId);
+    if (species) p.experience = experienceForLevel(species.growthRate, rules.level);
+  }
+  if (rules && !rules.heldItems) p.heldItem = null;
+  fullyHeal(p);
+  return p;
+}
+
+const PROTOCOL = 9;
+/** What one side may put up in a trade: two rows of five. */
+const TRADE_SLOTS = 10;
+
 export function installFriends(app) {
   const stage = document.getElementById('stage');
-  let panel=null, layer=null, state=null, codes=[], timer=null, busy=false, last='', offered=[], started=false;
-  let picking=false, tradeAttemptAt=0, addMode=null, lastBeat=null, completedTrade=null, inspection=null;
-  const pendingQuantities = new Map();
-  let actionVersion=0, countdownClock=null;
-  let tradeBagState = {};
-  function resetTradeDraft() {
-    addMode=null; lastBeat=null; completedTrade=null; inspection=null;
-    pendingQuantities.clear();
-    tradeBagState={};
-  }
-  let playing=false, battleResult=null, friendlyView=null, battleAbort=null;
+  let panel = null, layer = null, state = null, code = null, timer = null, busy = false;
+  let offered = [], topKey = '', lastChatId = 0, doneBattleId = null;
+  let room = null;              // the room panel's parts, once it is open
+  let bag = null;               // the trade bag scene, while it is open
+  let lastBeat = null, completedTrade = null, inspection = null, countdownClock = null, tradeAttemptAt = 0;
+  let actionVersion = 0;
+  let playing = false, friendlyView = null, battleAbort = null;
+  let field = null, payout = null, battleResult = null;
+  let openPicker = null, registerQuery = '';
+  let ruleDraft = null, ruleDraftRevision = -1, registering = [], entryPick = [], prepClock = null;
   const frameScroll = new Map();
-  const scrollRegions = ['.item-list', '.item-inspector', '.box-grid', '.friend-pokemon-grid'];
-  let field=null, payout=null;
-  let teammates=[], matchId=null, teamSize=1;
-  function button(parent, label, fn) {
-    const b=node('button',label,'btn small friend-btn'); b.type='button';
-    b.onclick=()=>run(fn); parent.append(b); return b;
+  const scrollRegions = ['.friend-pokemon-grid', '.trade-offers'];
+
+  function resetTradeDraft() {
+    lastBeat = null; completedTrade = null; inspection = null; countdownClock = null;
+  }
+  function button(parent, labelText, fn, cls = '') {
+    const b = node('button', labelText, 'btn small friend-btn' + (cls ? ' ' + cls : ''));
+    b.type = 'button';
+    b.onclick = () => run(fn);
+    parent.append(b);
+    return b;
   }
   function pokemonGrid(parent, entries, chosen, onPick, subtitle) {
-    const grid=node('div',null,'friend-pokemon-grid');
-    for (const [index,p] of entries.entries()) {
+    const grid = node('div', null, 'friend-pokemon-grid');
+    for (const [index, p] of entries.entries()) {
       if (!p) continue;
-      const card=node('button',null,'friend-pokemon-card');
-      card.type='button';
-      card.classList.toggle('selected',chosen(p,index));
-      card.setAttribute('aria-pressed',String(chosen(p,index)));
-      const path=artPath(p);
+      const card = node('button', null, 'friend-pokemon-card');
+      card.type = 'button';
+      card.classList.toggle('selected', chosen(p, index));
+      card.setAttribute('aria-pressed', String(chosen(p, index)));
+      const path = artPath(p);
       if (path) {
-        const img=node('img'); img.src=url('assets',path); img.alt=''; img.loading='lazy';
+        const img = node('img'); img.src = url('assets', path); img.alt = ''; img.loading = 'lazy';
         card.append(img);
       }
-      card.append(node('span',label(p)),node('small',subtitle(p,index)));
-      card.onclick=()=>onPick(p,index,card);
+      card.append(node('span', label(p)), node('small', subtitle(p, index)));
+      card.onclick = () => onPick(p, index, card);
       grid.append(card);
     }
     parent.append(grid);
     return grid;
   }
   function message(s) {
-    const n=panel?.querySelector('.friend-msg'); if(n) n.textContent=s;
+    if (bag) { if (s) app.toast(s, 2600); return; }
+    const n = panel?.querySelector('.friend-msg');
+    if (n) n.textContent = s;
   }
   async function run(fn) {
-    if(busy) return;
-    busy=true;
+    if (busy) return;
+    busy = true;
     actionVersion++;
-    try { await fn(); } catch(e) { message(e.message || String(e)); }
-    finally { busy=false; }
+    message('');
+    try { await fn(); } catch (e) { message(e.message || String(e)); }
+    finally { busy = false; }
   }
-  function rememberScroll(body) {
-    if (!body) return;
-    frameScroll.set(body.dataset.view, body.scrollTop);
-    const regionKey=body.dataset.scrollGroup ?? body.dataset.view;
-    for (const selector of scrollRegions) {
-      const region=body.querySelector(selector);
-      if (region) frameScroll.set(regionKey+selector, region.scrollTop);
+  function label(p) {
+    if (!p) return tr('미선택');
+    const species = localized(speciesOf(p.speciesId)?.name, '#' + p.speciesId);
+    const nickname = typeof p.nickname === 'string'
+      ? p.nickname.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '').trim().slice(0, 40)
+      : '';
+    return nickname && nickname !== species ? nickname + ' (' + species + ')' : species;
+  }
+  function details(parent, p) {
+    if (!p) return;
+    parent.append(node('p', label(p) + ' · ' + t('slot.level', { level: levelOf(p) }) + (p.shiny ? ' ✨' : '')));
+    const types = node('div', null, 'pokemon-types');
+    for (const type of standingTypes(p)) types.append(typeChip(type, true));
+    parent.append(types);
+    parent.append(node('p', (p.moves ?? []).map(m => localized(moveOf(m.move)?.name, m.move)).join(' · ')));
+  }
+  function inspectOffer(parent, entry) {
+    if (entry.pokemon) {
+      const p = entry.pokemon;
+      details(parent, p);
+      parent.append(node('p', t('pokemon.hp') + ' ' + Math.max(0, Math.round(p.hp)) + '/' + maxHp(p)));
+      const stats = statsOf(p);
+      parent.append(node('p', ['atk', 'def', 'spa', 'spd', 'spe'].map(key => t('stat.' + key) + ' ' + stats[key]).join(' · ')));
+    } else {
+      const item = itemOf(entry.slug);
+      parent.append(node('strong', localized(item?.name, entry.slug) + ' × ' + entry.count));
+      const move = item?.pocket === 'machines' && item.move ? moveOf(item.move) : null;
+      if (move) parent.append(node('p', localized(move.name, item.move) + ' · ' + t('move.power') + ' ' + (move.power ?? '—')));
+      const description = localized(move?.text ?? item?.text, '');
+      if (description) parent.append(node('p', description));
     }
   }
-  function restoreScroll(body) {
-    if (!body.isConnected) return;
-    body.scrollTop=frameScroll.get(body.dataset.view) ?? 0;
-    const regionKey=body.dataset.scrollGroup ?? body.dataset.view;
-    for (const selector of scrollRegions) {
-      const region=body.querySelector(selector);
-      if (region) region.scrollTop=frameScroll.get(regionKey+selector) ?? 0;
-    }
-  }
-  function frame(title) {
-    rememberScroll(panel.querySelector('.friend-body'));
-    panel.classList.toggle('friend-box-picker', picking);
-    panel.classList.toggle('friend-trade', state?.mode === 'trade' && !picking && (state.connected || !!state.result));
-    panel.replaceChildren();
-    panel.append(node('h3',title));
-    const body=node('div',null,'friend-body');
-    body.dataset.view=title;
-    panel.append(body);
-    queueMicrotask(()=>restoreScroll(body));
-    panel.append(node('div','','friend-msg'));
-    return body;
-  }
+
+  // -------------------------------------------------------------------------
+  // Opening, closing, leaving
+  // -------------------------------------------------------------------------
   function home() {
-    const body=frame(tr("친구 대전 · 교환 (같은 네트워크)"));
-    body.append(node('p',tr("한 명이 방을 만들고 친구에게 초대 코드를 보내세요.")));
-    const mode=node('select');
-    for(const [v,l] of [['trade',tr("포켓몬 교환")],['battle',tr("친구 대전")]]) {
-      const o=node('option',l); o.value=v; mode.append(o);
-    }
-    body.append(mode);
-    const stake=node('input');
-    stake.type='number'; stake.min='0'; stake.max='1000000'; stake.value='0';
-    const stakeLabel=node('label',tr("1인당 판돈 (게임 머니)"));
-    stakeLabel.append(stake);
-    stakeLabel.hidden=true;
-    mode.onchange=()=>{ stakeLabel.hidden=mode.value!=='battle'; };
-    body.append(stakeLabel);
-    button(body,tr("방 만들기"),async()=>{
-      const amount=mode.value==='battle'?Number(stake.value):0;
-      if (amount>app.session.money) throw Error(tr("소지금이 부족합니다."));
-      const r=await cmd({type:'host',mode:mode.value,stake:amount});
-      codes=r.codes; state=r.state; draw(); pollStart();
+    panel.className = 'friend-panel';
+    panel.replaceChildren(node('h3', tr('멀티플레이어')));
+    const body = node('div', null, 'friend-body');
+    panel.append(body, node('div', '', 'friend-msg'));
+    body.append(node('p', tr('한 명이 방을 만들고 친구에게 초대 코드를 보내세요.')));
+    button(body, tr('방 만들기'), async () => {
+      const r = await cmd({ type: 'host' });
+      code = r.code; state = r.state;
+      openRoom(); pollStart();
     });
-    const input=node('input'); input.placeholder=tr("친구의 초대 코드"); body.append(input);
-    button(body,tr("참가"),async()=>{
-      state=await cmd({type:'join',code:input.value}); codes=[]; draw(); pollStart();
+    const input = node('input');
+    input.placeholder = tr('친구의 초대 코드');
+    input.spellcheck = false;
+    input.onkeydown = (event) => { if (event.key === 'Enter') joinButton.click(); };
+    body.append(input);
+    const joinButton = button(body, tr('참가'), async () => {
+      state = await cmd({ type: 'join', code: input.value });
+      code = null;
+      openRoom(); pollStart();
     });
-    button(body,tr("닫기"),close);
+    button(body, tr('닫기'), close);
+    input.focus({ preventScroll: true });
   }
   function close() {
     battleAbort?.abort();
-    if (friendlyView && app.scene===friendlyView) {
+    closeBag();
+    if (friendlyView && app.scene === friendlyView) {
       app.pop();
       app.audio.playMusic(app.session.area?.music ?? null);
     }
-    friendlyView=null; battleAbort=null;
-    field?.setFriendMenu(false); field=null; payout=null;
-    clearInterval(timer); timer=null;
+    friendlyView = null; battleAbort = null;
+    field?.setFriendMenu(false); field = null; payout = null;
+    clearInterval(timer); timer = null;
     frameScroll.clear();
-    countdownClock=null;
-    layer?.remove(); layer=null; panel=null; state=null; codes=[]; offered=[]; started=false; last='';
-    picking=false; resetTradeDraft(); tradeAttemptAt=0; playing=false; battleResult=null;
-    teammates=[]; matchId=null; teamSize=1;
+    layer?.remove(); layer = null; panel = null; state = null; code = null; offered = []; room = null;
+    topKey = ''; lastChatId = 0; doneBattleId = null; battleResult = null;
+    resetTradeDraft(); tradeAttemptAt = 0; playing = false; registering = []; entryPick = []; ruleDraftRevision = -1;
   }
   async function leave() {
     if (payout) await savePayout();
-    if (state?.connected) state=await cmd({type:'leave'});
-    if(state?.result && !state.result.done[state.side]) await applyTrade();
-    await cmd({type:'stop'}); close();
+    if (state?.connected) state = await cmd({ type: 'leave' });
+    if (state?.result && !state.result.done[state.side]) await applyTrade();
+    await cmd({ type: 'stop' });
+    close();
   }
-  function label(p) {
-    if (!p) return tr("미선택");
-    const species = localized(speciesOf(p.speciesId)?.name, '#'+p.speciesId);
-    const nickname = typeof p.nickname === 'string'
-      ? p.nickname.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 40)
-      : '';
-    return nickname && nickname !== species ? nickname+' ('+species+')' : species;
+
+  // -------------------------------------------------------------------------
+  // The room: what to do on top, the chat underneath
+  // -------------------------------------------------------------------------
+  function openRoom() {
+    panel.className = 'friend-panel friend-room';
+    const head = node('div', null, 'friend-room-head');
+    head.append(node('h3', tr('멀티플레이어 방')));
+    button(head, tr('방 나가기'), leave, 'friend-leave');
+    const info = node('div', null, 'friend-room-info');
+    const top = node('div', null, 'friend-body friend-room-top');
+    const chat = node('section', null, 'friend-chat');
+    const log = node('div', null, 'friend-chat-log');
+    log.setAttribute('role', 'log');
+    const form = node('div', null, 'friend-chat-form');
+    const input = node('input');
+    input.placeholder = tr('메시지 입력');
+    input.maxLength = 120;
+    input.onkeydown = (event) => {
+      if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); void sendChat(); }
+    };
+    const send = node('button', tr('보내기'), 'btn small friend-btn');
+    send.type = 'button';
+    send.onclick = () => void sendChat();
+    form.append(input, send);
+    chat.append(log, form);
+    panel.replaceChildren(head, info, top, chat, node('div', '', 'friend-msg'));
+    room = { info, top, log, input, chat, infoKey: '' };
+    lastChatId = 0;
+    topKey = '';
+    drawRoom();
   }
-  function details(parent,p) {
-    if (!p) return;
-    parent.append(node('p',label(p)+' · Lv.'+levelOf(p)+(p.shiny?' ✨':'')));
-    parent.append(node('p',(speciesOf(p.speciesId)?.types ?? []).join(' / ')));
-    parent.append(node('p',(p.moves ?? []).map(m=>localized(moveOf(m.move)?.name,m.move)).join(' · ')));
+  let sending = false;
+  async function sendChat() {
+    if (!room || sending) return;
+    const text = room.input.value.trim();
+    if (!text) return;
+    sending = true;
+    try {
+      state = await cmd({ type: 'chat', text });
+      room.input.value = '';
+      drawChat();
+    } catch (e) { message(e.message || String(e)); }
+    finally { sending = false; room?.input.focus({ preventScroll: true }); }
   }
-  function matchups(parent,attacker,defender) {
-    parent.append(node('p',label(attacker)+' → '+label(defender)));
-    const types=speciesOf(defender.speciesId)?.types ?? [];
-    for (const slot of attacker.moves ?? []) {
-      const move=moveOf(slot.move);
-      if (!move) continue;
-      const multiplier=move.damageClass==='status'?null:typeEffectiveness(move.type,types);
-      parent.append(node('p',localized(move.name,slot.move)+(multiplier===null?'':` ×${multiplier}`)));
+  function drawInfo() {
+    if (!room) return;
+    // Trading has the whole panel to itself: no code, no chat under it.
+    // Before a choice is made, and in a trade, the chat has the room below
+    // the buttons.
+    panel.classList.toggle('chat-fill', !state.activity || state.activity === 'trade');
+    if (!room.chat.hidden && room.chatBehind) scrollChatDown();
+    const showCode = code && !state.activity;
+    const key = [showCode, state.activity, state.left, state.connected, state.online].join('|');
+    if (key === room.infoKey) return;
+    room.infoKey = key;
+    room.info.replaceChildren();
+    room.info.hidden = !!state.activity && !state.left;
+    if (showCode) {
+      room.info.append(node('span', tr('초대 코드'), 'friend-code-label'));
+      const c = node('span', code, 'friend-code');
+      room.info.append(c);
+      button(room.info, tr('복사'), async () => {
+        await globalThis.pdc.friends.copy(code);
+        message(tr('초대 코드를 복사했습니다.'));
+      });
+    }
+    // Without the relay the room can still be joined, but only from this network.
+    const waiting = state.online === false ? '친구 연결 대기 중 · 같은 네트워크에서만 참가 가능' : '친구 연결 대기 중';
+    room.info.append(node('span', state.left ? tr('친구가 방에서 나갔습니다.') : state.connected ? tr('친구 연결됨') : tr(waiting),
+      'friend-status' + (state.connected ? ' on' : '')));
+  }
+  function chatLine(cls, who, text) {
+    const line = node('div', null, 'friend-chat-line ' + cls);
+    if (who) line.append(node('b', who));
+    line.append(node('span', text));
+    return line;
+  }
+  function systemText(entry) {
+    switch (entry.system) {
+      case 'joined': return tr('친구가 들어왔습니다.');
+      case 'left': return entry.side === state.side ? null : tr('친구가 방에서 나갔습니다.');
+      case 'tradeOpened': return tr('교환 화면을 열었습니다.');
+      case 'battleOpened': return tr('배틀 준비를 열었습니다.');
+      case 'backToRoom': return tr('친구 방으로 돌아왔습니다.');
+      case 'tradeDone': return tr('교환이 완료되었습니다.');
+      default: return null;
     }
   }
-  function inspectOffer(parent, entry) {
-    if(entry.pokemon) {
-      const p=entry.pokemon;
-      details(parent,p);
-      parent.append(node('p',t('pokemon.hp')+' '+Math.max(0,Math.round(p.hp))+'/'+maxHp(p)));
-      const stats=statsOf(p);
-      parent.append(node('p',['atk','def','spa','spd','spe'].map(key=>t('stat.'+key)+' '+stats[key]).join(' · ')));
-    } else {
-      const item=itemOf(entry.slug);
-      parent.append(node('strong',localized(item?.name,entry.slug)+' × '+entry.count));
-      const move=item?.pocket==='machines' && item.move ? moveOf(item.move) : null;
-      if(move) parent.append(node('p',localized(move.name,item.move)+' · '+t('move.power')+' '+(move.power??'—')));
-      const description=localized(move?.text ?? item?.text,'');
-      if(description) parent.append(node('p',description));
-    }
+  /**
+   * A new line in the chat. The room's own news and what you sent yourself
+   * always bring the log to its end; a friend's message does too unless you
+   * have scrolled up to read something older.
+   */
+  function appendChat(line) {
+    const log = room.log;
+    const atBottom = log.clientHeight === 0 || log.scrollHeight - log.scrollTop - log.clientHeight < 8;
+    log.append(line);
+    while (log.childElementCount > 80) log.firstElementChild.remove();
+    if (atBottom || !line.classList.contains('theirs')) scrollChatDown();
   }
-  function pickFromBox() {
-    picking=true;
-    const body=frame(tr("가방 · 박스"));
-    const preview=node('section',null,'trade-inspector');
-    preview.append(node('p',tr("교환할 포켓몬을 선택하세요.")));
-    body.append(boxTab(app,app.session,{onPick(pokemon) {
-      app.audio.blip('select');
-      preview.replaceChildren();
-      inspectOffer(preview,{pokemon});
-      if(pokemon.rider || offered.includes(pokemon)) {
-        preview.append(node('p',tr(pokemon.rider?'합체한 포켓몬은 교환할 수 없습니다.':'이미 올린 포켓몬입니다.')));
+  function scrollChatDown() {
+    if (!room) return;
+    room.log.scrollTop = room.log.scrollHeight;
+    // A log hidden behind the trade has no height to scroll; it is brought
+    // to its end again when it shows.
+    room.chatBehind = room.log.clientHeight === 0;
+  }
+  function drawChat() {
+    if (!room || !state?.chat) return;
+    for (const entry of state.chat) {
+      if (entry.id <= lastChatId) continue;
+      lastChatId = entry.id;
+      if (entry.system) {
+        const text = systemText(entry);
+        if (text) appendChat(chatLine('system', null, text));
       } else {
-        preview.append(node('p',tr('선택한 포켓몬을 확인하고 올리기를 누르세요.')));
-        button(preview,tr('올리기'),async()=>{
-          if(!app.session.box.includes(pokemon)) throw Error(tr('원래 제안한 포켓몬을 찾을 수 없습니다.'));
-          await publishTrade([...offered,pokemon],state.offers[state.side].items);
-          addMode=null;
-          picking=false;
-          app.audio.blip('confirm');
-          draw();
-        });
+        const mine = entry.side === state.side;
+        appendChat(chatLine(mine ? 'mine' : 'theirs', mine ? tr('나') : tr('친구'), entry.text));
       }
-    }}),preview);
-    button(body,tr("돌아가기"),()=>{ picking=false; draw(); });
+    }
   }
+  /** Everything but the chat and the clock: what the top half is drawn from. */
+  function keyOf(s) {
+    const { remainingMs, prepRemainingMs, chat, ...stable } = s;
+    return JSON.stringify(stable) + '|' + (bag ? 'bag' : '') + '|' + doneBattleId + '|' + playing;
+  }
+  function drawRoom() {
+    if (!room || !state) return;
+    drawInfo();
+    drawChat();
+    topKey = keyOf(state);
+    drawTop();
+  }
+  function rememberScroll(body) {
+    frameScroll.set(body.dataset.view, body.scrollTop);
+    for (const selector of scrollRegions) {
+      const region = body.querySelector(selector);
+      if (region) frameScroll.set(body.dataset.view + selector, region.scrollTop);
+    }
+  }
+  function restoreScroll(body) {
+    body.scrollTop = frameScroll.get(body.dataset.view) ?? 0;
+    for (const selector of scrollRegions) {
+      const region = body.querySelector(selector);
+      if (region) region.scrollTop = frameScroll.get(body.dataset.view + selector) ?? 0;
+    }
+  }
+  function drawTop() {
+    if (!room || !state || playing) return;
+    const top = room.top;
+    if (top.dataset.view) rememberScroll(top);
+    const view = state.activity ?? 'room';
+    top.dataset.view = view;
+    top.replaceChildren();
+    // A list dropped from the rules floats on the panel; drawn again only if still open.
+    panel.querySelector(':scope > .friend-picker')?.remove();
+    if (state.protocol !== PROTOCOL) {
+      top.append(node('p', tr('양쪽 모두 최신 버전으로 실행해야 합니다.')));
+    } else if (state.activity === 'trade') drawTrade(top);
+    else if (state.activity === 'battle') drawBattle(top);
+    else drawChoices(top);
+    restoreScroll(top);
+    refreshCountdown();
+  }
+  function drawChoices(top) {
+    top.append(node('p', state.connected ? tr('무엇을 할까요?') : tr('친구가 들어오면 교환이나 배틀을 고를 수 있어요.'), 'friend-room-hint'));
+    const choices = node('div', null, 'friend-activity-choices');
+    for (const [activity, text, icon] of [['trade', tr('교환'), '⇄'], ['battle', tr('배틀'), '⚔']]) {
+      const b = node('button', null, 'btn friend-activity');
+      b.type = 'button';
+      b.append(node('span', icon, 'friend-activity-icon'), node('span', text));
+      b.disabled = !state.connected;
+      b.onclick = () => run(async () => {
+        app.audio.blip('confirm');
+        state = await cmd({ type: 'activity', activity });
+        drawRoom();
+      });
+      choices.append(b);
+    }
+    top.append(choices);
+  }
+  function backToRoomButton(parent) {
+    return button(parent, tr('돌아가기'), async () => {
+      state = await cmd({ type: 'activity', activity: null });
+      app.audio.blip('cancel');
+      drawRoom();
+    }, 'friend-back');
+  }
+
+  // -------------------------------------------------------------------------
+  // Trade
+  // -------------------------------------------------------------------------
   async function publishTrade(pokemon, items) {
-    const next = await cmd({type:'tradeOffer',pokemon,items});
+    const next = await cmd({ type: 'tradeOffer', pokemon, items });
     offered = pokemon;
     state = next;
   }
   async function rejectTrade() {
     try {
-      state = await cmd({type:'tradeReject'});
+      state = await cmd({ type: 'tradeReject' });
       offered = [];
       resetTradeDraft();
     } catch (error) {
-      state = await cmd({type:'state'});
+      state = await cmd({ type: 'state' });
       if (!state.result) throw error;
     }
-    draw();
+    drawRoom();
   }
   function offerGrid(parent, offer, own, editable, confirmed) {
-    const column=node('section',null,'trade-offer');
-    const title=node('div',null,'trade-grid-heading');
-    title.append(node('strong',tr(own?'내가 줄 물품':'친구가 줄 물품')),
-      node('span',tr(confirmed?'확정됨':'확정 대기'),confirmed?'trade-confirmed-badge':'trade-pending'));
-    const grid=node('div',null,'trade-grid');
-    const entries=[...offer.pokemon.map((pokemon,index)=>({pokemon,index})),...offer.items];
-    for(let index=0;index<9;index++) {
-      const entry=entries[index];
-      const cell=node('div',null,'trade-cell'+(entry?' filled':''));
+    const column = node('section', null, 'trade-offer');
+    const title = node('div', null, 'trade-grid-heading');
+    title.append(node('strong', tr(own ? '내가 줄 물품' : '친구가 줄 물품')),
+      node('span', tr(confirmed ? '확정됨' : '확정 대기'), confirmed ? 'trade-confirmed-badge' : 'trade-pending'));
+    const grid = node('div', null, 'trade-grid');
+    const entries = [...offer.pokemon.map((pokemon, index) => ({ pokemon, index })), ...offer.items];
+    for (let index = 0; index < TRADE_SLOTS; index++) {
+      const entry = entries[index];
+      const cell = node('div', null, 'trade-cell' + (entry ? ' filled' : ''));
       if (entry?.pokemon) {
-        const p=entry.pokemon;
-        const path=artPath(p);
-        if(path) {
-          const img=node('img'); img.src=url('assets',path); img.alt=''; cell.append(img);
+        const p = entry.pokemon;
+        const path = artPath(p);
+        if (path) {
+          const img = node('img'); img.src = url('assets', path); img.alt = ''; cell.append(img);
         }
-        cell.append(node('span',label(p)+(p.shiny?' ✨':''),'trade-cell-label'));
-        cell.title=label(p)+' · Lv.'+levelOf(p);
-        if(own && editable) addRemove(cell,async()=>publishTrade(offered.filter((_,i)=>i!==entry.index),offer.items));
+        cell.append(node('span', label(p) + (p.shiny ? ' ✨' : ''), 'trade-cell-label'));
+        cell.title = label(p) + ' · ' + t('slot.level', { level: levelOf(p) });
+        if (own && editable) addRemove(cell, async () => publishTrade(offered.filter((_, i) => i !== entry.index), offer.items));
       } else if (entry) {
-        const item=itemOf(entry.slug);
-        const name=localized(item?.name,entry.slug);
-        cell.title=name;
-        const img=node('img'); img.src=url('assets','items/'+entry.slug+'.png'); img.alt='';
-        img.onerror=()=>img.remove();
-        cell.append(img,node('span',name,'trade-cell-label'));
-        if (own && editable) {
-          const input=node('input',null,'trade-quantity');
-          input.type='number'; input.min='1'; input.step='1';
-          input.max=String(Math.min(999999,app.session.countOf(entry.slug)));
-          input.value=pendingQuantities.get(entry.slug) ?? String(entry.count);
-          input.setAttribute('aria-label',name+' '+tr('수량'));
-          input.oninput=()=>{
-            if(input.value===String(entry.count)) pendingQuantities.delete(entry.slug);
-            else pendingQuantities.set(entry.slug,input.value);
-          };
-          input.onkeydown=(event)=>{
-            if(event.key!=='Enter') return;
-            event.preventDefault();
-            if(!pendingQuantities.size) return;
-            void run(async()=>{
-              await publishQuantities(offer);
-              app.audio.blip('select');
-              draw();
-            });
-          };
-          cell.append(input);
-          addRemove(cell,async()=>{
-            await publishTrade(offered,offer.items.filter(item=>item.slug!==entry.slug));
-            pendingQuantities.delete(entry.slug);
-          });
-        } else cell.append(node('span','×'+entry.count,'trade-quantity'));
+        const item = itemOf(entry.slug);
+        const name = localized(item?.name, entry.slug);
+        cell.title = name;
+        const img = node('img'); img.src = url('assets', 'items/' + entry.slug + '.png'); img.alt = '';
+        img.onerror = () => img.remove();
+        // The count in the corner across from the remove button, as the bag
+        // writes it, so it never sits on top of the name.
+        cell.append(img, node('span', name, 'trade-cell-label'), node('span', '×' + entry.count, 'item-count trade-count'));
+        cell.title = name + ' ×' + entry.count;
+        if (own && editable) addRemove(cell, async () => publishTrade(offered, offer.items.filter(item => item.slug !== entry.slug)));
       }
-      if(!own && entry) {
-        const hit=button(cell,'',()=>{
-          inspection=inspection?.revision===state.revision && inspection.index===index ? null : {revision:state.revision,index};
+      if (!own && entry) {
+        const hit = button(cell, '', () => {
+          inspection = inspection?.revision === state.revision && inspection.index === index ? null : { revision: state.revision, index };
           app.audio.blip('select');
-          draw();
+          drawTop();
         });
         hit.classList.add('trade-inspect-hit');
-        hit.setAttribute('aria-label',tr('세부 정보')+' · '+cell.title);
-        const active=inspection?.revision===state.revision && inspection.index===index;
-        hit.setAttribute('aria-pressed',String(active));
-        cell.classList.toggle('inspected',active);
+        hit.setAttribute('aria-label', tr('세부 정보') + ' · ' + cell.title);
+        const active = inspection?.revision === state.revision && inspection.index === index;
+        hit.setAttribute('aria-pressed', String(active));
+        cell.classList.toggle('inspected', active);
       }
       grid.append(cell);
     }
-    column.append(title,grid);
-    const inspected=!own && inspection?.revision===state.revision && entries[inspection.index];
-    if(inspected) {
-      const preview=node('section',null,'trade-inspector');
-      inspectOffer(preview,inspected);
-      button(preview,tr('닫기'),()=>{ inspection=null; draw(); });
+    column.append(title, grid);
+    const inspected = !own && inspection?.revision === state.revision && entries[inspection.index];
+    if (inspected) {
+      const preview = node('section', null, 'trade-inspector');
+      inspectOffer(preview, inspected);
+      button(preview, tr('닫기'), () => { inspection = null; drawTop(); });
       column.append(preview);
     }
     parent.append(column);
   }
-  function addRemove(cell,change) {
-    const remove=button(cell,'×',async()=>{
+  function addRemove(cell, change) {
+    const remove = button(cell, '×', async () => {
       await change();
       app.audio.blip('cancel');
-      draw();
+      drawRoom();
     });
     remove.classList.add('trade-remove');
-    remove.setAttribute('aria-label',tr('빼기'));
+    remove.setAttribute('aria-label', tr('빼기'));
   }
-  function openTradeBag() {
-    picking=true;
-    const body=frame(tr('아이템 추가'));
-    const offer=state.offers[state.side];
-    tradeBagState.trade={
-      listed:new Set(offer.items.map(item=>item.slug)),
-      label:tr('올리기'),
-      add:slug=>{ void run(async()=>{
-        if (!app.session.countOf(slug) || offer.items.some(item=>item.slug===slug))
-          throw Error(tr('보유 수량을 확인하세요.'));
-        await publishTrade(offered,[...offer.items,{slug,count:1}]);
-        picking=false;
-        tradeBagState.selected=null;
-        app.audio.blip('confirm');
-        draw();
-        [...panel.querySelectorAll('.trade-quantity')].at(-1)?.focus({preventScroll:true});
-      }); },
-    };
-    body.append(itemsTab(app,app.session,openTradeBag,tradeBagState));
-    body.dataset.scrollGroup=body.dataset.view+':'+(tradeBagState.pocket ?? TRADE_POCKETS[1]);
-    button(body,tr('돌아가기'),()=>{ picking=false; draw(); });
-  }
-  async function publishQuantities(offer) {
-    const items=offer.items.map(item=>{
-      if (!pendingQuantities.has(item.slug)) return item;
-      const count=Number(pendingQuantities.get(item.slug));
-      if(!Number.isSafeInteger(count)||count<1||count>Math.min(999999,app.session.countOf(item.slug)))
-        throw Error(tr('보유 수량을 확인하세요.'));
-      return {slug:item.slug,count};
-    });
-    await publishTrade(offered,items);
-    pendingQuantities.clear();
-  }
-  function validateExchange(outgoing,incoming) {
-    const session=app.session;
+  function validateExchange(outgoing, incoming) {
+    const session = app.session;
     for (const item of outgoing.items) {
-      if (!tradeItem(item.slug) || !Number.isSafeInteger(item.count) || item.count<1 || session.countOf(item.slug)<item.count)
+      if (!tradeItem(item.slug) || !Number.isSafeInteger(item.count) || item.count < 1 || session.countOf(item.slug) < item.count)
         throw Error(tr('보유 수량을 확인하세요.'));
     }
     if (outgoing.pokemon.length !== offered.length || new Set(offered).size !== offered.length ||
-        offered.some(pokemon=>!session.box.includes(pokemon) || pokemon.rider))
+        offered.some(pokemon => !session.box.includes(pokemon) || pokemon.rider))
       throw Error(tr('원래 제안한 포켓몬을 찾을 수 없습니다.'));
     for (const item of incoming.items) {
-      if (!tradeItem(item.slug) || !Number.isSafeInteger(item.count) || item.count<1)
+      if (!tradeItem(item.slug) || !Number.isSafeInteger(item.count) || item.count < 1)
         throw Error(tr('상대가 보낸 아이템 정보가 올바르지 않습니다.'));
-      const sent=outgoing.items.find(entry=>entry.slug===item.slug)?.count ?? 0;
-      const next=session.countOf(item.slug)-sent+item.count;
-      if (!Number.isSafeInteger(next) || (oneAtATime(item.slug) && next>1))
+      const sent = outgoing.items.find(entry => entry.slug === item.slug)?.count ?? 0;
+      const next = session.countOf(item.slug) - sent + item.count;
+      if (!Number.isSafeInteger(next) || (oneAtATime(item.slug) && next > 1))
         throw Error(tr('이미 가진 기술머신이나 도구가 포함되어 있습니다.'));
     }
-    if (incoming.pokemon.some(p=>!speciesOf(p.speciesId) || !Array.isArray(p.moves) ||
+    if (incoming.pokemon.some(p => !speciesOf(p.speciesId) || !Array.isArray(p.moves) ||
         !p.ivs || !Number.isInteger(p.experience) || p.rider))
       throw Error(tr('받은 포켓몬 정보 오류. 저장하지 않았습니다.'));
   }
-  function drawTrade(body) {
-    if (state.tradeVersion !== 4) { body.append(node('p',tr('양쪽 모두 최신 거래 업데이트로 실행해야 합니다.'))); return; }
-    const me=state.side, other=1-me;
-    const own=state.offers[me], theirs=state.offers[other];
-    const editable=!state.result && !state.deadline && !state.confirmed[me];
-    const offers=node('div',null,'trade-offers');
-    offerGrid(offers,own,true,editable,state.confirmed[me]);
-    offerGrid(offers,theirs,false,false,state.confirmed[other]);
-    body.append(offers);
+  function drawTrade(top) {
+    const me = state.side, other = 1 - me;
+    const own = state.offers[me], theirs = state.offers[other];
+    const editable = !state.result && !state.deadline && !state.confirmed[me];
+
+    // Where the trade stands, first, so the countdown is never scrolled away.
+    const status = node('div', null, 'trade-status');
+    status.setAttribute('role', 'status');
     if (state.result) {
-      const saved=state.result.done[me];
-      const complete=state.result.done.every(Boolean);
-      body.append(node('p',tr(complete?'거래 완료':saved?'상대방 저장을 기다리는 중…':'거래 저장 중…'),complete?'trade-ready':'trade-pending'));
-      if (complete && completedTrade!==state.result.id) {
-        completedTrade=state.result.id;
-        body.classList.add('trade-complete');
+      const saved = state.result.done[me];
+      const complete = state.result.done.every(Boolean);
+      status.append(node('span', tr(complete ? '거래 완료' : saved ? '상대방 저장을 기다리는 중…' : '거래 저장 중…'), complete ? 'trade-ready' : 'trade-pending'));
+      if (complete && completedTrade !== state.result.id) {
+        completedTrade = state.result.id;
+        status.classList.add('trade-complete');
         app.audio.blip('confirm');
       }
-      if (!saved) button(body,tr('다시 저장'),applyTrade);
-      return;
+      if (!saved) button(status, tr('다시 저장'), applyTrade);
+    } else if (state.deadline) {
+      status.append(node('span', null, 'trade-countdown'));
+    } else if (state.rejected) {
+      status.append(node('span', tr('거래가 거절되었습니다.'), 'trade-pending'));
+    } else {
+      if (state.confirmed[me]) status.append(node('span', tr('친구의 확인을 기다립니다.'), 'trade-pending'));
     }
-    const addActions=node('div',null,'trade-add-actions');
-    const addPokemon=button(addActions,tr('포켓몬 추가'),()=>{ app.audio.blip('select'); pickFromBox(); });
-    const addItem=button(addActions,tr('아이템 추가'),()=>{ app.audio.blip('select'); openTradeBag(); });
-    const canAdd=editable && own.pokemon.length+own.items.length<9;
-    addPokemon.disabled=!canAdd;
-    addItem.disabled=!canAdd;
-    body.append(addActions);
-    if (state.rejected) body.append(node('p',tr('거래가 거절되었습니다.'),'trade-pending'));
-    if (state.deadline) {
-      const countdown=node('p',null,'trade-countdown');
-      countdown.setAttribute('role','status');
-      body.append(countdown);
-    }
-    const actions=node('div',null,'trade-actions');
-    const isConfirmed=state.confirmed[me];
-    const yes=button(actions,tr(isConfirmed?'확정 해제':'확정'),async()=>{
-      if(isConfirmed) {
-        state=await cmd({type:'unconfirm',revision:state.revision});
+    if (status.childElementCount) top.append(status);
+
+    const offers = node('div', null, 'trade-offers');
+    offerGrid(offers, own, true, editable, state.confirmed[me]);
+    offerGrid(offers, theirs, false, false, state.confirmed[other]);
+    top.append(offers);
+
+    if (state.result) return;
+    const actions = node('div', null, 'trade-actions friend-top-actions');
+    const add = button(actions, tr('항목 추가'), () => { app.audio.blip('select'); openTradeBag(); }, 'trade-add');
+    add.disabled = !editable || own.pokemon.length + own.items.length >= TRADE_SLOTS;
+    const isConfirmed = state.confirmed[me];
+    const yes = button(actions, tr(isConfirmed ? '확정 해제' : '확정'), async () => {
+      if (isConfirmed) {
+        state = await cmd({ type: 'unconfirm', revision: state.revision });
         app.audio.blip('cancel');
-        draw();
+        drawRoom();
         return;
       }
-      if(pendingQuantities.size) {
-        await publishQuantities(own);
-        app.audio.blip('select');
-        draw();
-        message(tr('수량이 반영됐어요. 내용을 확인하고 다시 확정하세요.'));
-        return;
-      }
-      validateExchange(own,theirs);
-      state=await cmd({type:'confirm',revision:state.revision});
+      validateExchange(own, theirs);
+      state = await cmd({ type: 'confirm', revision: state.revision });
       app.audio.blip('confirm');
-      draw();
+      drawRoom();
     });
     yes.classList.add('trade-confirm');
-    yes.setAttribute('aria-pressed',String(isConfirmed));
-    yes.disabled = !isConfirmed && (!!state.deadline || !state.offers.some(offer=>offer.pokemon.length || offer.items.length));
-    const no=button(actions,tr('거절'),async()=>{ await rejectTrade(); app.audio.blip('cancel'); });
+    yes.setAttribute('aria-pressed', String(isConfirmed));
+    yes.disabled = !isConfirmed && (!!state.deadline || !state.offers.some(offer => offer.pokemon.length || offer.items.length));
+    const no = button(actions, tr('거절'), async () => { await rejectTrade(); app.audio.blip('cancel'); });
     no.classList.add('trade-reject');
-    no.disabled=!!state.rejected;
-    body.append(actions);
-    refreshCountdown();
+    no.disabled = !!state.rejected;
+    const back = backToRoomButton(actions);
+    back.disabled = !!state.deadline;
+    top.append(actions);
   }
   function refreshCountdown() {
-    const countdown=panel?.querySelector('.trade-countdown');
-    if (!countdown || !state?.deadline) { lastBeat=null; countdownClock=null; return; }
-    if(countdownClock?.deadline!==state.deadline) {
-      const milliseconds=Number.isFinite(state.remainingMs)?state.remainingMs:state.deadline-Date.now();
-      countdownClock={deadline:state.deadline,ends:performance.now()+Math.max(0,milliseconds)};
+    const countdown = panel?.querySelector('.trade-countdown');
+    if (!countdown || !state?.deadline) { lastBeat = null; countdownClock = null; return; }
+    if (countdownClock?.deadline !== state.deadline) {
+      const milliseconds = Number.isFinite(state.remainingMs) ? state.remainingMs : state.deadline - Date.now();
+      countdownClock = { deadline: state.deadline, ends: performance.now() + Math.max(0, milliseconds) };
     }
-    const remaining=Math.max(0,Math.ceil((countdownClock.ends-performance.now())/1000));
-    const beat=state.deadline+':'+remaining;
-    countdown.textContent=t('friends.counting',{seconds:remaining});
-    if(lastBeat!==beat && remaining>0) {
-      lastBeat=beat;
+    const remaining = Math.max(0, Math.ceil((countdownClock.ends - performance.now()) / 1000));
+    const beat = state.deadline + ':' + remaining;
+    countdown.textContent = t('friends.counting', { seconds: remaining });
+    if (lastBeat !== beat && remaining > 0) {
+      lastBeat = beat;
       app.audio.blip('select');
-      if(typeof countdown.animate==='function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-        countdown.animate([{opacity:.55,transform:'scale(.96)'},{opacity:1,transform:'scale(1)'}],{duration:220});
+      if (typeof countdown.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        countdown.animate([{ opacity: .55, transform: 'scale(.96)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 220 });
     }
   }
-  function draw() {
-    if(!panel || !state || playing) return;
-    const body=frame(state.mode==='trade'?tr("포켓몬 교환"):tr("친구 대전"));
-    if(codes.length) {
-      body.append(node('p',tr("초대 코드 (친구에게 전달):")));
-      const c=node('select'); for(const code of codes) { const o=node('option',code); o.value=code; c.append(o); }
-      body.append(c);
-      button(body,tr("초대 코드 복사"),async()=>{
-        await globalThis.pdc.friends.copy(c.value);
-        message(tr("초대 코드를 복사했습니다."));
-      });
-    }
-    body.append(node('p',state.left?tr("친구가 방에서 나갔습니다."):state.connected?tr("친구 연결됨"):tr("친구 연결 대기 중")));
-    if ((state.connected || state.result) && state.mode==='trade') drawTrade(body);
-    if(state.mode==='battle') {
-      const stake=state.stake ?? 0;
-      body.append(node('p',t('friends.balance',{stake:stake.toLocaleString(language()),balance:app.session.money.toLocaleString(language())})));
-      if (battleResult) {
-        body.append(node('p',battleResult));
-        if (state.rematch?.[state.side]) body.append(node('p',tr("친구의 재대전 확인을 기다립니다.")));
-        else button(body,tr("재대전"),async()=>{
-          state=await cmd({type:'rematch',id:matchId});
-          if (!state.battle) { battleResult=null; matchId=null; started=false; teammates=[]; }
-          draw();
-        });
-      }
-      else if (state.battle?.teams) {
-        const teams=state.battle.teams;
-        matchups(body,teams[state.side][0],teams[1-state.side][0]);
-        matchups(body,teams[1-state.side][0],teams[state.side][0]);
-        if (app.scene===field) playFriendlyBattle();
-        else body.append(node('p',tr("필드로 돌아오면 자동으로 시작합니다.")));
-      } else if(state.connected && !started) {
-        if (!state.countApproved?.every(Boolean)) {
-          body.append(node('p',state.teamCount ? t('friends.proposedTeam',{count:state.teamCount,stake:stake.toLocaleString(language())}) : tr("출전 수를 제안하세요.")));
-          if (state.teamCount && !state.countApproved[state.side]) {
-            button(body,tr("출전 수 동의"),async()=>{
-              if (stake>app.session.money) throw Error(tr("소지금이 부족합니다."));
-              state=await cmd({type:'approveCount',count:state.teamCount,stake});
-              draw();
-            });
-          } else if (state.teamCount) body.append(node('p',tr("상대 동의 대기 중")));
-          const proposal=node('select');
-          for (let size=1;size<=4;size++) {
-            const option=node('option',size+tr("마리"));
-            option.value=String(size);
-            proposal.append(option);
-          }
-          proposal.value=String(state.teamCount ?? teamSize);
-          body.append(proposal);
-          const wager=node('input');
-          wager.type='number'; wager.min='0'; wager.max='1000000'; wager.value=String(stake);
-          body.append(node('p',tr("1인당 판돈")),wager);
-          button(body,tr("출전 수 제안"),async()=>{
-            const amount=Number(wager.value);
-            if (amount>app.session.money) throw Error(tr("소지금이 부족합니다."));
-            state=await cmd({type:'proposeCount',count:Number(proposal.value),stake:amount});
-            draw();
-          });
-        } else {
-        teamSize=state.teamCount;
-        body.append(node('p',tr("양쪽 동의 완료 · ")+teamSize+tr("마리")));
-        body.append(node('p',tr("현재 포켓몬 포함 출전 수")));
-        const count=node('select');
-        for (let size=1;size<=4;size++) {
-          const option=node('option',size+tr("마리"));
-          option.value=String(size);
-          count.append(option);
-        }
-        count.value=String(teamSize);
-        count.onchange=()=>{
-          teamSize=Number(count.value);
-          teammates=teammates.slice(0,teamSize-1);
-          draw();
+
+  /**
+   * What to put up, in a screen laid out like the bag: its Items and Box tabs
+   * and nothing else.
+   */
+  function openTradeBag() {
+    if (bag || !state || state.activity !== 'trade') return;
+    const session = app.session;
+    const offer = () => state.offers[state.side];
+    const full = () => offer().pokemon.length + offer().items.length >= TRADE_SLOTS;
+    const bagState = {
+      tab: 'items', pocket: TRADE_POCKETS[1], selected: null, boxQuery: '', moving: null,
+      trade: {
+        label: tr('올리기'),
+        listed: new Set(offer().items.map(item => item.slug)),
+        add: (slug, count = 1) => { void run(async () => {
+          if (full()) throw Error(tr('더 올릴 수 없습니다.'));
+          if (!Number.isSafeInteger(count) || count < 1 || session.countOf(slug) < count ||
+              offer().items.some(item => item.slug === slug))
+            throw Error(tr('보유 수량을 확인하세요.'));
+          await publishTrade(offered, [...offer().items, { slug, count }]);
+          app.audio.blip('confirm');
+          closeBag();
+          drawRoom();
+        }); },
+        blocked: pokemon => pokemon.rider ? tr('합체한 포켓몬은 교환할 수 없습니다.')
+          : offered.includes(pokemon) ? tr('이미 올린 포켓몬입니다.')
+          : full() ? tr('더 올릴 수 없습니다.') : null,
+        addPokemon: pokemon => { void run(async () => {
+          if (!session.box.includes(pokemon)) throw Error(tr('원래 제안한 포켓몬을 찾을 수 없습니다.'));
+          if (full()) throw Error(tr('더 올릴 수 없습니다.'));
+          await publishTrade([...offered, pokemon], offer().items);
+          app.audio.blip('confirm');
+          closeBag();
+          drawRoom();
+        }); },
+      },
+    };
+    const scene = {
+      keepBelow: true,
+      keepBelowRunning: true,
+      friendTradeBag: true,
+      mount(appRef) {
+        const tabs = el('div.tab-strip');
+        const body = el('div.screen-body.tabbed');
+        const rebuild = () => {
+          setChildren(tabs, ['items', 'box'].map(name => el('button.tab', {
+            type: 'button',
+            text: t(`inventory.${name}`),
+            'aria-pressed': String(bagState.tab === name),
+            onClick: () => {
+              if (bagState.tab === name) return;
+              appRef.audio.blip('select');
+              bagState.tab = name;
+              rebuild();
+            },
+          })));
+          body.replaceChildren(bagState.tab === 'box'
+            ? boxTab(appRef, session, bagState)
+            : itemsTab(appRef, session, rebuild, bagState));
         };
-        body.append(count,node('p','1. '+label(app.session.active)+' '+t('friends.current')));
-        body.append(node('p',tr("추가 선택 ")+teammates.length+' / '+(teamSize-1)));
-        if (teamSize>1) pokemonGrid(body,app.session.box.filter(Boolean),
-          p=>teammates.includes(p),
-          p=>{
-            if(teammates.includes(p)) teammates=teammates.filter(x=>x!==p);
-            else if(teammates.length<teamSize-1) teammates.push(p);
-            else { message(tr("선택 한도입니다. 선택한 포켓몬을 다시 눌러 해제하세요.")); return; }
-            draw();
-          },
-          p=>'Lv.'+levelOf(p)+' · HP '+p.hp);
-        button(body,tr("대전 준비"),async()=>{
-        if (teammates.length!==teamSize-1) throw Error(tr("선택한 출전 수에 맞춰 포켓몬을 골라주세요."));
-        if (stake>app.session.money) throw Error(tr("판돈을 낼 소지금이 부족합니다."));
-        state=await cmd({type:'battlePrepare',stake,team:[app.session.active,...teammates]});
-        started=true; draw();
-        });
-        }
-      }
-      else if (state.connected && started) body.append(node('p',tr("친구의 준비를 기다립니다.")));
-    }
-    button(body,tr("방 나가기"),leave);
+        rebuild();
+        return el('div.screen.inventory-screen.friend-trade-bag', {}, [
+          el('div.screen-header', {}, [
+            tabs,
+            el('span.friend-trade-bag-title', { text: tr('교환할 항목 고르기') }),
+            el('span.spacer'),
+            uiButton(tr('돌아가기'), () => { appRef.audio.blip('cancel'); closeBag(); drawRoom(); }, { className: 'small' }),
+          ]),
+          body,
+        ]);
+      },
+      unmount() {},
+    };
+    bag = scene;
+    if (layer) layer.hidden = true;
+    app.push(scene);
   }
-  function playFriendlyBattle() {
-    if (playing || app.scene!==field) return;
-    const teams=structuredClone(state.battle.teams);
-    const side=state.side;
-    if (!teams.flat().every(p=>p && speciesOf(p.speciesId) && p.ivs && Number.isFinite(p.experience))) {
-      battleResult=tr("친구의 포켓몬 정보를 읽을 수 없습니다.");
-      draw();
+  function closeBag() {
+    if (!bag) return;
+    const scene = bag;
+    bag = null;
+    if (app.scene === scene) app.pop();
+    if (layer && !playing) layer.hidden = false;
+  }
+
+  // -------------------------------------------------------------------------
+  // Battle
+  // -------------------------------------------------------------------------
+  function sameRules(a, b) {
+    return RULE_FIELDS.every(([key]) => a?.[key] === b?.[key]);
+  }
+  function drawBattle(top) {
+    if (state.battle?.teams) {
+      if (doneBattleId === state.battle.id) {
+        top.append(node('p', tr('친구가 대전을 마무리하는 중…'), 'friend-room-hint'));
+      } else if (!playing) {
+        queueMicrotask(playFriendlyBattle);
+      }
       return;
     }
-    for (const p of teams.flat()) fullyHeal(p);
-    matchId=state.battle.id;
-    const area=app.session.area;
-    const pokemon=[teams[0][0],teams[1][0]];
-    const battleId=state.battle.id;
-    const abort=new AbortController();
-    battleAbort=abort;
-    async function chooseTurn(turn, roster) {
-      if (abort.signal.aborted) return [-1,-1];
-      const controls=node('section',null,'friend-panel friend-turn');
-      const body=node('div',null,'friend-body');
-      controls.append(node('h3',t('friends.turn',{number:turn+1})),body);
+    if (state.phase === 'rules') drawRules(top);
+    else if (state.phase === 'register') drawRegister(top);
+    else if (state.phase === 'preview') drawPreview(top);
+  }
+  /**
+   * The rules. The host sets them, each row a stepper, a list or a number to
+   * type, and proposes them; the guest sees nothing of them until then, and
+   * after that sees them as they are and agrees.
+   */
+  function drawRules(top) {
+    const me = state.side, host = me === 0;
+    const proposed = !!state.rulesAccepted[0];
+    if (ruleDraftRevision !== state.rulesRevision) {
+      ruleDraft = { ...state.rules };
+      ruleDraftRevision = state.rulesRevision;
+    }
+    const actions = node('div', null, 'friend-top-actions');
+    const waiting = !host && !proposed;
+    const changed = host && !sameRules(ruleDraft, state.rules);
+    // A press anywhere but on an open list folds it away; nothing is redrawn,
+    // so the press still lands on whatever it was meant for.
+    const foldPicker = () => {
+      openPicker = null;
+      panel?.querySelector(':scope > .friend-picker')?.remove();
+      top.querySelector('.friend-picker-toggle[aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
+    };
+    panel.onpointerdown = (event) => {
+      if (!openPicker || event.target.closest?.('.friend-picker-host, .friend-picker')) return;
+      foldPicker();
+    };
+    top.onscroll = () => { if (openPicker) foldPicker(); };
+    top.append(node('h4', tr('배틀 룰'), 'friend-section-title'));
+    const hint = waiting ? '호스트가 규칙을 정하고 있습니다.' : host
+      ? (changed || !proposed ? '규칙을 정해 제안하세요. 둘 다 동의하면 포켓몬을 등록합니다.' : '친구의 동의를 기다립니다.')
+      : (state.rulesAccepted[1] ? '친구의 동의를 기다립니다.' : '호스트가 규칙을 제안했습니다. 확인하고 동의하세요.');
+    top.append(node('p', tr(hint), 'friend-room-hint'));
+    const shown = host ? ruleDraft : state.rules;
+    // While the host is still choosing, the table keeps its place but shows
+    // nothing, so the buttons under it stand where they will be.
+    const table = node('div', null, 'friend-rule-table' + (waiting ? ' waiting' : ''));
+    if (waiting) table.setAttribute('aria-hidden', 'true');
+    let primary = null;
+    const refreshPrimary = () => {
+      if (!primary) return;
+      primary.disabled = sameRules(ruleDraft, state.rules) && proposed;
+    };
+    for (const [key, labelText, values, show] of RULE_FIELDS) {
+      const row = node('div', null, 'friend-rule-row');
+      row.append(node('span', tr(labelText), 'friend-rule-name'));
+      const control = node('span', null, 'friend-rule-control');
+      const edited = host && ruleDraft[key] !== state.rules[key];
+      if (!host || values.length < 2) {
+        control.append(node('span', show(shown[key]), 'friend-rule-value'));
+      } else if (key === 'stake') {
+        // Typed in, any whole amount up to a million.
+        const input = node('input', null, 'friend-stake' + (edited ? ' edited' : ''));
+        input.type = 'number'; input.min = '0'; input.max = '1000000'; input.step = '100';
+        input.inputMode = 'numeric';
+        input.value = String(ruleDraft.stake);
+        input.setAttribute('aria-label', tr(labelText));
+        input.oninput = () => {
+          const amount = Number(input.value);
+          ruleDraft = { ...ruleDraft, stake: Number.isSafeInteger(amount) && amount >= 0 && amount <= 1000000 ? amount : NaN };
+          input.classList.toggle('edited', ruleDraft.stake !== state.rules.stake);
+          refreshPrimary();
+        };
+        input.onkeydown = (event) => { if (event.key === 'Enter') input.blur(); };
+        control.append(input);
+      } else if (key === 'turnSeconds' || key === 'prepSeconds') {
+        // A value with an arrow; the arrow drops a list of the choices under it.
+        control.classList.add('friend-picker-host');
+        const toggle = node('button', null, 'btn small friend-picker-toggle' + (edited ? ' edited' : ''));
+        toggle.type = 'button';
+        toggle.append(node('span', show(ruleDraft[key]), 'friend-rule-value'), node('span', '▼', 'friend-picker-arrow'));
+        toggle.setAttribute('aria-expanded', String(openPicker === key));
+        toggle.onclick = () => {
+          openPicker = openPicker === key ? null : key;
+          app.audio.blip('select');
+          drawTop();
+        };
+        control.append(toggle);
+        if (openPicker === key) {
+          const list = node('div', null, 'friend-picker');
+          list.setAttribute('role', 'listbox');
+          for (const value of values) {
+            const option = node('button', show(value), 'friend-picker-option');
+            option.type = 'button';
+            option.setAttribute('role', 'option');
+            option.setAttribute('aria-selected', String(value === ruleDraft[key]));
+            option.onclick = () => {
+              ruleDraft = { ...ruleDraft, [key]: value };
+              openPicker = null;
+              app.audio.blip('select');
+              drawTop();
+            };
+            list.append(option);
+          }
+          // Laid over the whole panel, under its arrow, so the scrolling
+          // rules area does not cut it off.
+          panel.append(list);
+          requestAnimationFrame(() => {
+            const outer = panel.getBoundingClientRect(), at = toggle.getBoundingClientRect();
+            const k = panel.offsetWidth / (outer.width || 1);
+            const below = (at.bottom - outer.top) * k + 2;
+            list.style.left = (at.left - outer.left) * k + 'px';
+            list.style.top = below + 'px';
+            list.style.minWidth = at.width * k + 'px';
+            list.style.maxHeight = Math.max(60, panel.offsetHeight - below - 4) + 'px';
+            list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+          });
+        }
+      } else {
+        const allowed = key === 'entrySize' ? values.filter(v => v <= ruleDraft.teamSize) : values;
+        const index = Math.max(0, allowed.indexOf(ruleDraft[key]));
+        const step = (by) => {
+          const next = allowed[index + by];
+          if (next === undefined) return;
+          ruleDraft = { ...ruleDraft, [key]: next };
+          if (key === 'teamSize' && ruleDraft.entrySize > next) ruleDraft.entrySize = next;
+          openPicker = null;
+          app.audio.blip('select');
+          drawTop();
+        };
+        const less = button(control, '◀', () => step(-1), 'friend-step');
+        control.append(node('span', show(ruleDraft[key]), 'friend-rule-value' + (edited ? ' edited' : '')));
+        const more = button(control, '▶', () => step(1), 'friend-step');
+        less.disabled = index <= 0;
+        more.disabled = index >= allowed.length - 1;
+        less.setAttribute('aria-label', tr(labelText) + ' −');
+        more.setAttribute('aria-label', tr(labelText) + ' +');
+      }
+      row.append(control);
+      table.append(row);
+    }
+    top.append(table);
+    top.append(node('p', fill('내 소지금 {money}', { money: money(app.session.money) }), 'friend-rule-balance'));
+    if (host) {
+      primary = button(actions, tr('규칙 제안'), async () => {
+        openPicker = null;
+        if (!Number.isSafeInteger(ruleDraft.stake)) throw Error(tr('판돈은 0~1,000,000원으로 입력하세요.'));
+        if (ruleDraft.stake > app.session.money) throw Error(tr('소지금이 부족합니다.'));
+        state = await cmd({ type: 'proposeRules', rules: ruleDraft });
+        app.audio.blip('confirm');
+        drawRoom();
+      }, 'primary');
+      refreshPrimary();
+    } else {
+      const agree = button(actions, tr('이 규칙에 동의'), async () => {
+        if (state.rules.stake > app.session.money) throw Error(tr('소지금이 부족합니다.'));
+        state = await cmd({ type: 'acceptRules', revision: state.rulesRevision });
+        app.audio.blip('confirm');
+        drawRoom();
+      }, 'primary');
+      agree.disabled = waiting || !!state.rulesAccepted[1];
+    }
+    backToRoomButton(actions);
+    top.append(actions);
+  }
+  /**
+   * The status check, as the battle menus lay it out: the weather and the
+   * terrain on top with what covers the whole field, and underneath one
+   * side's stat stages and what it has put up, the side picked by two buttons.
+   */
+  function statusView(status, sideKey, pick) {
+    const box = node('div', null, 'friend-status');
+    if (!status) return box;
+    const turnsLeft = (turns) => Number.isFinite(turns) && turns > 0 ? ' · ' + fill('남은 {turns}턴', { turns }) : '';
+    const moveName = (slug) => localized(moveOf(slug)?.name, slug);
+    const fieldRows = node('div', null, 'friend-status-field');
+    const weather = status.weather
+      ? t('weather.' + status.weather + (status.primal ? '.primalName' : '.name')) + turnsLeft(status.weatherTurns)
+      : tr('없음');
+    const terrain = status.terrain ? t('terrain.' + status.terrain + '.name') + turnsLeft(status.terrainTurns) : tr('없음');
+    for (const [label, value] of [[tr('날씨'), weather], [tr('필드'), terrain]]) {
+      const row = node('div', null, 'friend-status-row');
+      row.append(node('span', label, 'friend-status-label'), node('span', value, 'friend-status-value'));
+      fieldRows.append(row);
+    }
+    const wide = [['trick-room', status.trickRoom], ['gravity', status.gravity], ['magic-room', status.magicRoom], ['wonder-room', status.wonderRoom]]
+      .filter(([, turns]) => turns > 0).map(([slug, turns]) => moveName(slug) + turnsLeft(turns));
+    if (wide.length) fieldRows.append(node('div', wide.join(' / '), 'friend-status-wide'));
+    box.append(fieldRows);
+    const switcher = node('div', null, 'friend-status-switch');
+    for (const [key, label] of [['mine', tr('나')], ['theirs', tr('상대')]]) {
+      const b = node('button', label, 'btn small friend-status-tab');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(key === sideKey));
+      b.onclick = () => { if (key !== sideKey) { app.audio.blip('select'); pick(key); } };
+      switcher.append(b);
+    }
+    const side = status[sideKey];
+    if (side?.pokemon) switcher.append(node('span', label(side.pokemon), 'friend-status-name'));
+    box.append(switcher);
+    const stages = node('div', null, 'friend-status-stages');
+    for (const stat of ['atk', 'def', 'spa', 'spd', 'spe', 'acc', 'eva']) {
+      const value = side?.stages?.[stat] ?? 0;
+      const cell = node('span', null, 'friend-stage' + (value > 0 ? ' up' : value < 0 ? ' down' : ''));
+      cell.append(node('span', t('stat.' + stat)), node('b', value > 0 ? '+' + value : value < 0 ? '−' + -value : '±0'));
+      stages.append(cell);
+    }
+    box.append(stages);
+    const effects = [];
+    if (side) {
+      if (side.screens.physical > 0) effects.push(moveName('reflect') + turnsLeft(side.screens.physical));
+      if (side.screens.special > 0) effects.push(moveName('light-screen') + turnsLeft(side.screens.special));
+      if (side.tailwind > 0) effects.push(moveName('tailwind') + turnsLeft(side.tailwind));
+      if (side.guards.safeguard > 0) effects.push(moveName('safeguard') + turnsLeft(side.guards.safeguard));
+      if (side.guards.mist > 0) effects.push(moveName('mist') + turnsLeft(side.guards.mist));
+      if (side.guards.luckyChant > 0) effects.push(moveName('lucky-chant') + turnsLeft(side.guards.luckyChant));
+      for (const [key, slug] of [['stealthRock', 'stealth-rock'], ['spikes', 'spikes'], ['toxicSpikes', 'toxic-spikes'], ['stickyWeb', 'sticky-web']]) {
+        const layers = side.hazards[key] ?? 0;
+        if (layers > 0) effects.push(moveName(slug) + (layers > 1 ? ' ×' + layers : ''));
+      }
+    }
+    // Screens, winds and hazards, only when a side has any.
+    if (effects.length) box.append(node('p', effects.join(' / '), 'friend-status-effects'));
+    return box;
+  }
+  /** Every Pokémon the player has, the one out with them first. */
+  function ownPokemon() {
+    return [app.session.active, ...app.session.box].filter(p => p && !p.rider);
+  }
+  function drawRegister(top) {
+    const me = state.side, rules = state.rules;
+    top.append(node('h4', tr('출전할 포켓몬 등록'), 'friend-section-title'));
+    if (state.registered[me]) {
+      top.append(node('p', tr('친구의 등록을 기다립니다.'), 'friend-room-hint'));
+      return;
+    }
+    const mine = ownPokemon();
+    registering = registering.filter(p => mine.includes(p)).slice(0, rules.teamSize);
+    const line = node('div', null, 'friend-register-line');
+    line.append(node('p', fill('포켓몬 {count}마리를 고르세요. ({chosen}/{count})', { count: rules.teamSize, chosen: registering.length }), 'friend-room-hint'));
+    const search = node('input', null, 'item-search friend-search');
+    search.type = 'search';
+    search.placeholder = t('box.search');
+    search.setAttribute('aria-label', t('box.search'));
+    search.value = registerQuery;
+    line.append(search);
+    top.append(line);
+    const grid = pokemonGrid(top, mine, p => registering.includes(p), p => {
+      if (registering.includes(p)) registering = registering.filter(x => x !== p);
+      else if (registering.length < rules.teamSize) {
+        if (rules.speciesClause && registering.some(x => x.speciesId === p.speciesId))
+          { message(tr('같은 포켓몬은 한 마리만 낼 수 있습니다.')); return; }
+        registering.push(p);
+      } else { message(tr('선택 한도입니다. 선택한 포켓몬을 다시 눌러 해제하세요.')); return; }
+      app.audio.blip('select');
+      drawTop();
+    }, p => {
+      const order = registering.indexOf(p);
+      return (order >= 0 ? '#' + (order + 1) + ' · ' : '') + t('slot.level', { level: levelOf(underRules(p, rules)) });
+    });
+    // Narrowing the grid hides cards in place, so the box keeps its focus.
+    const narrow = () => {
+      [...grid.children].forEach((card, index) => { card.hidden = !matchesName(mine[index], registerQuery); });
+    };
+    search.oninput = () => { registerQuery = search.value; narrow(); };
+    narrow();
+    const actions = node('div', null, 'friend-top-actions');
+    const go = button(actions, tr('등록'), async () => {
+      if (registering.length !== rules.teamSize) throw Error(tr('선택한 출전 수에 맞춰 포켓몬을 골라주세요.'));
+      if (rules.stake > app.session.money) throw Error(tr('판돈을 낼 소지금이 부족합니다.'));
+      state = await cmd({ type: 'registerTeam', team: registering });
+      app.audio.blip('confirm');
+      drawRoom();
+    }, 'primary');
+    go.disabled = registering.length !== rules.teamSize;
+    backToRoomButton(actions);
+    top.append(actions);
+  }
+  /** Both teams side by side; each picks who fights, in order, against the clock. */
+  function drawPreview(top) {
+    const me = state.side, rules = state.rules;
+    const teams = state.preview.map(team => team.map(p => underRules(p, rules)));
+    top.append(node('h4', tr('팀 미리보기'), 'friend-section-title'));
+    top.append(node('p', '', 'friend-prep-clock'));
+    top.append(node('strong', tr('친구의 팀'), 'friend-team-title'));
+    const theirs = node('div', null, 'friend-preview-team');
+    for (const p of teams[1 - me]) {
+      const card = node('div', null, 'friend-preview-card');
+      const path = artPath(p);
+      if (path) { const img = node('img'); img.src = url('assets', path); img.alt = ''; card.append(img); }
+      card.append(node('span', localized(speciesOf(p.speciesId)?.name, '#' + p.speciesId)),
+        node('small', t('slot.level', { level: levelOf(p) })));
+      const types = node('div', null, 'pokemon-types');
+      for (const type of standingTypes(p)) types.append(typeChip(type, true));
+      card.append(types);
+      theirs.append(card);
+    }
+    top.append(theirs);
+    top.append(node('strong', tr('내 팀'), 'friend-team-title'));
+    if (state.entered[me]) {
+      top.append(node('p', tr('친구의 선택을 기다립니다.'), 'friend-room-hint'));
+      refreshPrepClock();
+      return;
+    }
+    top.append(node('p', fill('싸울 포켓몬 {count}마리를 순서대로 고르세요. 첫 번째가 선두입니다.', { count: rules.entrySize }), 'friend-room-hint'));
+    entryPick = entryPick.filter(index => index < teams[me].length).slice(0, rules.entrySize);
+    pokemonGrid(top, teams[me], (p, index) => entryPick.includes(index), (p, index) => {
+      if (entryPick.includes(index)) entryPick = entryPick.filter(x => x !== index);
+      else if (entryPick.length < rules.entrySize) entryPick.push(index);
+      else { message(tr('선택 한도입니다. 선택한 포켓몬을 다시 눌러 해제하세요.')); return; }
+      app.audio.blip('select');
+      drawTop();
+    }, (p, index) => {
+      const order = entryPick.indexOf(index);
+      return (order >= 0 ? '#' + (order + 1) + ' · ' : '') + t('slot.level', { level: levelOf(p) });
+    });
+    const actions = node('div', null, 'friend-top-actions');
+    const go = button(actions, tr('엔트리 확정'), async () => {
+      if (entryPick.length !== rules.entrySize) throw Error(tr('엔트리 오류'));
+      state = await cmd({ type: 'chooseEntry', order: entryPick });
+      app.audio.blip('confirm');
+      drawRoom();
+    }, 'primary');
+    go.disabled = entryPick.length !== rules.entrySize;
+    top.append(actions);
+    refreshPrepClock();
+  }
+  function refreshPrepClock() {
+    const clock = panel?.querySelector('.friend-prep-clock');
+    if (!clock || !Number.isFinite(state?.prepRemainingMs)) { prepClock = null; return; }
+    const ends = performance.now() + state.prepRemainingMs;
+    // Keep the earlier reading unless the room's is a good deal off from it.
+    if (!prepClock || Math.abs(prepClock - ends) > 1500) prepClock = ends;
+    const seconds = Math.max(0, Math.ceil((prepClock - performance.now()) / 1000));
+    clock.textContent = fill('남은 시간 {seconds}초 · 시간이 지나면 등록한 순서대로 나갑니다.', { seconds });
+  }
+  function playFriendlyBattle() {
+    if (playing || !state?.battle?.teams || doneBattleId === state.battle.id) return;
+    if (bag || app.scene !== field) return;
+    const rules = state.battle.rules ?? state.rules;
+    const side = state.side;
+    let teams;
+    try { teams = state.battle.teams.map(team => team.map(p => underRules(p, rules))); }
+    catch { teams = null; }
+    if (!teams) teams = [[null], [null]];
+    if (!teams.flat().every(p => p && speciesOf(p.speciesId) && p.ivs && Number.isFinite(p.experience))) {
+      battleResult = tr('친구의 포켓몬 정보를 읽을 수 없습니다.');
+      if (room) appendChat(chatLine('system result', null, battleResult));
+      doneBattleId = state.battle.id;
+      void cmd({ type: 'battleDone', id: state.battle.id }).catch(() => {});
+      drawRoom();
+      return;
+    }
+    const area = app.session.area;
+    const battleId = state.battle.id;
+    const stake = rules.stake ?? 0;
+    const abort = new AbortController();
+    battleAbort = abort;
+    async function chooseTurn(turn, roster, out) {
+      if (abort.signal.aborted) return [-1, -1];
+      const controls = node('section', null, 'friend-panel friend-turn');
+      // The four moves on top; under them a menu of four — switch, the moves'
+      // descriptions, the status check, retreat — and in its place, once one
+      // is picked, what that one shows.
+      const body = node('div', null, 'friend-body');
+      const lower = node('div', null, 'friend-turn-lower');
+      lower.setAttribute('aria-live', 'polite');
+      // The turn and its clock share the heading, to leave the room below for the choices.
+      const countdown = node('span', '', 'friend-countdown');
+      const heading = node('h3', null, 'friend-turn-head');
+      heading.append(node('span', t('friends.turn', { number: turn + 1 })), countdown);
+      controls.append(heading, body, lower);
       stage.append(controls);
-      let submitted=false, response=null, failure=null;
-      let deadline=null;
-      const countdown=node('p','','friend-countdown');
-      const send=async(index)=>{
-        if(submitted || abort.signal.aborted) return;
-        if(deadline!==null && performance.now()>=deadline) return;
-        if(index===-2 && !confirm(tr("후퇴하면 이번 대전에서 패배합니다. 후퇴할까요?"))) return;
-        if(deadline!==null && performance.now()>=deadline) return;
-        submitted=true;
-        body.replaceChildren(node('p',tr("친구의 행동을 기다립니다.")));
-        try { response=await cmd({type:'turnChoice',id:battleId,turn,index}); }
-        catch(e) { failure=e; }
+      let submitted = false, response = null, failure = null;
+      let deadline = null;
+      /** When the line to the room dropped during this turn, or null. */
+      let lostAt = null;
+      const send = async (index) => {
+        if (submitted || abort.signal.aborted) return;
+        if (deadline !== null && performance.now() >= deadline) return;
+        submitted = true;
+        body.replaceChildren(node('p', tr('친구의 행동을 기다립니다.')));
+        lower.remove();
+        countdown.textContent = '';
+        const until = performance.now() + LINK_GRACE_MS;
+        for (;;) {
+          try { response = await cmd({ type: 'turnChoice', id: battleId, turn, index }); break; }
+          catch (e) {
+            // The first try may have arrived even though its answer did not.
+            if (e.message === tr('이미 행동을 선택했습니다.')) break;
+            if (!linkLost(e) || performance.now() > until || abort.signal.aborted) { failure = e; break; }
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
+        }
       };
-      body.append(countdown,node('p',tr("행동을 한 번 눌러 확정하세요.")));
-      const attack=node('button',tr("자동 공격"),'btn small friend-action');
-      attack.onclick=()=>send(-1);
-      body.append(attack,node('p',tr("교체할 포켓몬")));
-      const living=roster.map((p,index)=>({p,index})).filter(x=>x.p.hp>0);
-      pokemonGrid(body,living.map(x=>x.p),()=>false,
-        (p,i)=>send(living[i].index),p=>'HP '+p.hp);
-      const retreat=node('button',tr("후퇴 (패배)"),'btn small friend-action');
-      retreat.onclick=()=>send(-2);
-      body.append(retreat);
-      const updateCountdown=()=>{
-        if(submitted) return;
-        const remaining=deadline===null ? '…' : Math.max(0,Math.ceil((deadline-performance.now())/1000));
-        countdown.textContent=t('friends.countdown',{seconds:remaining});
+      const status = out?.status ?? null;
+      const living = roster.map((p, index) => ({ p, index })).filter(x => x.p.hp > 0 && x.p !== out?.pokemon);
+      let lastMove = 0, statusSide = 'mine', showing = null;
+      /** A picked part of the menu: its title, a way back, and what it shows. */
+      const section = (titleText, content, back = true) => {
+        const head = node('div', null, 'friend-lower-head');
+        head.append(node('strong', titleText));
+        if (back) {
+          // A plain button: the room's busy guard must not swallow it while a poll runs.
+          const b = node('button', tr('돌아가기'), 'btn small friend-btn friend-lower-back');
+          b.type = 'button';
+          b.onclick = () => { app.audio.blip('cancel'); showMenu(); };
+          head.append(b);
+        }
+        lower.replaceChildren(head, content);
+      };
+      const showMenu = () => {
+        showing = null;
+        const menu = node('div', null, 'friend-turn-menu');
+        const entries = [
+          ['switch', tr('교체'), showSwitch, !living.length],
+          ['moves', tr('기술 확인'), () => showMoves(lastMove), !out?.moves?.length],
+          ['status', tr('상태 확인'), showStatus, !status],
+          ['retreat', tr('후퇴'), askRetreat, false],
+        ];
+        for (const [key, text, open, off] of entries) {
+          const b = node('button', text, 'btn friend-menu-button friend-menu-' + key);
+          b.type = 'button';
+          b.disabled = off;
+          b.onclick = () => { app.audio.blip('select'); open(); };
+          menu.append(b);
+        }
+        lower.replaceChildren(menu);
+      };
+      const showSwitch = () => {
+        showing = 'switch';
+        const holder = node('div', null, 'friend-lower-body');
+        pokemonGrid(holder, living.map(x => x.p), () => false,
+          (p, i) => send(living[i].index), p => t('pokemon.hp') + ' ' + Math.max(0, Math.round(p.hp)) + '/' + maxHp(p));
+        section(tr('교체'), holder);
+      };
+      // The moves' descriptions: a tab for each, and pointing at a move above
+      // turns to it as well.
+      const showMoves = (slot) => {
+        const slotOf = out?.moves?.[slot];
+        if (!slotOf) return;
+        showing = 'moves';
+        lastMove = slot;
+        const holder = node('div', null, 'friend-lower-body');
+        const tabs = node('div', null, 'friend-move-tabs');
+        for (const [index, { move }] of out.moves.entries()) {
+          const tab = node('button', localized(moveOf(move)?.name, move), 'btn small friend-move-tab');
+          tab.type = 'button';
+          tab.setAttribute('aria-pressed', String(index === slot));
+          tab.onclick = () => { if (index !== slot) { app.audio.blip('select'); showMoves(index); } };
+          tabs.append(tab);
+        }
+        holder.append(tabs, moveCard(slotOf.move, { slot: slotOf }));
+        section(tr('기술 확인'), holder);
+      };
+      const showStatus = () => {
+        showing = 'status';
+        const holder = node('div', null, 'friend-lower-body');
+        holder.append(statusView(status, statusSide, (side) => { statusSide = side; showStatus(); }));
+        section(tr('상태 확인'), holder);
+      };
+      // Retreating is asked about here, not in a window of the system's.
+      function askRetreat() {
+        showing = 'retreat';
+        const ask = node('div', null, 'friend-ask');
+        ask.setAttribute('role', 'alertdialog');
+        ask.append(node('p', tr('후퇴하면 이번 대전에서 패배합니다. 후퇴할까요?')));
+        const row = node('div', null, 'friend-ask-actions');
+        const yes = node('button', t('common.yes'), 'btn small friend-btn primary');
+        yes.type = 'button';
+        yes.onclick = () => { app.audio.blip('confirm'); void send(-2); };
+        const no = node('button', t('common.no'), 'btn small friend-btn');
+        no.type = 'button';
+        no.onclick = () => { app.audio.blip('cancel'); showMenu(); };
+        row.append(yes, no);
+        ask.append(row);
+        section(tr('후퇴'), ask, false);
+        no.focus({ preventScroll: true });
+      }
+      // The four moves of the one out, as the battle menu lays them out.
+      const moves = node('div', null, 'friend-moves');
+      for (const [slot, { move, pp, ppUp }] of (out?.moves ?? []).entries()) {
+        const data = moveOf(move);
+        const b = node('button', null, 'btn friend-move');
+        b.type = 'button';
+        b.append(node('span', localized(data?.name, move), 'friend-move-name'));
+        const meta = node('span', null, 'friend-move-meta');
+        if (data?.type) meta.append(typeChip(data.type, true));
+        meta.append(node('span', 'PP ' + pp + '/' + maxPp({ move, pp, ppUp })));
+        b.append(meta);
+        b.disabled = pp <= 0 && !out.locked;
+        b.onclick = () => send(FRIENDLY_MOVE + slot);
+        // With the descriptions open, pointing at a move turns to it.
+        b.onpointerenter = () => { if (showing === 'moves' && slot !== lastMove) showMoves(slot); };
+        moves.append(b);
+      }
+      if (rules.moveChoice === 'auto') {
+        const attack = node('button', tr('자동 공격'), 'btn friend-action friend-auto-attack');
+        attack.type = 'button';
+        attack.onclick = () => send(-1);
+        body.append(attack);
+      } else body.append(moves);
+      showMenu();
+      const updateCountdown = () => {
+        if (submitted || lostAt !== null) return;
+        // Until both windows are showing this turn the clock has not started.
+        countdown.textContent = deadline === null
+          ? tr('친구 화면을 기다리는 중…')
+          : t('friends.countdown', { seconds: Math.max(0, Math.ceil((deadline - performance.now()) / 1000)) });
       };
       updateCountdown();
-      const timer=setInterval(updateCountdown,100);
-      const cleanup=()=>{ clearInterval(timer); controls.remove(); };
-      abort.signal.addEventListener('abort',cleanup,{once:true});
+      const ticker = setInterval(updateCountdown, 100);
+      const cleanup = () => { clearInterval(ticker); controls.remove(); };
+      abort.signal.addEventListener('abort', cleanup, { once: true });
       try {
-        while(!abort.signal.aborted) {
-          if(failure) throw failure;
-          if(response?.choices) return response.choices;
-          const check=await cmd({type:'turnChoice',id:battleId,turn});
-          if(check.choices) return check.choices;
-          if(Number.isFinite(check.remainingMs)) {
-            deadline=performance.now()+check.remainingMs;
+        while (!abort.signal.aborted) {
+          if (failure) throw failure;
+          if (response?.choices) return response.choices;
+          let check;
+          try {
+            check = await cmd({ type: 'turnChoice', id: battleId, turn });
+            if (lostAt !== null && submitted) countdown.textContent = '';
+            lostAt = null;
+          }
+          catch (e) {
+            lostAt ??= performance.now();
+            if (!linkLost(e) || performance.now() - lostAt > LINK_GRACE_MS) throw e;
+            countdown.textContent = tr('연결이 잠시 끊겼습니다. 다시 연결하는 중입니다.');
+            await new Promise(resolve => setTimeout(resolve, 500));
+            continue;
+          }
+          if (check.choices) return check.choices;
+          if (Number.isFinite(check.remainingMs)) {
+            deadline = performance.now() + check.remainingMs;
             updateCountdown();
           }
-          await new Promise(resolve=>setTimeout(resolve,200));
+          await new Promise(resolve => setTimeout(resolve, 200));
         }
-        return [-1,-1];
-      } finally { abort.signal.removeEventListener('abort',cleanup); cleanup(); }
+        return [-1, -1];
+      } finally { abort.signal.removeEventListener('abort', cleanup); cleanup(); }
     }
-    const battleView=battleScene({
+    const battleView = battleScene({
       session: {
-        active:pokemon[0], rng:new Rng(state.battle.seed), autoBattle:normalizeAutoBattle(),
-        area:null, markSeen() {}, firstRun:false, comebackExperience:1,
+        active: teams[side][0], rng: new Rng(state.battle.seed), autoBattle: normalizeAutoBattle(),
+        area: null, markSeen() {}, firstRun: false, comebackExperience: 1,
       },
-      foes:teams[1], friendly:true, friendlySide:side, weather:null, backdrop:backdropForArea(area),
-      friendlyBench:teams[0].slice(1),
-      chooseFriendlyTurn:chooseTurn,
-      onFinish:({outcome})=>{
-        if(abort.signal.aborted || app.scene!==battleView) return;
-        friendlyView=null; battleAbort=null;
+      foes: teams[1 - side], friendly: true, friendlySide: side, friendlyTeams: teams,
+      weather: null, backdrop: backdropForArea(area),
+      chooseFriendlyTurn: chooseTurn,
+      onFinish: ({ outcome }) => {
+        if (abort.signal.aborted || app.scene !== battleView) return;
+        friendlyView = null; battleAbort = null;
         abort.abort();
         app.pop();
         app.audio.playMusic(area?.music ?? null);
-        const winner=outcome==='won'?0:outcome==='lost'?1:-1;
-        battleResult=winner<0?tr("무승부"):winner===side?tr("승리!"):tr("패배");
-        const stake=state.stake ?? 0;
-        if (stake && winner>=0) {
-          payout={id:state.battle.id, amount:winner===side?stake:-stake};
-          void run(savePayout);
-        }
-        playing=false;
-        layer.hidden=false;
-        draw();
+        // The outcome is the host's; whose win it is depends on this window's side.
+        const winner = outcome === 'won' ? 0 : outcome === 'lost' ? 1 : -1;
+        battleResult = tr(winner < 0 ? '대전이 무승부로 끝났습니다.' : winner === side ? '대전에서 승리했습니다.' : '대전에서 패배했습니다.');
+        if (stake && winner >= 0) payout = { id: battleId, amount: winner === side ? stake : -stake };
+        doneBattleId = battleId;
+        registering = []; entryPick = [];
+        playing = false;
+        if (layer) layer.hidden = false;
+        void run(async () => {
+          if (payout) await savePayout();
+          if (room) appendChat(chatLine('system result', null, battleResult));
+          state = await cmd({ type: 'battleDone', id: battleId });
+          drawRoom();
+        });
+        drawRoom();
       },
     });
-    playing=true;
-    friendlyView=battleView;
-    layer.hidden=true;
+    playing = true;
+    friendlyView = battleView;
+    if (layer) layer.hidden = true;
     app.push(battleView);
   }
   async function savePayout() {
-    const session=app.session;
-    const {id,amount}=payout;
+    const session = app.session;
+    const { id, amount } = payout;
     if (!session.friendReceipts.includes(id)) {
-      session.money+=amount;
+      session.money += amount;
       session.friendReceipts.push(id);
       try { await session.save(); }
       catch (error) {
-        session.money-=amount;
+        session.money -= amount;
         session.friendReceipts.pop();
         throw error;
       }
     }
-    payout=null;
-    battleResult+=` · ${amount>0?'+':''}${amount.toLocaleString()} ${tr('원')}`;
-    draw();
+    payout = null;
+    battleResult += ` (${amount > 0 ? '+' : '−'}${money(amount)})`;
   }
   async function applyTrade() {
-    const r=state.result, s=app.session, me=state.side;
-    const incoming=r.received[me], outgoing=state.offers[me];
+    const r = state.result, s = app.session, me = state.side;
+    const incoming = r.received[me], outgoing = state.offers[me];
     if (!s.friendReceipts.includes(r.id)) {
-      validateExchange(outgoing,incoming);
-      const bag={...s.bag};
-      const box=s.box.slice();
-      const marks=incoming.pokemon.map(p=>[p.speciesId,s.seen.has(p.speciesId),s.caught.has(p.speciesId)]);
-      for (const {slug,count} of outgoing.items) s.removeItem(slug,count);
-      for (const {slug,count} of incoming.items) s.addItem(slug,count);
-      for(const p of offered) s.box[s.box.indexOf(p)]=null;
-      for(const p of incoming.pokemon) {
-        const empty=s.box.findIndex(entry=>!entry);
-        if (empty<0) s.box.push(p);
-        else s.box[empty]=p;
+      validateExchange(outgoing, incoming);
+      const bagCopy = { ...s.bag };
+      const box = s.box.slice();
+      const marks = incoming.pokemon.map(p => [p.speciesId, s.seen.has(p.speciesId), s.caught.has(p.speciesId)]);
+      for (const { slug, count } of outgoing.items) s.removeItem(slug, count);
+      for (const { slug, count } of incoming.items) s.addItem(slug, count);
+      for (const p of offered) s.box[s.box.indexOf(p)] = null;
+      for (const p of incoming.pokemon) {
+        const empty = s.box.findIndex(entry => !entry);
+        if (empty < 0) s.box.push(p);
+        else s.box[empty] = p;
         s.seen.add(p.speciesId); s.caught.add(p.speciesId);
       }
       s.friendReceipts.push(r.id);
       try {
         await s.save();
       } catch (error) {
-        s.bag=bag;
-        s.box=box;
+        s.bag = bagCopy;
+        s.box = box;
         s.friendReceipts.pop();
-        for (const [species,seen,caught] of marks) {
+        for (const [species, seen, caught] of marks) {
           if (!seen) s.seen.delete(species);
           if (!caught) s.caught.delete(species);
         }
         throw error;
       }
     }
-    if (state.connected || state.left) state=await cmd({type:'ack',id:r.id});
-    draw();
+    if (state.connected || state.left) state = await cmd({ type: 'ack', id: r.id });
+    drawRoom();
   }
+
+  // -------------------------------------------------------------------------
+  // Keeping up with the room
+  // -------------------------------------------------------------------------
   function pollStart() {
     clearInterval(timer);
-    let failures=0, inFlight=false;
-    const interval=setInterval(async()=>{
-      if(inFlight || busy) return;
-      const version=actionVersion;
-      inFlight=true;
+    let failures = 0, inFlight = false, lostSince = null;
+    const interval = setInterval(async () => {
+      if (inFlight || busy) return;
+      const version = actionVersion;
+      inFlight = true;
       let next;
       try {
-        next=await cmd({type:'state'});
-        failures=0;
+        next = await cmd({ type: 'state' });
+        if (failures >= 3) message('');
+        failures = 0; lostSince = null;
       } catch (error) {
-        if (timer!==interval || version!==actionVersion || busy) return;
-        if (!state?.connected || state.side!==1 || (state.result && !state.result.done[state.side])) {
-          if (++failures>=3) message(error.message ?? String(error));
+        if (timer !== interval || version !== actionVersion || busy) return;
+        lostSince ??= Date.now();
+        if (!state?.connected || state.side !== 1 || (state.result && !state.result.done[state.side])) {
+          if (++failures >= 3) message(error.message ?? String(error));
           return;
         }
-        if (++failures<3) return;
-        next={...state, connected:false, left:true};
-      } finally { inFlight=false; }
-      if (timer!==interval || version!==actionVersion || busy) return;
-      if (!next.left && !next.result && !next.deadline &&
-          document.activeElement?.matches('input.trade-quantity') && panel?.contains(document.activeElement)) return;
-      await run(async()=>{
-
-        if (next.mode==='trade' && next.result && !next.result.done[next.side]) {
-          picking=false;
-          if (Date.now()-tradeAttemptAt>=2000) {
-            tradeAttemptAt=Date.now();
-            state=next;
+        // Over the internet a line can drop for a moment; the room stays
+        // open while it comes back, and only a long silence ends it.
+        if (++failures >= 3) message(error.message ?? String(error));
+        if (Date.now() - lostSince < LINK_GRACE_MS) return;
+        next = { ...state, connected: false, left: true };
+      } finally { inFlight = false; }
+      if (timer !== interval || version !== actionVersion || busy) return;
+      await run(async () => {
+        if (next.activity === 'trade' && next.result && !next.result.done[next.side]) {
+          closeBag();
+          if (Date.now() - tradeAttemptAt >= 2000) {
+            tradeAttemptAt = Date.now();
+            state = next;
             await applyTrade();
-            next=state;
+            next = state;
           }
         }
-        if(next.left) {
-          if(next.result && !next.result.done[next.side]) return;
-          state=next;
+        if (next.left) {
+          if (next.result && !next.result.done[next.side]) return;
+          state = next;
           if (payout) await savePayout();
-          await cmd({type:'stop'});
+          await cmd({ type: 'stop' });
           close();
-          app.toast(tr("친구가 방에서 나갔습니다."));
+          app.toast(tr('친구가 방에서 나갔습니다.'));
           return;
         }
-        const {remainingMs,...stable}=next;
-        const key=JSON.stringify(stable);
-        if (battleResult && !next.battle && next.connected) {
-          battleResult=null; matchId=null; started=false; teammates=[];
+        const previous = state;
+        state = next;
+        // Leaving an activity, for either of you, clears what it was holding.
+        if (previous?.activity !== next.activity) {
+          if (previous?.activity === 'trade') { offered = []; resetTradeDraft(); closeBag(); }
+          if (previous?.activity === 'battle') { registering = []; entryPick = []; ruleDraftRevision = -1; openPicker = null; registerQuery = ''; }
         }
-        if(key!==last || (next.battle?.teams && !playing && !battleResult && app.scene===field)) {
-          const rejected=next.rejected && (!state?.rejected || next.revision!==state.revision);
-          if(rejected) app.audio.blip('cancel');
-          last=key; state=next;
-          if (rejected || next.result) {
-            picking=false;
-            addMode=null;
-            pendingQuantities.clear();
-            if(rejected) offered=[];
-          }
-          if(!picking) draw();
+        if (next.activity === 'trade' && next.rejected && (!previous?.rejected || next.revision !== previous.revision)) {
+          app.audio.blip('cancel');
+          offered = [];
+        }
+        if (next.activity === 'trade' && bag && (next.deadline || next.result || next.confirmed?.[next.side])) closeBag();
+        if (next.activity !== 'battle' && !playing) doneBattleId = null;
+        drawInfo();
+        drawChat();
+        const key = keyOf(next);
+        // A number or message being typed in the top half is left alone until
+        // the room moves on to something else.
+        const typing = document.activeElement?.matches?.('input, select') && room?.top.contains(document.activeElement);
+        if (key !== topKey && !(typing && previous?.activity === next.activity && !next.result && !next.deadline && !next.battle)) {
+          topKey = key;
+          drawTop();
+        } else if (next.battle?.teams && !playing && doneBattleId !== next.battle.id) {
+          playFriendlyBattle();
         }
         refreshCountdown();
+        refreshPrepClock();
       });
-    },500);
-    timer=interval;
+    }, 500);
+    timer = interval;
   }
-  window.addEventListener('pdc-friends',()=>run(async()=>{
-    if(panel || !app.scene?.friendField || !app.session) return;
+  window.addEventListener('pdc-friends', () => run(async () => {
+    if (panel || !app.scene?.friendField || !app.session) return;
     await app.session.save();
-    if(!app.scene?.friendField) return;
-    field=app.scene;
+    if (!app.scene?.friendField) return;
+    field = app.scene;
     field.setFriendMenu(true);
-    layer=node('div',null,'friend-layer'); stage.append(layer);
-    panel=node('section',null,'friend-panel'); layer.append(panel); home();
+    layer = node('div', null, 'friend-layer'); stage.append(layer);
+    panel = node('section', null, 'friend-panel'); layer.append(panel); home();
   }));
 }
-

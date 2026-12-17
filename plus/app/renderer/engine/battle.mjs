@@ -73,6 +73,9 @@ import {
 import { clearStatus, gainFromDefeat, levelOf, maxHp, statsOf } from './pokemon.mjs';
 import { stageMultiplier } from './stats.mjs';
 
+/** In a battle between friends, a turn's choice from here up is a move slot. */
+export const FRIENDLY_MOVE = 100;
+
 /**
  * @typedef {Object} Combatant
  * @property {import('./pokemon.mjs').Pokemon} pokemon
@@ -1893,10 +1896,18 @@ export class Battle {
     // companion's turn gone.
     this.playerSpent = false;
     let foeSpent = false;
+    this.chosenMoves = null;
     if (friendlyChoices) {
       this.friendlyPlayers ??= [this.player];
       this.friendlyFoes ??= [this.foe, ...this.foeQueue];
       const [playerIndex, foeIndex] = friendlyChoices;
+      // A choice of 100 and up is a move, by its slot, picked by the player
+      // for the Pokémon already out; a switch is the index of the one to send.
+      this.chosenMoves = new Map();
+      for (const [combatant, choice] of [[this.player, playerIndex], [this.foe, foeIndex]]) {
+        const slot = choice >= FRIENDLY_MOVE ? this.movesOf(combatant)[choice - FRIENDLY_MOVE] : null;
+        if (slot?.move) this.chosenMoves.set(combatant, slot.move);
+      }
       if (playerIndex >= 0 && this.friendlyPlayers[playerIndex] &&
           this.friendlyPlayers[playerIndex] !== this.player && this.friendlyPlayers[playerIndex].pokemon.hp > 0) {
         this.leaveField(this.player);
@@ -2583,7 +2594,7 @@ export class Battle {
     let usable = this.movesOf(attacker).filter((slot) => slot.pp > 0 && moveOf(slot.move));
     // The other side never reaches for a Destiny Bond, wild or trained: a
     // battle the companion had won was not one to lose it in.
-    if (attacker.side === 'foe') usable = usable.filter((slot) => !FOE_NEVER_USES.has(slot.move));
+    if (attacker.side === 'foe' && !this.chosenMoves?.has(attacker)) usable = usable.filter((slot) => !FOE_NEVER_USES.has(slot.move));
     if (usable.length === 0) return 'struggle';
 
     const held = heldPassive(attacker.pokemon, 'stat');
@@ -2608,6 +2619,19 @@ export class Battle {
     // A wild Pokémon does not weigh its moves: it uses any one it is allowed
     // to, at random, as wild Pokémon do in the games.
     const wild = attacker.side === 'foe' && !this.trainerBattle;
+
+    // A move picked by hand in a battle between friends is used if the rules
+    // allow it, whether or not it will do any good: the player chose it.
+    const picked = this.chosenMoves?.get(attacker);
+    if (picked) {
+      let allowed = this.stillAllowed(attacker, usable, { judging: false });
+      if (restriction?.noStatus) allowed = allowed.filter((slot) => moveOf(slot.move)?.damageClass !== 'status');
+      if (allowed.some((slot) => slot.move === picked)) {
+        if (restriction?.lock) attacker.lockedMove = picked;
+        return picked;
+      }
+    }
+
     usable = this.stillAllowed(attacker, usable, { judging: !wild });
     if (usable.length === 0) return 'struggle';
 

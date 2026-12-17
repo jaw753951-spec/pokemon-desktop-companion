@@ -1,0 +1,12 @@
+{
+  // The friend room's relay: one Worker, one Durable Object per room.
+  // Deploy with `npx wrangler deploy` from this folder.
+  "name": "pdc-friend-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  // SQLite-backed Durable Objects are the kind the free plan offers.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

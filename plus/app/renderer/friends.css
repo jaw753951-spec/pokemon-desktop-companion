@@ -203,3 +203,209 @@
 .friend-body > .items-tab { flex:1 1 155px; min-height:130px; min-width:0; }
 .friend-body .pocket-tabs .item-search { width:65px; }
 .friend-body .items-tab .item-inspector { overflow:auto; }
+
+/* ---- Friend room: activity on top, chat underneath ---------------------- */
+/* The room covers the whole game: nothing of the field shows around it. */
+.friend-layer:has(.friend-room) { background: var(--paper); }
+.friend-panel.friend-room { inset: 0; width: auto; border-radius: 0; box-shadow: none; animation: none; }
+.friend-room-head { flex: none; display: flex; align-items: center; gap: 6px; padding-right: 5px; background: var(--frame); }
+.friend-room-head h3 { flex: 1; }
+.friend-room-head .friend-leave { min-height: 18px; padding: 1px 6px; font-size: 10px; }
+.friend-room-info { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 8px 0; }
+.friend-room-info .friend-btn { min-height: 18px; padding: 1px 6px; font-size: 10px; }
+.friend-code-label { color: var(--ink-soft); }
+.friend-code {
+  padding: 1px 5px; border: 1px solid var(--frame-light); border-radius: 4px; background: white;
+  font: bold 11px/16px Consolas, ui-monospace, monospace; letter-spacing: .5px; user-select: text;
+}
+.friend-status { margin-left: auto; color: var(--ink-soft); }
+.friend-status.on { color: #23643c; font-weight: bold; }
+.friend-room-top { padding-top: 5px; }
+.friend-room-hint { color: var(--ink-soft); }
+.friend-activity-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.friend-activity {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 52px; font-size: 13px; font-weight: bold;
+}
+.friend-activity-icon { font-size: 18px; line-height: 1; }
+.friend-last-result { font-weight: bold; }
+.friend-section-title { font-size: 12px; }
+.friend-rule-table { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+.friend-rule-row { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 4px; border-radius: 4px; background: #fff7; font-size: 10px; }
+.friend-room .friend-top-actions { display: flex; gap: 4px; }
+.friend-rule-name { flex: 1; min-width: 0; }
+.friend-rule-control { display: flex; align-items: center; gap: 3px; }
+.friend-rule-control .friend-step { min-width: 18px; min-height: 16px; padding: 0 3px; font-size: 8px; line-height: 1; }
+.friend-rule-value { min-width: 78px; text-align: center; font-weight: bold; white-space: nowrap; }
+.friend-rule-value.edited { color: var(--accent-dark); }
+.friend-rule-balance { color: var(--ink-soft); font-size: 10px; }
+.friend-team-title { font-size: 11px; }
+.friend-preview-team { display: flex; flex-wrap: wrap; gap: 3px; }
+.friend-preview-card { display: grid; justify-items: center; width: 70px; padding: 2px; border: 1px solid var(--frame-light); border-radius: 4px; background: #fff9; font-size: 9px; text-align: center; }
+.friend-preview-card img { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; }
+.friend-preview-card span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-preview-card .pokemon-types { justify-content: center; }
+.friend-prep-clock { font-weight: bold; color: var(--accent-dark); }
+.friend-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.friend-move { display: grid; gap: 1px; min-width: 0; padding: 3px 4px; text-align: left; }
+.friend-move-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; font-size: 10px; }
+.friend-move-meta { display: flex; align-items: center; justify-content: space-between; gap: 3px; font-size: 9px; }
+.friend-body .friend-btn.primary { background: #218047; border-color: #185d34; color: white; }
+.friend-rules { border: 1px solid var(--frame-light); border-radius: 5px; padding: 3px 6px; background: #fff6; }
+.friend-rules summary { cursor: pointer; font-weight: bold; }
+.friend-rules ol { margin: 3px 0 2px; padding-left: 16px; display: grid; gap: 2px; line-height: 1.35; }
+.trade-status {
+  position: sticky; top: -5px; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 20px; padding: 2px 6px; border-radius: 4px; background: var(--paper); box-shadow: 0 1px 0 var(--frame-light);
+}
+.trade-status .trade-countdown { font-size: 12px; }
+.friend-top-actions {
+  position: sticky; bottom: -7px; z-index: 2; flex-wrap: wrap; justify-content: center;
+  padding: 3px 0 4px; background: var(--paper); box-shadow: 0 -1px 0 var(--frame-light);
+}
+.friend-top-actions .trade-add { background: #2f5f9a; border-color: #20436e; color: white; }
+.friend-room .trade-cell { height: 38px; }
+.friend-room .trade-cell img { width: 22px; height: 22px; }
+.friend-chat { flex: none; height: 76px; display: flex; flex-direction: column; gap: 3px; padding: 3px 8px 5px; border-top: 2px solid var(--frame-light); }
+.friend-chat-log { flex: 1; min-height: 0; overflow: auto; font-size: 10px; line-height: 1.35; user-select: text; overflow-wrap: anywhere; }
+.friend-chat-line b { margin-right: 4px; }
+.friend-chat-line.mine b { color: #23643c; }
+.friend-chat-line.theirs b { color: #8a2430; }
+.friend-chat-line.system { color: var(--ink-soft); font-style: italic; text-align: center; }
+.friend-chat-line.system.result { color: var(--accent-dark); font-weight: bold; font-style: normal; }
+.friend-chat-form { display: flex; gap: 4px; }
+.friend-chat-form input {
+  flex: 1; min-width: 0; height: 20px; border: 1px solid var(--frame-light); border-radius: 4px; padding: 1px 4px;
+  background: white; color: var(--ink); font: 11px 'Malgun Gothic', system-ui, sans-serif; user-select: text;
+}
+.friend-chat-form .friend-btn { min-height: 20px; padding: 1px 8px; font-size: 11px; }
+.friend-trade-bag-title { margin-left: 6px; color: var(--ink-soft); font-size: 10px; align-self: center; }
+.friend-room .trade-offers { gap: 4px; }
+.friend-room .trade-offer { padding: 3px 4px; gap: 2px; }
+.friend-room .trade-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+.friend-room .trade-cell { height: 34px; }
+.friend-room .trade-cell img { width: 20px; height: 20px; }
+.friend-room .trade-status { min-height: 16px; padding: 1px 6px; }
+.friend-room .friend-top-actions { padding: 2px 0 3px; }
+/* An item's name and its count on one line, as the bag lists them: the name
+   gives way, the count never covers it. */
+.trade-cell .trade-count { position: absolute; left: 2px; top: 1px; font-size: 8px; line-height: 1; font-weight: bold; }
+.friend-room .trade-cell { justify-content: stretch; }
+.friend-room .friend-pokemon-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; padding: 3px; max-height: none; }
+.friend-room .friend-pokemon-card { min-height: 0; padding: 2px; font-size: 10px; }
+.friend-room .friend-pokemon-card img { width: 30px; height: 30px; }
+.friend-room .friend-pokemon-card small { font-size: 9px; }
+.friend-room .friend-preview-card { width: auto; }
+.friend-room .friend-preview-team { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+/* Before an activity is chosen the chat takes everything under the buttons. */
+.friend-room.chat-fill .friend-room-top { flex: 0 1 auto; }
+.friend-room.chat-fill .friend-chat { flex: 1; height: auto; min-height: 76px; }
+.friend-wait { margin-top: 8px; text-align: center; }
+.friend-body input.friend-stake { width: 92px; height: 18px; padding: 0 4px; border: 1px solid var(--frame-light); border-radius: 4px; background: white; color: var(--ink); font: bold 10px system-ui, sans-serif; text-align: right; user-select: text; }
+.friend-body input.friend-stake.edited { color: var(--accent-dark); border-color: var(--accent); }
+.friend-picker-host { position: relative; }
+.friend-picker-toggle { display: flex; align-items: center; gap: 4px; min-height: 16px; padding: 0 6px; }
+.friend-picker-toggle .friend-rule-value { min-width: 64px; }
+.friend-picker-toggle.edited .friend-rule-value { color: var(--accent-dark); }
+.friend-picker-arrow { font-size: 7px; }
+.friend-picker {
+  position: absolute; z-index: 6; display: grid; max-height: 120px; overflow: auto;
+  border: 1px solid var(--frame); border-radius: 4px; background: var(--paper); box-shadow: 0 2px 0 var(--shadow);
+}
+.friend-picker-option { padding: 2px 8px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 10px; text-align: center; cursor: pointer; }
+.friend-picker-option:hover { background: #fff; }
+.friend-picker-option[aria-selected='true'] { font-weight: bold; color: var(--accent-dark); }
+.friend-register-line { display: flex; align-items: center; gap: 6px; }
+.friend-register-line .friend-room-hint { flex: 1; }
+.friend-body input.friend-search {
+  -webkit-app-region: no-drag; width: 120px; flex: none; padding: 2px 8px; border: 1px solid var(--frame-light); border-radius: 10px;
+  background: white; color: var(--ink); font: 10px 'Malgun Gothic', system-ui, sans-serif; user-select: text;
+}
+.friend-ask {
+  position: absolute; inset: 28px 6px 6px; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  padding: 8px; border-radius: 4px; background: var(--paper); text-align: center; line-height: 1.4;
+}
+.friend-ask-actions { display: flex; gap: 6px; }
+.friend-body input.friend-search { min-width: 0; height: 20px; }
+.friend-register-line .friend-room-hint { min-width: 0; }
+
+/* Every rule's control is as wide as a stepper, ◀ to ▶, so the lists and the
+   stake line up with the rows around them. */
+.friend-rule-control:has(.friend-step, .friend-picker-toggle, .friend-stake) { flex: none; width: 120px; justify-content: space-between; }
+.friend-rule-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-picker-toggle { width: 100%; justify-content: space-between; }
+.friend-picker-toggle .friend-rule-value { flex: 1; min-width: 0; }
+.friend-body input.friend-stake { width: 100%; box-sizing: border-box; }
+.friend-rule-table.waiting .friend-rule-row { visibility: hidden; }
+
+/* The turn: choices above, the tools and their window always in view below. */
+.friend-panel.friend-turn { width: 236px; }
+.friend-turn .friend-body { flex: 1 1 auto; min-height: 0; }
+.friend-turn-foot { flex: none; display: grid; gap: 4px; padding: 4px 8px 7px; border-top: 1px solid var(--frame-light); }
+.friend-turn-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.friend-turn-tools .btn { min-height: 20px; padding: 1px 4px; font-size: 10px; }
+.friend-turn-tools .btn[aria-pressed='true'] { background: var(--frame); color: var(--paper); }
+.friend-info { position: relative; height: 74px; overflow: auto; padding: 4px 6px; border: 1px solid var(--frame-light); border-radius: 4px; background: #fff9; font-size: 10px; line-height: 1.35; }
+.friend-info .move-card { display: grid; gap: 2px; }
+.friend-info .move-card-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-weight: bold; }
+.friend-info .meta { color: var(--ink-soft); font-size: 9px; }
+.friend-info .move-card-text { margin: 0; }
+.friend-info .friend-ask { position: static; inset: auto; height: 100%; padding: 0; background: none; }
+.friend-status { display: grid; gap: 3px; }
+.friend-status-field { display: grid; gap: 1px; padding-bottom: 3px; border-bottom: 1px dashed var(--frame-light); }
+.friend-status-row { display: flex; gap: 6px; }
+.friend-status-label { flex: none; width: 30px; color: var(--ink-soft); }
+.friend-status-value { font-weight: bold; }
+.friend-status-wide { color: var(--accent-dark); font-weight: bold; }
+.friend-status-switch { display: flex; align-items: center; gap: 3px; }
+.friend-status-tab { min-height: 16px; padding: 0 8px; font-size: 9px; }
+.friend-status-tab[aria-pressed='true'] { background: var(--frame); color: var(--paper); }
+.friend-status-name { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; }
+.friend-status-stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px 3px; }
+.friend-stage { display: flex; justify-content: space-between; gap: 2px; min-width: 0; padding: 0 2px; border-radius: 3px; background: #0000000a; font-size: 9px; white-space: nowrap; }
+.friend-stage > span { overflow: hidden; text-overflow: ellipsis; }
+.friend-stage.up b { color: #c0392b; }
+.friend-stage.down b { color: #2f5f9a; }
+.friend-status-effects { margin: 0; color: var(--ink-soft); font-size: 9px; }
+
+.friend-turn-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.friend-turn-head .friend-countdown { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; font-weight: normal; }
+.friend-turn .friend-body { gap: 3px; padding: 4px 8px; }
+.friend-turn .friend-body > p { margin: 0; font-size: 10px; }
+.friend-turn .friend-pokemon-grid { gap: 2px; padding: 2px; max-height: none; }
+.friend-turn .friend-pokemon-card { display: grid; grid-template-columns: 22px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; justify-items: start; column-gap: 3px; min-height: 0; padding: 1px 3px; font-size: 9px; }
+.friend-turn .friend-pokemon-card img { grid-row: 1 / 3; width: 22px; height: 22px; }
+.friend-turn .friend-pokemon-card small { font-size: 8px; }
+.friend-info .move-card { padding: 0; border: 0; background: none; }
+.friend-status-field { grid-template-columns: 1fr 1fr; column-gap: 6px; }
+.friend-status-wide { grid-column: 1 / -1; }
+.friend-status { gap: 2px; }
+.friend-status-field { padding-bottom: 2px; }
+.friend-status-tab { min-height: 15px; }
+.friend-status-row { min-width: 0; gap: 4px; }
+.friend-status-label { width: auto; white-space: nowrap; }
+.friend-status-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The turn: the moves on top, the menu of four or what it opened below. */
+.friend-panel.friend-turn, .friend-panel.friend-turn:has(.friend-pokemon-grid) { width: min(300px, 96%); bottom: 7px; max-height: none; }
+.friend-turn .friend-body { flex: none; max-height: none; overflow: visible; padding: 6px 8px 4px; }
+.friend-turn .friend-move { min-height: 34px; }
+.friend-turn .friend-auto-attack { min-height: 40px; font-size: 12px; }
+.friend-turn-lower { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 3px; padding: 2px 8px 7px; }
+/* The menu stands in the middle of the room under the moves. */
+.friend-turn-menu { flex: none; margin: auto 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 36px; gap: 4px; }
+.friend-menu-button { min-height: 0; padding: 2px 4px; font-size: 11px; }
+.friend-menu-retreat { color: var(--accent-dark); }
+.friend-lower-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 10px; }
+.friend-lower-head .friend-lower-back { min-height: 16px; padding: 0 7px; font-size: 9px; }
+.friend-lower-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 3px; overflow: auto; padding: 4px 6px; border: 1px solid var(--frame-light); border-radius: 4px; background: #fff9; font-size: 10px; line-height: 1.35; }
+.friend-lower-body > .friend-pokemon-grid { flex: none; }
+.friend-lower-body .move-card { padding: 0; border: 0; background: none; }
+.friend-lower-body .move-card-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.friend-lower-body .meta { color: var(--ink-soft); font-size: 9px; }
+.friend-move-tabs { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+.friend-move-tab { min-height: 15px; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; }
+.friend-move-tab[aria-pressed='true'] { background: var(--frame); color: var(--paper); }
+.friend-turn-lower .friend-ask { position: static; inset: auto; flex: 1; padding: 4px; border: 1px solid var(--frame-light); border-radius: 4px; background: #fff9; }
+.friend-lower-body .friend-status { margin-left: 0; color: var(--ink); }

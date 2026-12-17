@@ -408,7 +408,31 @@ function showInspector(app, session, inspector, slug, refresh, trade) {
     // than it acts on today; an item says so itself rather than leaving the
     // player to find out by using it.
     item.works ? null : el('span.meta.inspect-inert', { text: t('items.noEffectYet') }),
-    trade ? button(trade.label, () => trade.add(slug), { className: 'small primary' }) : itemButtons(app, session, slug, refresh),
+    trade ? tradeFooter(session, slug, trade) : itemButtons(app, session, slug, refresh),
+  ]);
+}
+
+/**
+ * Under an item picked to put up for a trade: how many, the way the shop
+ * counts a purchase, and the button that puts them up.
+ */
+function tradeFooter(session, slug, trade) {
+  const most = Math.max(1, Math.min(999999, session.countOf(slug)));
+  let count = 1;
+  const shown = el('span.shop-count', { text: '×1' });
+  const set = (next) => {
+    count = Math.max(1, Math.min(most, next));
+    shown.textContent = `×${count}`;
+  };
+  return el('div.shop-footer', {}, [
+    el('span.meta', { text: t('shop.inBag', { count: session.countOf(slug) }) }),
+    el(`div.shop-count-row${most > 1 ? '' : '.idle'}`, {}, [
+      button('−', () => set(count - 1), { className: 'small' }),
+      shown,
+      button('+', () => set(count + 1), { className: 'small' }),
+      button('×10', () => set(count + 10), { className: 'small' }),
+    ]),
+    button(trade.label, () => trade.add(slug, count), { className: 'small primary' }),
   ]);
 }
 

@@ -163,11 +163,14 @@ const PLAYER_SPOT = { x: Math.round(FIELD_WIDTH * 0.26), y: MESSAGE_TOP - 3 };
  *   handed back, so the two are one moment
  * @returns {import('../core/app.mjs').Scene}
  */
-export function battleScene({ session, foes, trainer = null, leader = false, presented = leader, backdrop = null, music = null, fanfare = null, weather = undefined, friendly = false, friendlySide = 0, friendlyBench = [], chooseFriendlyTurn = null, onFinish }) {
-  const battle = new Battle({
+export function battleScene({ session, foes, trainer = null, leader = false, presented = leader, backdrop = null, music = null, fanfare = null, weather = undefined, friendly = false, friendlySide = 0, friendlyTeams = null, chooseFriendlyTurn = null, onFinish }) {
+  // A friend battle is played from the host's side in both windows, so the two
+  // engines roll the same dice and come to the same end. The guest's window
+  // reads it through a mirror: its own Pokémon in front, the host's opposite.
+  const engine = new Battle({
     rng: session.rng,
-    player: session.active,
-    foes,
+    player: friendly ? friendlyTeams[0][0] : session.active,
+    foes: friendly ? friendlyTeams[1] : foes,
     policy: session.autoBattle,
     // The bag, reduced to the three things a battle asks of it.
     items: {
@@ -183,7 +186,8 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
     // And the ground, for a Camouflage.
     environment: environmentType(session.area?.tags ?? []),
   });
-  if (friendly) battle.setFriendlyBench(friendlyBench);
+  if (friendly) engine.setFriendlyBench(friendlyTeams[0].slice(1));
+  const battle = friendly ? friendlyView(engine, friendlySide === 1) : engine;
   let waitingForChoice = false;
   let turnChoices = null;
   let friendlyTurn = 0;
@@ -603,13 +607,17 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
         if (chooseFriendlyTurn && !turnChoices) {
           if (!waitingForChoice) {
             waitingForChoice = true;
-            const roster = friendlySide === 0 ? battle.friendlyPlayers : battle.friendlyFoes;
-            chooseFriendlyTurn(friendlyTurn, roster.map(c=>c.pokemon)).then(choices=>{
+            const roster = friendlySide === 0 ? engine.friendlyPlayers : engine.friendlyFoes;
+            // Its own Pokémon out now, and the moves it may pick from.
+            const out = friendlySide === 0 ? engine.player : engine.foe;
+            const moves = engine.movesOf(out).map((slot) => ({ move: slot.move, pp: slot.pp, ppUp: slot.ppUp ?? 0 }));
+            const locked = Boolean(out.charging || out.volatile?.locked);
+            chooseFriendlyTurn(friendlyTurn, roster.map(c=>c.pokemon), { pokemon: out.pokemon, moves, locked, status: friendlyStatus(engine, friendlySide) }).then(choices=>{
               turnChoices=choices;
               waitingForChoice=false;
             }).catch(error=>{
               console.error(error);
-              battle.outcome='escaped';
+              engine.outcome='escaped';
               waitingForChoice=false;
             });
           }
@@ -617,7 +625,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
         }
         if (friendly && turnChoices?.includes(-2)) {
           const both=turnChoices.every(x=>x===-2);
-          battle.outcome=both?'escaped':turnChoices[0]===-2?'lost':'won';
+          engine.outcome=both?'escaped':turnChoices[0]===-2?'lost':'won';
           turnChoices=null;
           queue=[{kind:'end'}];
         } else queue = battle.takeTurn(turnChoices);
@@ -1343,8 +1351,8 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
         playerBattler?.comeBack();
         foeBattler?.comeBack();
         if (friendly && battle.outcome === 'escaped') say(t('friends.retreatBoth'));
-        if (friendly && (battle.outcome === 'won' || battle.outcome === 'lost')) {
-          const winner = battle.outcome === 'won' ? 0 : 1;
+        if (friendly && (engine.outcome === 'won' || engine.outcome === 'lost')) {
+          const winner = engine.outcome === 'won' ? 0 : 1;
           say(friendlySide === winner ? (t('friends.victory')) : t('battle.lost'));
         }
         if (battle.outcome === 'won') {
@@ -1380,7 +1388,8 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
     if (finished) return;
     finished = true;
     if (friendly) {
-      onFinish({ outcome: battle.outcome, defeated });
+      // The host's view of it, which both windows agree on.
+      onFinish({ outcome: engine.outcome, defeated });
       return;
     }
 
@@ -1648,4 +1657,77 @@ export function autoHeal(session, pokemon) {
   if (threshold === undefined || health > threshold) return null;
 
   return healingItemFor(session, pokemon, policy.item);
+}
+
+/** What a friend battle's log has no use for: nobody's save gains from it. */
+const FRIENDLY_SKIPPED = new Set(['experience', 'levelUp', 'canLearn', 'learned']);
+const MIRRORED_OUTCOME = { won: 'lost', lost: 'won', escaped: 'fled', fled: 'escaped' };
+
+/**
+ * The engine as one window of a friend battle sees it. The host's window gets
+ * it as it is, less the experience lines; the guest's gets it turned round —
+ * `player` and `foe` swapped, every log entry's side swapped, and the outcome
+ * read from the guest's side — while the engine underneath still plays the
+ * host's side, so both windows stay on the same battle.
+ *
+ * @param {Battle} engine
+ * @param {boolean} mirrored
+ */
+/**
+ * What the field and the two sides stand at, for a friend battle's status
+ * check: the weather and the terrain, what covers the whole field, and for
+ * each side the stat stages of the one out and what that side has put up.
+ * Read from this window's side, so "mine" is always its own.
+ *
+ * @param {any} engine
+ * @param {number} friendlySide
+ */
+function friendlyStatus(engine, friendlySide) {
+  const field = engine.field;
+  const sideOf = (key) => {
+    const out = engine[key];
+    return {
+      pokemon: out?.pokemon ?? null,
+      stages: { ...(out?.stages ?? {}) },
+      screens: { ...field.screens[key] },
+      tailwind: field.tailwind[key],
+      hazards: { ...field.hazards[key] },
+      guards: { ...field.sides[key] },
+    };
+  };
+  const [mine, theirs] = friendlySide === 0 ? ['player', 'foe'] : ['foe', 'player'];
+  return {
+    weather: field.weather, primal: field.primal, weatherTurns: field.weatherTurns,
+    terrain: field.terrain, terrainTurns: field.terrainTurns,
+    trickRoom: field.trickRoom, gravity: field.gravity, magicRoom: field.magicRoom, wonderRoom: field.wonderRoom,
+    mine: sideOf(mine), theirs: sideOf(theirs),
+  };
+}
+
+function friendlyView(engine, mirrored) {
+  const turn = (entry) => {
+    if (!mirrored || !entry || (entry.side !== 'player' && entry.side !== 'foe')) return entry;
+    const side = entry.side === 'player' ? 'foe' : 'player';
+    let data = entry.data;
+    // The few lines whose key itself says whose side it was.
+    if (typeof data?.key === 'string' && data.key.startsWith('move.hazardGone.')) {
+      data = { ...data, key: data.key.endsWith('Foe') ? data.key.slice(0, -3) : data.key + 'Foe' };
+    }
+    return { ...entry, side, data };
+  };
+  const shown = (log) => log.filter((entry) => !FRIENDLY_SKIPPED.has(entry?.kind)).map(turn);
+  return new Proxy(engine, {
+    get(target, prop) {
+      if (prop === 'takeTurn') return (...args) => shown(target.takeTurn(...args));
+      if (mirrored && prop === 'player') return target.foe;
+      if (mirrored && prop === 'foe') return target.player;
+      if (mirrored && prop === 'outcome') return MIRRORED_OUTCOME[target.outcome] ?? target.outcome;
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+    set(target, prop, value) {
+      target[prop] = mirrored && prop === 'outcome' ? (MIRRORED_OUTCOME[value] ?? value) : value;
+      return true;
+    },
+  });
 }

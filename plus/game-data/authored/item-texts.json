@@ -34,19 +34,25 @@
     "wellspring-mask": {
       "text": {
         "ko": "오거폰이 지니면 우물의가면의 모습이 된다.",
-        "en": "When held by Ogerpon, it takes the Wellspring Mask form."
+        "en": "When held by Ogerpon, it takes the Wellspring Mask form.",
+        "ja": "オーガポンに持たせると、いどのめんの姿になる。",
+        "es": "Si lo lleva Ogerpon, adopta la forma Máscara Fuente."
       }
     },
     "hearthflame-mask": {
       "text": {
         "ko": "오거폰이 지니면 화덕의가면의 모습이 된다.",
-        "en": "When held by Ogerpon, it takes the Hearthflame Mask form."
+        "en": "When held by Ogerpon, it takes the Hearthflame Mask form.",
+        "ja": "オーガポンに持たせると、かまどのめんの姿になる。",
+        "es": "Si lo lleva Ogerpon, adopta la forma Máscara Horno."
       }
     },
     "cornerstone-mask": {
       "text": {
         "ko": "오거폰이 지니면 주춧돌의가면의 모습이 된다.",
-        "en": "When held by Ogerpon, it takes the Cornerstone Mask form."
+        "en": "When held by Ogerpon, it takes the Cornerstone Mask form.",
+        "ja": "オーガポンに持たせると、いしずえのめんの姿になる。",
+        "es": "Si lo lleva Ogerpon, adopta la forma Máscara Cimiento."
       }
     },
     "loaded-dice": {
@@ -70,11 +76,15 @@
     "roseli-berry": {
       "text": {
         "ko": "지니게 하면 효과가 굉장한 페어리타입 기술을 받았을 때 위력을 약하게 한다.",
-        "en": "When held, weakens a supereffective Fairy-type move against the holder."
+        "en": "When held, weakens a supereffective Fairy-type move against the holder.",
+        "ja": "持たせると、効果抜群のフェアリータイプの技を受けたときに威力を弱める。",
+        "es": "Si se lleva, debilita un movimiento de tipo Hada supereficaz contra quien la lleva."
       },
       "name": {
         "ko": "로셀열매",
-        "en": "Roseli Berry"
+        "en": "Roseli Berry",
+        "ja": "ロゼルのみ",
+        "es": "Baya Hibis"
       }
     },
     "malicious-armor": {
@@ -104,31 +114,41 @@
     "linking-cord": {
       "text": {
         "ko": "통신교환으로 진화하는 포켓몬에게 사용하면 진화한다.",
-        "en": "Use it on a Pokémon that evolves by trade and it evolves."
+        "en": "Use it on a Pokémon that evolves by trade and it evolves.",
+        "ja": "通信交換で進化するポケモンに使うと進化する。",
+        "es": "Si se usa con un Pokémon que evoluciona por intercambio, evoluciona."
       }
     },
     "black-augurite": {
       "text": {
         "ko": "검게 빛나는 유리질의 돌. 스라크를 진화시키는 데 쓴다.",
-        "en": "A glassy black stone that splits apart easily. It makes Scyther evolve."
+        "en": "A glassy black stone that splits apart easily. It makes Scyther evolve.",
+        "ja": "割れやすい黒いガラス質の石。ストライクを進化させる。",
+        "es": "Una piedra negra vítrea que se parte con facilidad. Hace evolucionar a Scyther."
       }
     },
     "metal-alloy": {
       "text": {
         "ko": "여러 금속이 섞인 특별한 금속. 두랄루돈을 진화시키는 데 쓴다.",
-        "en": "A peculiar metal made of several metals. It makes Duraludon evolve."
+        "en": "A peculiar metal made of several metals. It makes Duraludon evolve.",
+        "ja": "いくつもの金属でできた不思議な金属。ジュラルドンを進化させる。",
+        "es": "Un metal peculiar hecho de varios metales. Hace evolucionar a Duraludon."
       }
     },
     "peat-block": {
       "text": {
         "ko": "오랜 세월 굳어진 이탄 덩어리. 보름달이 뜬 밤에 링곰을 진화시키는 데 쓴다.",
-        "en": "A block of long-compacted peat. It makes Ursaring evolve under a full moon."
+        "en": "A block of long-compacted peat. It makes Ursaring evolve under a full moon.",
+        "ja": "長い年月をかけて固まった泥炭のブロック。満月の夜にリングマを進化させる。",
+        "es": "Un bloque de turba compactada durante mucho tiempo. Hace evolucionar a Ursaring con luna llena."
       }
     },
     "blank-plate": {
       "text": {
         "ko": "지니게 하면 노말타입 기술의 위력이 오르는 석판.",
-        "en": "A stone tablet that boosts the power of Normal-type moves when held."
+        "en": "A stone tablet that boosts the power of Normal-type moves when held.",
+        "ja": "持たせると、ノーマルタイプの技の威力が上がる石板。",
+        "es": "Una tabla de piedra que potencia los movimientos de tipo Normal si se lleva."
       }
     },
     "health-mochi": {
@@ -180,210 +200,280 @@
     "adamant-crystal": {
       "text": {
         "ko": "디아루가에게 지니게 하면 오리진폼이 되고 드래곤과 강철타입 기술의 위력이 올라간다.",
-        "en": "When held by Dialga, it takes its Origin Forme and its Dragon- and Steel-type moves grow stronger."
+        "en": "When held by Dialga, it takes its Origin Forme and its Dragon- and Steel-type moves grow stronger.",
+        "ja": "ディアルガに持たせると、オリジンフォルムになり、ドラゴンタイプとはがねタイプの技の威力が上がる。",
+        "es": "Si lo lleva Dialga, adopta su Forma Origen y sus movimientos de tipo Dragón y Acero se vuelven más fuertes."
       }
     },
     "lustrous-globe": {
       "text": {
         "ko": "펄기아에게 지니게 하면 오리진폼이 되고 드래곤과 물타입 기술의 위력이 올라간다.",
-        "en": "When held by Palkia, it takes its Origin Forme and its Dragon- and Water-type moves grow stronger."
+        "en": "When held by Palkia, it takes its Origin Forme and its Dragon- and Water-type moves grow stronger.",
+        "ja": "パルキアに持たせると、オリジンフォルムになり、ドラゴンタイプとみずタイプの技の威力が上がる。",
+        "es": "Si lo lleva Palkia, adopta su Forma Origen y sus movimientos de tipo Dragón y Agua se vuelven más fuertes."
       }
     },
     "griseous-orb": {
       "text": {
         "ko": "기라티나에게 지니게 하면 오리진폼이 되고 드래곤과 고스트타입 기술의 위력이 올라간다.",
-        "en": "When held by Giratina, it takes its Origin Forme and its Dragon- and Ghost-type moves grow stronger."
+        "en": "When held by Giratina, it takes its Origin Forme and its Dragon- and Ghost-type moves grow stronger.",
+        "ja": "ギラティナに持たせると、オリジンフォルムになり、ドラゴンタイプとゴーストタイプの技の威力が上がる。",
+        "es": "Si lo lleva Giratina, adopta su Forma Origen y sus movimientos de tipo Dragón y Fantasma se vuelven más fuertes."
       }
     },
     "rusted-sword": {
       "text": {
         "ko": "자시안에게 지니게 하면 전투가 시작될 때 검왕의 모습이 된다.",
-        "en": "When held by Zacian, it becomes the Crowned Sword as a battle begins."
+        "en": "When held by Zacian, it becomes the Crowned Sword as a battle begins.",
+        "ja": "ザシアンに持たせると、バトルの開始とともにけんのおうの姿になる。",
+        "es": "Si lo lleva Zacian, adopta la forma Espada Suprema al empezar el combate."
       }
     },
     "rusted-shield": {
       "text": {
         "ko": "자마젠타에게 지니게 하면 전투가 시작될 때 방패왕의 모습이 된다.",
-        "en": "When held by Zamazenta, it becomes the Crowned Shield as a battle begins."
+        "en": "When held by Zamazenta, it becomes the Crowned Shield as a battle begins.",
+        "ja": "ザマゼンタに持たせると、バトルの開始とともにたてのおうの姿になる。",
+        "es": "Si lo lleva Zamazenta, adopta la forma Escudo Supremo al empezar el combate."
       }
     },
     "ultranecrozium-z--held": {
       "text": {
         "ko": "황혼의 갈기나 새벽의 날개 네크로즈마에게 지니게 하면 전투가 시작될 때 울트라버스트해서 울트라네크로즈마가 된다.",
-        "en": "When held by Dusk Mane or Dawn Wings Necrozma, it Ultra Bursts into Ultra Necrozma as a battle begins."
+        "en": "When held by Dusk Mane or Dawn Wings Necrozma, it Ultra Bursts into Ultra Necrozma as a battle begins.",
+        "ja": "日食ネクロズマか月食ネクロズマに持たせると、バトルの開始とともにウルトラバーストしてウルトラネクロズマになる。",
+        "es": "Si lo lleva Necrozma Melena Crepuscular o Alas del Alba, al empezar el combate usa el Ultraestallido y se convierte en Ultra-Necrozma."
       }
     },
     "n-solarizer--merge": {
       "text": {
         "ko": "네크로즈마에게 사용하면 황혼의 갈기 모습이 된다. 한 번 더 사용하면 원래 모습으로 돌아온다.",
-        "en": "Use it on Necrozma to turn it into Dusk Mane Necrozma; use it again to return it to normal."
+        "en": "Use it on Necrozma to turn it into Dusk Mane Necrozma; use it again to return it to normal.",
+        "ja": "ネクロズマに使うと日食ネクロズマになる。もう一度使うと元に戻る。",
+        "es": "Úsalo con Necrozma para convertirlo en Necrozma Melena Crepuscular; vuelve a usarlo para devolverlo a la normalidad."
       }
     },
     "n-lunarizer--merge": {
       "text": {
         "ko": "네크로즈마에게 사용하면 새벽의 날개 모습이 된다. 한 번 더 사용하면 원래 모습으로 돌아온다.",
-        "en": "Use it on Necrozma to turn it into Dawn Wings Necrozma; use it again to return it to normal."
+        "en": "Use it on Necrozma to turn it into Dawn Wings Necrozma; use it again to return it to normal.",
+        "ja": "ネクロズマに使うと月食ネクロズマになる。もう一度使うと元に戻る。",
+        "es": "Úsalo con Necrozma para convertirlo en Necrozma Alas del Alba; vuelve a usarlo para devolverlo a la normalidad."
       }
     },
     "dna-splicers": {
       "text": {
         "ko": "큐레무에게 사용할 때마다 블랙큐레무, 화이트큐레무, 원래 모습 순서로 바뀐다.",
-        "en": "Each use on Kyurem turns it into Black Kyurem, then White Kyurem, then back to normal."
+        "en": "Each use on Kyurem turns it into Black Kyurem, then White Kyurem, then back to normal.",
+        "ja": "キュレムに使うたびに、ブラックキュレム、ホワイトキュレム、元の姿の順に変わる。",
+        "es": "Cada vez que se usa con Kyurem, lo convierte en Kyurem Negro, luego en Kyurem Blanco y luego lo devuelve a la normalidad."
       }
     },
     "prison-bottle": {
       "text": {
         "ko": "후파에게 사용하면 굴레를 벗어난 모습이 된다. 한 번 더 사용하면 굴레에 갇힌 모습으로 돌아온다.",
-        "en": "Use it on Hoopa to unbind it; use it again to confine it."
+        "en": "Use it on Hoopa to unbind it; use it again to confine it.",
+        "ja": "フーパに使うとときはなたれしフーパになる。もう一度使うといましめられしフーパに戻る。",
+        "es": "Úsalo con Hoopa para liberarlo; vuelve a usarlo para contenerlo."
       }
     },
     "gracidea": {
       "text": {
         "ko": "쉐이미에게 사용하면 스카이폼이 된다. 한 번 더 사용하면 랜드폼으로 돌아온다.",
-        "en": "Use it on Shaymin to change it into its Sky Forme; use it again to return it to its Land Forme."
+        "en": "Use it on Shaymin to change it into its Sky Forme; use it again to return it to its Land Forme.",
+        "ja": "シェイミに使うとスカイフォルムになる。もう一度使うとランドフォルムに戻る。",
+        "es": "Úsalo con Shaymin para cambiarlo a su Forma Cielo; vuelve a usarlo para devolverlo a su Forma Tierra."
       }
     },
     "reveal-glass": {
       "text": {
         "ko": "토네로스, 볼트로스, 랜드로스, 러브로스에게 사용하면 영물폼이 된다. 한 번 더 사용하면 화신폼으로 돌아온다.",
-        "en": "Use it on Tornadus, Thundurus, Landorus or Enamorus to change it into its Therian Forme; use it again to return it to its Incarnate Forme."
+        "en": "Use it on Tornadus, Thundurus, Landorus or Enamorus to change it into its Therian Forme; use it again to return it to its Incarnate Forme.",
+        "ja": "トルネロス・ボルトロス・ランドロス・ラブトロスに使うとれいじゅうフォルムになる。もう一度使うとけしんフォルムに戻る。",
+        "es": "Úsalo con Tornadus, Thundurus, Landorus o Enamorus para cambiarlo a su Forma Tótem; vuelve a usarlo para devolverlo a su Forma Avatar."
       }
     },
     "meteorite": {
       "text": {
         "ko": "테오키스에게 사용할 때마다 어택폼, 디펜스폼, 스피드폼, 노말폼 순서로 바뀐다.",
-        "en": "Each use on Deoxys changes it into its Attack, Defense, then Speed Forme, then back to Normal."
+        "en": "Each use on Deoxys changes it into its Attack, Defense, then Speed Forme, then back to Normal.",
+        "ja": "デオキシスに使うたびに、アタックフォルム、ディフェンスフォルム、スピードフォルム、ノーマルフォルムの順に変わる。",
+        "es": "Cada vez que se usa con Deoxys, lo cambia a su Forma Ataque, luego Defensa, luego Velocidad y luego de vuelta a Normal."
       }
     },
     "zygarde-cube": {
       "text": {
         "ko": "지가르데에게 사용하면 10%폼이 된다. 한 번 더 사용하면 50%폼으로 돌아온다.",
-        "en": "Use it on Zygarde to change it into its 10% Forme; use it again to return it to its 50% Forme."
+        "en": "Use it on Zygarde to change it into its 10% Forme; use it again to return it to its 50% Forme.",
+        "ja": "ジガルデに使うと10%フォルムになる。もう一度使うと50%フォルムに戻る。",
+        "es": "Úsalo con Zygarde para cambiarlo a su Forma 10 %; vuelve a usarlo para devolverlo a su Forma 50 %."
       }
     },
     "burn-drive": {
       "text": {
         "ko": "게노세크트에게 지니게 하면 블레이즈카세트를 장착하고 테크노버스터가 불꽃타입이 된다.",
-        "en": "When held by Genesect, it loads the Burn Drive and its Techno Blast becomes Fire type."
+        "en": "When held by Genesect, it loads the Burn Drive and its Techno Blast becomes Fire type.",
+        "ja": "ゲノセクトに持たせるとブレイズカセットを装着し、テクノバスターがほのおタイプになる。",
+        "es": "Si lo lleva Genesect, carga el Pirodisco y su Tecno Shock pasa a ser de tipo Fuego."
       }
     },
     "chill-drive": {
       "text": {
         "ko": "게노세크트에게 지니게 하면 프리즈카세트를 장착하고 테크노버스터가 얼음타입이 된다.",
-        "en": "When held by Genesect, it loads the Chill Drive and its Techno Blast becomes Ice type."
+        "en": "When held by Genesect, it loads the Chill Drive and its Techno Blast becomes Ice type.",
+        "ja": "ゲノセクトに持たせるとフリーズカセットを装着し、テクノバスターがこおりタイプになる。",
+        "es": "Si lo lleva Genesect, carga el Criodisco y su Tecno Shock pasa a ser de tipo Hielo."
       }
     },
     "douse-drive": {
       "text": {
         "ko": "게노세크트에게 지니게 하면 아쿠아카세트를 장착하고 테크노버스터가 물타입이 된다.",
-        "en": "When held by Genesect, it loads the Douse Drive and its Techno Blast becomes Water type."
+        "en": "When held by Genesect, it loads the Douse Drive and its Techno Blast becomes Water type.",
+        "ja": "ゲノセクトに持たせるとアクアカセットを装着し、テクノバスターがみずタイプになる。",
+        "es": "Si lo lleva Genesect, carga el Hidrodisco y su Tecno Shock pasa a ser de tipo Agua."
       }
     },
     "shock-drive": {
       "text": {
         "ko": "게노세크트에게 지니게 하면 번개카세트를 장착하고 테크노버스터가 전기타입이 된다.",
-        "en": "When held by Genesect, it loads the Shock Drive and its Techno Blast becomes Electric type."
+        "en": "When held by Genesect, it loads the Shock Drive and its Techno Blast becomes Electric type.",
+        "ja": "ゲノセクトに持たせるとイナズマカセットを装着し、テクノバスターがでんきタイプになる。",
+        "es": "Si lo lleva Genesect, carga el Fulgodisco y su Tecno Shock pasa a ser de tipo Eléctrico."
       }
     },
     "scroll-of-darkness": {
       "text": {
         "ko": "치고마에게 사용하면 악의 탑의 가르침을 받아 우라오스(일격의 태세)로 진화한다.",
-        "en": "Use it on Kubfu and it takes in the teachings of the Tower of Darkness, evolving into Single Strike Urshifu."
+        "en": "Use it on Kubfu and it takes in the teachings of the Tower of Darkness, evolving into Single Strike Urshifu.",
+        "ja": "ダクマに使うと悪の塔の教えを受け、いちげきのかたのウーラオスに進化する。",
+        "es": "Úsalo con Kubfu para que asimile las enseñanzas de la Torre de la Oscuridad y evolucione a Urshifu Estilo Brusco."
       }
     },
     "auspicious-armor": {
       "text": {
         "ko": "카르본에게 사용하면 카디나르마로 진화한다. 축복의 힘이 깃든 갑옷.",
-        "en": "Use it on Charcadet to evolve it into Armarouge. Armor imbued with auspicious power."
+        "en": "Use it on Charcadet to evolve it into Armarouge. Armor imbued with auspicious power.",
+        "ja": "カルボウに使うとグレンアルマに進化する。祝福の力が宿った鎧。",
+        "es": "Úsala con Charcadet para que evolucione a Armarouge. Una armadura imbuida de un poder benéfico."
       }
     },
     "leaders-crest": {
       "text": {
         "ko": "절각참에게 지니게 하고 레벨업하면 대도각참으로 진화한다. 우두머리임을 나타내는 징표.",
-        "en": "Level up a Bisharp holding it and it evolves into Kingambit. The mark of a leader."
+        "en": "Level up a Bisharp holding it and it evolves into Kingambit. The mark of a leader.",
+        "ja": "持たせたキリキザンがレベルアップするとドドゲザンに進化する。かしらの証。",
+        "es": "Si sube de nivel un Bisharp que la lleve, evoluciona a Kingambit. El emblema de un líder."
       }
     },
     "gimmighoul-coin": {
       "text": {
         "ko": "모으령이 소중히 모으는 코인. 모으령에게 사용하면 타부자고로 진화한다.",
-        "en": "A coin Gimmighoul treasure. Use it on a Gimmighoul and it evolves into Gholdengo."
+        "en": "A coin Gimmighoul treasure. Use it on a Gimmighoul and it evolves into Gholdengo.",
+        "ja": "コレクレーのお宝のコイン。コレクレーに使うとサーフゴーに進化する。",
+        "es": "Una moneda del tesoro de Gimmighoul. Úsala con un Gimmighoul para que evolucione a Gholdengo."
       }
     },
     "scroll-of-waters": {
       "text": {
         "ko": "치고마에게 사용하면 물의 탑의 가르침을 받아 우라오스(연격의 태세)로 진화한다.",
-        "en": "Use it on Kubfu and it takes in the teachings of the Tower of Waters, evolving into Rapid Strike Urshifu."
+        "en": "Use it on Kubfu and it takes in the teachings of the Tower of Waters, evolving into Rapid Strike Urshifu.",
+        "ja": "ダクマに使うと水の塔の教えを受け、れんげきのかたのウーラオスに進化する。",
+        "es": "Úsalo con Kubfu para que asimile las enseñanzas de la Torre del Agua y evolucione a Urshifu Estilo Fluido."
       }
     },
     "meltan-candy": {
       "text": {
         "ko": "레벨 48 이상인 멜탄에게 사용하면 멜메탈로 진화한다.",
-        "en": "Use it on a Meltan of level 48 or higher to evolve it into Melmetal."
+        "en": "Use it on a Meltan of level 48 or higher to evolve it into Melmetal.",
+        "ja": "レベル48以上のメルタンに使うとメルメタルに進化する。",
+        "es": "Úsalo con un Meltan de nivel 48 o superior para que evolucione a Melmetal."
       }
     },
     "hm08": {
       "name": {
-        "ko": "비전머신08"
+        "ko": "비전머신08",
+        "ja": "ひでんマシン08",
+        "es": "MO08"
       }
     },
     "eon-ticket": {
       "text": {
         "ko": "가지고 있으면 라티아스와 라티오스를 만날 수 있다.",
-        "en": "While you have it, you can meet Latias and Latios."
+        "en": "While you have it, you can meet Latias and Latios.",
+        "ja": "持っているとラティアスとラティオスに出会える。",
+        "es": "Mientras lo tengas, podrás encontrarte con Latias y Latios."
       }
     },
     "silver-wing": {
       "text": {
         "ko": "가지고 있으면 루기아를 만날 수 있다.",
-        "en": "While you have it, you can meet Lugia."
+        "en": "While you have it, you can meet Lugia.",
+        "ja": "持っているとルギアに出会える。",
+        "es": "Mientras la tengas, podrás encontrarte con Lugia."
       }
     },
     "rainbow-wing": {
       "text": {
         "ko": "가지고 있으면 칠색조를 만날 수 있다.",
-        "en": "While you have it, you can meet Ho-Oh."
+        "en": "While you have it, you can meet Ho-Oh.",
+        "ja": "持っているとホウオウに出会える。",
+        "es": "Mientras la tengas, podrás encontrarte con Ho-Oh."
       }
     },
     "jade-orb": {
       "text": {
         "ko": "가지고 있으면 레쿠쟈를 만날 수 있다.",
-        "en": "While you have it, you can meet Rayquaza."
+        "en": "While you have it, you can meet Rayquaza.",
+        "ja": "持っているとレックウザに出会える。",
+        "es": "Mientras lo tengas, podrás encontrarte con Rayquaza."
       }
     },
     "magma-stone": {
       "text": {
         "ko": "가지고 있으면 히드런을 만날 수 있다.",
-        "en": "While you have it, you can meet Heatran."
+        "en": "While you have it, you can meet Heatran.",
+        "ja": "持っているとヒードランに出会える。",
+        "es": "Mientras la tengas, podrás encontrarte con Heatran."
       }
     },
     "member-card": {
       "text": {
         "ko": "가지고 있으면 다크라이를 만날 수 있다.",
-        "en": "While you have it, you can meet Darkrai."
+        "en": "While you have it, you can meet Darkrai.",
+        "ja": "持っているとダークライに出会える。",
+        "es": "Mientras la tengas, podrás encontrarte con Darkrai."
       }
     },
     "oaks-letter": {
       "text": {
         "ko": "가지고 있으면 쉐이미를 만날 수 있다.",
-        "en": "While you have it, you can meet Shaymin."
+        "en": "While you have it, you can meet Shaymin.",
+        "ja": "持っているとシェイミに出会える。",
+        "es": "Mientras la tengas, podrás encontrarte con Shaymin."
       }
     },
     "azure-flute": {
       "text": {
         "ko": "가지고 있으면 아르세우스를 만날 수 있다.",
-        "en": "While you have it, you can meet Arceus."
+        "en": "While you have it, you can meet Arceus.",
+        "ja": "持っているとアルセウスに出会える。",
+        "es": "Mientras la tengas, podrás encontrarte con Arceus."
       }
     },
     "liberty-pass": {
       "text": {
         "ko": "가지고 있으면 비크티니를 만날 수 있다.",
-        "en": "While you have it, you can meet Victini."
+        "en": "While you have it, you can meet Victini.",
+        "ja": "持っているとビクティニに出会える。",
+        "es": "Mientras lo tengas, podrás encontrarte con Victini."
       }
     },
     "enigmatic-card": {
       "text": {
         "ko": "가지고 있으면 울트라비스트를 만날 수 있다.",
-        "en": "While you have it, you can meet the Ultra Beasts."
+        "en": "While you have it, you can meet the Ultra Beasts.",
+        "ja": "持っているとウルトラビーストに出会える。",
+        "es": "Mientras la tengas, podrás encontrarte con los Ultraentes."
       }
     },
     "lure-ball": {

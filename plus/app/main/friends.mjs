@@ -1,108 +1,386 @@
 import http from 'node:http';
 import os from 'node:os';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
-const BATTLE_TURN_MS = 5000;
+/** Both windows must speak the same version of the room's protocol. */
+const PROTOCOL = 9;
+/**
+ * The relay that carries a room between two homes (the relay/ folder, on
+ * Cloudflare). PDC_RELAY_URL points a test at another one; PDC_RELAY_ONLY
+ * makes a guest skip the local network, to try the relay on one machine.
+ */
+const RELAY_URL = (process.env.PDC_RELAY_URL || 'wss://pdc-friend-relay.mirrorsteamwishlist.workers.dev').replace(/\/+$/, '');
+const RELAY_ONLY = process.env.PDC_RELAY_ONLY === '1';
+/** What a guest on the relay is told when its line drops; it reconnects on the next request. */
+const LINK_DROPPED = '연결이 잠시 끊겼습니다. 다시 연결하는 중입니다.';
+/** How long a guest waits for the first answer before giving up on a way in. */
+const JOIN_TIMEOUT_MS = 6000;
+/** A turn's clock starts once both windows show the turn, or after this long. */
+const TURN_READY_GRACE_MS = 15000;
+/** How long a finished trade stays on screen before both go back to the room. */
+const TRADE_CLOSE_MS = 2500;
+const CHAT_KEEP = 60;
+const CHAT_MAX = 120;
+const CHAT_GAP_MS = 250;
 const AUTO_ATTACK = -1;
+/** A turn's choice from here up is a move slot (engine/battle.mjs FRIENDLY_MOVE). */
+const FRIENDLY_MOVE = 100;
+
+/**
+ * The rules two friends agree on before a battle. Every field has a short
+ * list of allowed values; anything else is refused.
+ */
+export const RULE_CHOICES = {
+  teamSize: [1, 2, 3, 4, 5, 6],
+  entrySize: [1, 2, 3, 4, 5, 6],
+  turnSeconds: [5, 10, 15, 20, 30, 45, 60],
+  prepSeconds: [30, 60, 90, 120, 180],
+  format: ['single'],
+  moveChoice: ['manual', 'auto'],
+  level: [0, 50, 100],
+  heldItems: [true, false],
+  speciesClause: [false, true],
+};
+const DEFAULT_RULES = { teamSize: 3, entrySize: 3, turnSeconds: 15, prepSeconds: 90, format: 'single', moveChoice: 'manual', level: 0, stake: 0, heldItems: true, speciesClause: false };
+function checkRules(rules) {
+  if (!rules || typeof rules !== 'object') fail('대전 규칙 오류');
+  const out = {};
+  for (const [key, allowed] of Object.entries(RULE_CHOICES)) {
+    if (!allowed.includes(rules[key])) fail('대전 규칙 오류');
+    out[key] = rules[key];
+  }
+  if (out.entrySize > out.teamSize) fail('대전 규칙 오류');
+  if (!Number.isSafeInteger(rules.stake) || rules.stake < 0 || rules.stake > 1000000) fail('판돈 오류');
+  out.stake = rules.stake;
+  return out;
+}
+function checkTeamMember(pokemon) {
+  return pokemon && Number.isInteger(pokemon.speciesId) && pokemon.speciesId > 0 && pokemon.speciesId <= 10000 &&
+    Array.isArray(pokemon.moves) && pokemon.ivs && Number.isInteger(pokemon.experience) && !pokemon.rider &&
+    JSON.stringify(pokemon).length <= 16000;
+}
 const secret = () => randomBytes(18).toString('hex');
-let server, room, remote;
+let server, room, remote, relay;
 const clone = x => JSON.parse(JSON.stringify(x));
 const fail = msg => { throw new Error(msg); };
-function advanceTrade() {
-  if (!room.deadline || Date.now() < room.deadline) return;
-  room.deadline = null;
-  room.result = { id: secret(), received: [room.offers[1], room.offers[0]], done: [false, false] };
+
+// ---------------------------------------------------------------------------
+// Invite codes
+//
+// A code is a random-looking string of letters and digits. Inside it are a
+// fresh token for the room and, scrambled with that token, the port and the
+// host's addresses on the local network, so a friend can find the room with
+// no server in between. Crockford's alphabet leaves out I, L, O and U, which
+// are easy to misread, and reading accepts them as the digits they look like.
+// ---------------------------------------------------------------------------
+const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const TOKEN_BYTES = 5;
+const CODE_VERSION = 1;
+
+function toBase32(bytes) {
+  let bits = 0, value = 0, out = '';
+  for (const byte of bytes) {
+    value = (value << 8) | byte; bits += 8;
+    while (bits >= 5) { out += ALPHABET[(value >>> (bits - 5)) & 31]; bits -= 5; }
+    value &= (1 << bits) - 1;
+  }
+  if (bits > 0) out += ALPHABET[(value << (5 - bits)) & 31];
+  return out;
+}
+function fromBase32(text) {
+  let bits = 0, value = 0;
+  const out = [];
+  for (const ch of text) {
+    const digit = ALPHABET.indexOf(ch);
+    if (digit < 0) return null;
+    value = (value << 5) | digit; bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
+    value &= (1 << bits) - 1;
+  }
+  return Buffer.from(out);
+}
+const mask = token => createHash('sha256').update(token).digest();
+const roomIdOf = tokenHex => createHash('sha256').update('pdc-room:' + tokenHex).digest('hex').slice(0, 16);
+
+/** The machine's addresses a friend on the same network is likeliest to reach, best first. */
+function localAddresses() {
+  const ranked = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const entry of list ?? []) {
+      if ((entry.family !== 'IPv4' && entry.family !== 4) || entry.internal) continue;
+      const address = entry.address;
+      if (address.startsWith('169.254.')) continue;
+      let score = /^192\.168\./.test(address) ? 0 : /^10\./.test(address) ? 1
+        : /^172\.(1[6-9]|2\d|3[01])\./.test(address) ? 2 : 3;
+      if (/vEthernet|VirtualBox|VMware|WSL|Hyper-V|vmnet|docker|Loopback|Bluetooth/i.test(name)) score += 10;
+      ranked.push({ address, score });
+    }
+  }
+  ranked.sort((a, b) => a.score - b.score);
+  const addresses = [...new Set(ranked.map(entry => entry.address))].slice(0, 2);
+  return addresses.length ? addresses : ['127.0.0.1'];
+}
+
+function encodeInvite(token, port, addresses) {
+  const body = Buffer.alloc(3 + addresses.length * 4);
+  body[0] = (CODE_VERSION << 4) | addresses.length;
+  body.writeUInt16BE(port, 1);
+  addresses.forEach((address, index) => {
+    address.split('.').forEach((part, offset) => { body[3 + index * 4 + offset] = Number(part); });
+  });
+  const key = mask(token);
+  for (let i = 0; i < body.length; i++) body[i] ^= key[i];
+  const text = toBase32(Buffer.concat([token, body]));
+  return text.match(/.{1,4}/g).join('-');
+}
+
+export function decodeInvite(input) {
+  const text = String(input).toUpperCase().replace(/[^0-9A-Z]/g, '')
+    .replace(/O/g, '0').replace(/[IL]/g, '1');
+  if (text.length < 16 || text.length > 40) return null;
+  const bytes = fromBase32(text);
+  if (!bytes || bytes.length < TOKEN_BYTES + 3) return null;
+  const token = bytes.subarray(0, TOKEN_BYTES);
+  const body = Buffer.from(bytes.subarray(TOKEN_BYTES));
+  const key = mask(token);
+  for (let i = 0; i < body.length; i++) body[i] ^= key[i];
+  const count = body[0] & 15;
+  if (body[0] >> 4 !== CODE_VERSION || count < 1 || count > 3 || body.length !== 3 + count * 4) return null;
+  const port = body.readUInt16BE(1);
+  if (port < 1) return null;
+  const hosts = [];
+  for (let index = 0; index < count; index++) hosts.push([...body.subarray(3 + index * 4, 7 + index * 4)].join('.'));
+  return { token: token.toString('hex'), port, hosts };
+}
+
+// ---------------------------------------------------------------------------
+// The room
+// ---------------------------------------------------------------------------
+function system(kind, side = -1) {
+  pushChat({ side, system: kind });
+}
+function pushChat(entry) {
+  room.chatSeq++;
+  room.chat.push({ id: room.chatSeq, at: Date.now(), ...entry });
+  if (room.chat.length > CHAT_KEEP) room.chat.splice(0, room.chat.length - CHAT_KEEP);
+}
+function freshTrade(lobby) {
+  lobby.offers = [{ pokemon: [], items: [] }, { pokemon: [], items: [] }];
+  lobby.revision++;
+  lobby.deadline = null;
+  lobby.rejected = false;
+  lobby.confirmed = [false, false];
+  lobby.result = null;
+  lobby.tradeClosesAt = null;
+}
+function freshBattle(lobby) {
+  lobby.battle = null;
+  lobby.rules = { ...(lobby.rules ?? DEFAULT_RULES) };
+  lobby.rulesRevision = (lobby.rulesRevision ?? 0) + 1;
+  lobby.rulesAccepted = [false, false];
+  lobby.phase = 'rules';
+  lobby.registered = [null, null];
+  lobby.entries = [null, null];
+  lobby.previewDeadline = null;
+  lobby.turn = 0;
+  lobby.turnDeadline = null;
+  lobby.choices = {};
+  lobby.ready = {};
+  lobby.battleDone = [false, false];
+}
+function advance() {
+  if (room.deadline && Date.now() >= room.deadline) {
+    room.deadline = null;
+    room.result = { id: secret(), received: [room.offers[1], room.offers[0]], done: [false, false] };
+  }
+  if (room.tradeClosesAt && Date.now() >= room.tradeClosesAt) {
+    room.activity = null;
+    freshTrade(room);
+  }
+  // Out of time to choose: whoever has not picked fights with the first of
+  // the team they registered, in the order they registered it.
+  if (room.phase === 'preview' && room.previewDeadline && Date.now() >= room.previewDeadline) {
+    for (const side of [0, 1]) {
+      room.entries[side] ??= room.registered[side].slice(0, room.rules.entrySize).map((_, index) => index);
+    }
+    beginBattle(room);
+  }
+}
+function beginBattle(lobby) {
+  const teams = [0, 1].map(side => lobby.entries[side].map(index => lobby.registered[side][index]));
+  lobby.phase = 'battle';
+  lobby.previewDeadline = null;
+  lobby.battle = { id: secret(), teams, seed: randomBytes(4).readUInt32LE(), rules: lobby.rules };
+  lobby.turn = 0;
+  lobby.turnDeadline = null;
+  lobby.choices = {};
+  lobby.ready = {};
+  lobby.battleDone = [false, false];
 }
 function view(side) {
-  advanceTrade();
-  return { side, mode: room.mode, connected: !!room.guest && !room.left, left: !!room.left, offers: room.offers,
-    tradeVersion: 4, revision: room.revision, deadline: room.deadline, remainingMs: room.deadline===null ? null : Math.max(0,room.deadline-Date.now()), rejected: room.rejected, confirmed: room.confirmed, result: room.result, battle: room.battle, stake: room.stake, rematch: room.rematch,
-    teamCount: room.teamCount, countApproved: room.countApproved };
+  advance();
+  return { protocol: PROTOCOL, side, activity: room.activity, mode: room.activity,
+    connected: !!room.guest && !room.left, left: !!room.left, offers: room.offers,
+    revision: room.revision, deadline: room.deadline,
+    remainingMs: room.deadline === null ? null : Math.max(0, room.deadline - Date.now()),
+    rejected: room.rejected, confirmed: room.confirmed, result: room.result,
+    battle: room.battle, stake: room.rules.stake, rules: room.rules, rulesRevision: room.rulesRevision,
+    rulesAccepted: room.rulesAccepted, phase: room.phase,
+    registered: room.registered.map(Boolean), entered: room.entries.map(Boolean),
+    // Each sees the other's registered team once both are in: team preview.
+    preview: room.phase === 'preview' ? room.registered : null,
+    prepRemainingMs: room.previewDeadline === null ? null : Math.max(0, room.previewDeadline - Date.now()),
+    battleDone: room.battleDone, chat: room.chat,
+    // Whether a friend outside this network can come in: the host's link to the relay.
+    online: side === 0 ? !!relay?.online : true };
 }
 function finishBattleTurn(lobby, choices) {
-  if (!choices.every(choice=>choice!==null)) return;
+  if (!choices.every(choice => choice !== null)) return;
   lobby.turn++;
-  lobby.turnDeadline=null;
+  lobby.turnDeadline = null;
+}
+/** Whether a clock set for this battle's turn still has anything to do. */
+function stillTurn(lobby, battle, turn) {
+  return room === lobby && !lobby.left && lobby.battle === battle && !!battle && lobby.turn === turn;
 }
 function expireBattleTurn(lobby, turn) {
-  if (room!==lobby || lobby.left || turn!==lobby.turn || lobby.turnDeadline===null) return;
-  if (performance.now()<lobby.turnDeadline) return;
-  const choices=lobby.choices[turn];
-  for (const side of [0,1]) {
-    if (choices[side]===null) choices[side]=AUTO_ATTACK;
+  if (room !== lobby || lobby.left || turn !== lobby.turn || lobby.turnDeadline === null) return;
+  if (performance.now() < lobby.turnDeadline) return;
+  const choices = lobby.choices[turn];
+  if (!choices) return;
+  for (const side of [0, 1]) {
+    if (choices[side] === null) choices[side] = AUTO_ATTACK;
   }
-  finishBattleTurn(lobby,choices);
+  finishBattleTurn(lobby, choices);
 }
+/** Start a turn's clock. Choices made before it started are kept. */
 function startBattleTurn(lobby, turn) {
-  lobby.choices[turn]=[null,null];
-  lobby.turnDeadline=performance.now()+BATTLE_TURN_MS;
-  const expire=()=>{
-    if(room!==lobby || lobby.left || lobby.turn!==turn || lobby.turnDeadline===null) return;
-    const remaining=lobby.turnDeadline-performance.now();
-    if(remaining>0) setTimeout(expire,Math.ceil(remaining)).unref();
-    else expireBattleTurn(lobby,turn);
+  if (!lobby.battle || !lobby.choices[turn] || lobby.turn !== turn || lobby.turnDeadline !== null) return;
+  // Every clock belongs to one battle: one still running when that battle is
+  // over, and a new one has begun at the same turn number, does nothing.
+  const battle = lobby.battle;
+  const turnMs = lobby.rules.turnSeconds * 1000;
+  lobby.turnDeadline = performance.now() + turnMs;
+  const expire = () => {
+    if (!stillTurn(lobby, battle, turn) || lobby.turnDeadline === null) return;
+    const remaining = lobby.turnDeadline - performance.now();
+    if (remaining > 0) setTimeout(expire, Math.ceil(remaining)).unref();
+    else expireBattleTurn(lobby, turn);
   };
-  setTimeout(expire,BATTLE_TURN_MS).unref();
+  setTimeout(expire, turnMs).unref();
+}
+/**
+ * A window asking about the current turn has finished showing the last one.
+ * The clock waits for both, so neither player loses their seconds to the
+ * other window's animation.
+ */
+function markReady(lobby, turn, side) {
+  if (!lobby.choices[turn]) {
+    lobby.choices[turn] = [null, null];
+    lobby.ready[turn] = [false, false];
+  }
+  const ready = lobby.ready[turn];
+  if (ready[side]) return;
+  ready[side] = true;
+  if (ready.every(Boolean)) startBattleTurn(lobby, turn);
+  else {
+    const battle = lobby.battle;
+    setTimeout(() => {
+      if (stillTurn(lobby, battle, turn)) startBattleTurn(lobby, turn);
+    }, TURN_READY_GRACE_MS).unref();
+  }
+}
+function needActivity(name) {
+  if (room.activity !== name) fail('다른 화면으로 바뀌었습니다. 다시 시도하세요.');
 }
 function dispatch(side, a) {
   if (!room) fail('방이 없습니다.');
-  const other = 1-side;
-  advanceTrade();
+  const other = 1 - side;
+  advance();
   if (a.type === 'join') return view(side);
   if (a.type === 'state') return view(side);
   if (a.type === 'leave') {
     room.deadline = null;
+    if (!room.left) system('left', side);
     room.left = true;
     if (side === 1) room.guestLeft = true;
     return view(side);
   }
-  if (room.left && a.type !== 'ack') fail('친구가 방에서 나갔습니다.');
-  if (a.type === 'turnChoice') {
-    if (!room.battle || a.id !== room.battle.id || !Number.isInteger(a.turn) ||
-        a.turn < 0 || a.turn > room.turn) fail('전투 턴 오류');
-    if (a.turn===room.turn && !room.choices[a.turn]) startBattleTurn(room,a.turn);
-    expireBattleTurn(room,a.turn);
-    const choices=room.choices[a.turn];
-    if (a.turn===room.turn && choices[side]===null && a.index!==undefined) {
-      if (!Number.isInteger(a.index) || a.index < -2 || a.index >= room.battle.teams[side].length)
-        fail('교체 포켓몬 오류');
-      choices[side]=a.index;
-      if (a.index===-2 && choices[other]===null) choices[other]=AUTO_ATTACK;
-      finishBattleTurn(room,choices);
-    }
-    const complete=a.turn<room.turn;
-    return {
-      choices: complete ? choices : null,
-      turn: room.turn,
-      remainingMs: complete ? 0 : Math.max(0,room.turnDeadline-performance.now()),
-      submitted: choices[side]!==null,
-    };
-  }
-  if (a.type === 'rematch') {
-    if (room.mode !== 'battle' || !room.battle || a.id !== room.battle.id) fail('재대전 요청 오류');
-    room.rematch[side] = true;
-    if (room.rematch.every(Boolean)) {
-      room.battle = null;
-      room.turn = 0;
-      room.turnDeadline = null;
-      room.choices = {};
-      room.fighters = [null, null];
-      room.rematch = [false, false];
-      room.teamCount = null;
-      room.countApproved = [false, false];
+  if (a.type === 'battleDone') {
+    if (!room.battle || a.id !== room.battle.id) return view(side);
+    room.battleDone[side] = true;
+    if (room.battleDone.every(Boolean) || room.left) {
+      freshBattle(room);
+      room.activity = null;
     }
     return view(side);
   }
+  if (room.left && a.type !== 'ack') fail('친구가 방에서 나갔습니다.');
+  if (a.type === 'chat') {
+    const text = typeof a.text === 'string'
+      ? a.text.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, ' ').trim().slice(0, CHAT_MAX) : '';
+    if (!text) fail('메시지를 입력하세요.');
+    room.lastChat ??= [0, 0];
+    if (Date.now() - room.lastChat[side] < CHAT_GAP_MS) fail('조금 천천히 보내 주세요.');
+    room.lastChat[side] = Date.now();
+    pushChat({ side, text });
+    return view(side);
+  }
+  if (a.type === 'turnChoice') {
+    if (!room.battle || a.id !== room.battle.id || !Number.isInteger(a.turn) ||
+        a.turn < 0 || a.turn > room.turn) fail('전투 턴 오류');
+    if (a.turn === room.turn) markReady(room, a.turn, side);
+    expireBattleTurn(room, a.turn);
+    const choices = room.choices[a.turn];
+    if (a.turn === room.turn && choices[side] === null && a.index !== undefined) {
+      const move = room.battle.rules.moveChoice === 'manual' && a.index >= FRIENDLY_MOVE && a.index < FRIENDLY_MOVE + 4;
+      if (!Number.isInteger(a.index) || (!move && (a.index < -2 || a.index >= room.battle.teams[side].length)))
+        fail('교체 포켓몬 오류');
+      choices[side] = a.index;
+      if (a.index === -2 && choices[other] === null) choices[other] = AUTO_ATTACK;
+      finishBattleTurn(room, choices);
+    }
+    const complete = a.turn < room.turn;
+    return {
+      choices: complete ? choices : null,
+      turn: room.turn,
+      remainingMs: complete ? 0 : room.turnDeadline === null ? null : Math.max(0, room.turnDeadline - performance.now()),
+      submitted: choices[side] !== null,
+    };
+  }
   if (!room.guest) fail('친구가 아직 연결되지 않았습니다.');
+  if (a.type === 'activity') {
+    const next = a.activity === 'trade' || a.activity === 'battle' ? a.activity : null;
+    if (next) {
+      if (room.activity === next) return view(side);
+      if (room.activity) fail('친구가 다른 활동을 열었습니다.');
+      room.activity = next;
+      if (next === 'trade') freshTrade(room); else freshBattle(room);
+      system(next === 'trade' ? 'tradeOpened' : 'battleOpened', side);
+      return view(side);
+    }
+    if (!room.activity) return view(side);
+    if (room.activity === 'trade') {
+      if (room.deadline || room.result) fail('거래가 마무리되는 중입니다.');
+      freshTrade(room);
+    } else {
+      if (room.battle) fail('대전 중에는 친구 방으로 돌아갈 수 없습니다.');
+      freshBattle(room);
+    }
+    room.activity = null;
+    system('backToRoom', side);
+    return view(side);
+  }
   if (a.type === 'tradeOffer') {
-    if (room.mode !== 'trade' || room.result || room.deadline || room.confirmed[side]) fail('거래 제안을 변경할 수 없습니다.');
+    needActivity('trade');
+    if (room.result || room.deadline || room.confirmed[side]) fail('거래 제안을 변경할 수 없습니다.');
     const { pokemon, items } = a;
-    if (!Array.isArray(pokemon) || pokemon.length > 9 || pokemon.some(p => !p ||
+    if (!Array.isArray(pokemon) || pokemon.length > 10 || pokemon.some(p => !p ||
         !Number.isInteger(p.speciesId) || p.speciesId < 1 || p.speciesId > 10000 || p.rider ||
         !Array.isArray(p.moves) || !p.ivs || !Number.isInteger(p.experience) || JSON.stringify(p).length > 12000)) {
       fail('포켓몬 정보가 올바르지 않습니다.');
     }
-    if (!Array.isArray(items) || items.length + pokemon.length > 9 ||
+    if (!Array.isArray(items) || items.length + pokemon.length > 10 ||
         items.some(entry => !entry || typeof entry.slug !== 'string' || !/^[a-z0-9-]{1,80}$/.test(entry.slug) ||
           !Number.isSafeInteger(entry.count) || entry.count < 1 || entry.count > 999999) ||
         new Set(items.map(entry => entry.slug)).size !== items.length) fail('거래 아이템이나 수량이 올바르지 않습니다.');
@@ -111,17 +389,20 @@ function dispatch(side, a) {
     room.rejected = false;
     room.revision++;
   } else if (a.type === 'confirm') {
-    if (room.mode !== 'trade' || room.result || room.deadline || a.revision !== room.revision ||
+    needActivity('trade');
+    if (room.result || room.deadline || a.revision !== room.revision ||
         !room.offers.some(offer => offer.pokemon.length || offer.items.length)) fail('제안이 변경되었습니다. 거래 내용을 다시 확인하세요.');
     room.confirmed[side] = true;
     if (room.confirmed.every(Boolean)) room.deadline = Date.now() + 5000;
   } else if (a.type === 'unconfirm') {
-    if (room.mode !== 'trade' || room.result || a.revision !== room.revision)
+    needActivity('trade');
+    if (room.result || a.revision !== room.revision)
       fail('제안이 변경되었습니다. 거래 내용을 다시 확인하세요.');
     room.confirmed[side] = false;
     room.deadline = null;
   } else if (a.type === 'tradeReject') {
-    if (room.mode !== 'trade' || room.result) fail('이미 완료 단계에 들어간 거래입니다.');
+    needActivity('trade');
+    if (room.result) fail('이미 완료 단계에 들어간 거래입니다.');
     room.offers = [{ pokemon: [], items: [] }, { pokemon: [], items: [] }];
     room.confirmed = [false, false];
     room.deadline = null;
@@ -130,52 +411,186 @@ function dispatch(side, a) {
   } else if (a.type === 'ack') {
     if (!room.result || a.id !== room.result.id) fail('교환 기록을 찾을 수 없습니다.');
     room.result.done[side] = true;
-  } else if (a.type === 'proposeCount') {
-    if (room.mode !== 'battle' || room.battle || room.fighters.some(Boolean) ||
-        !Number.isInteger(a.count) || a.count < 1 || a.count > 4) fail('출전 수 오류');
-    if (a.stake !== undefined && (!Number.isSafeInteger(a.stake) || a.stake < 0 || a.stake > 1000000))
-      fail('판돈 오류');
-    room.stake = a.stake ?? room.stake;
-    room.teamCount = a.count;
-    room.countApproved = [false, false];
-    room.countApproved[side] = true;
-  } else if (a.type === 'approveCount') {
-    if (!room.teamCount || a.count !== room.teamCount || (a.stake ?? 0) !== room.stake) fail('대전 설정이 변경되었습니다.');
-    room.countApproved[side] = true;
-  } else if (a.type === 'battlePrepare') {
-    if (room.mode !== 'battle' || room.battle) fail('대전을 시작할 수 없습니다.');
-    if ((a.stake ?? 0) !== room.stake) fail('판돈이 일치하지 않습니다.');
-    const team = a.team ?? [a.pokemon];
-    if (!room.countApproved.every(Boolean) || team.length !== room.teamCount) fail('양쪽의 출전 수 동의가 필요합니다.');
-    if (!Array.isArray(team) || team.length < 1 || team.length > 4 ||
-        team.some(pokemon => !pokemon || !Number.isInteger(pokemon.speciesId) ||
-          !Array.isArray(pokemon.moves) || !pokemon.ivs || JSON.stringify(pokemon).length > 16000)) {
+    if (room.result.done.every(Boolean) && !room.tradeClosesAt) {
+      room.tradeClosesAt = Date.now() + TRADE_CLOSE_MS;
+      system('tradeDone');
+    }
+  } else if (a.type === 'proposeRules') {
+    needActivity('battle');
+    // The host sets the rules; the guest sees them once proposed and agrees.
+    if (side !== 0) fail('규칙은 호스트만 정할 수 있습니다.');
+    if (room.phase !== 'rules') fail('대전 설정이 변경되었습니다.');
+    room.rules = checkRules(a.rules);
+    room.rulesRevision++;
+    room.rulesAccepted = [false, false];
+    room.rulesAccepted[side] = true;
+  } else if (a.type === 'acceptRules') {
+    needActivity('battle');
+    if (room.phase !== 'rules' || a.revision !== room.rulesRevision || !room.rulesAccepted[0]) fail('대전 설정이 변경되었습니다.');
+    room.rulesAccepted[side] = true;
+    if (room.rulesAccepted.every(Boolean)) room.phase = 'register';
+  } else if (a.type === 'registerTeam') {
+    needActivity('battle');
+    if (room.phase !== 'register' || room.registered[side]) fail('대전 설정이 변경되었습니다.');
+    const team = a.team;
+    if (!Array.isArray(team) || team.length !== room.rules.teamSize || !team.every(checkTeamMember))
       fail('대전 포켓몬 정보 오류');
+    if (room.rules.speciesClause && new Set(team.map(p => p.speciesId)).size !== team.length)
+      fail('같은 포켓몬은 한 마리만 낼 수 있습니다.');
+    room.registered[side] = clone(team);
+    if (room.registered.every(Boolean)) {
+      room.phase = 'preview';
+      room.previewDeadline = Date.now() + room.rules.prepSeconds * 1000;
     }
-    room.fighters[side] = clone(team);
-    if (room.fighters.every(Boolean)) {
-      room.battle = { id: secret(), teams: room.fighters, seed: randomBytes(4).readUInt32LE() };
-      room.turn = 0;
-      room.turnDeadline = null;
-      room.choices = {};
-    }
+  } else if (a.type === 'chooseEntry') {
+    needActivity('battle');
+    if (room.phase !== 'preview' || room.entries[side]) fail('대전 설정이 변경되었습니다.');
+    const order = a.order;
+    if (!Array.isArray(order) || order.length !== room.rules.entrySize || new Set(order).size !== order.length ||
+        order.some(index => !Number.isInteger(index) || index < 0 || index >= room.registered[side].length))
+      fail('엔트리 오류');
+    room.entries[side] = order.slice();
+    if (room.entries.every(Boolean)) beginBattle(room);
   } else fail('알 수 없는 요청');
   return view(side);
 }
 function stop() {
   if (server) server.close();
-  server = null; room = null; remote = null;
+  relay?.stop();
+  remote?.relay?.close();
+  server = null; room = null; remote = null; relay = null;
+}
+
+/** A guest's request, however it came: who it is, then the room's answer. */
+function serveGuest(msg) {
+  if (typeof msg?.id !== 'string' || !/^[a-f0-9]{36}$/.test(msg.id)) fail('접속 오류');
+  if (!room) fail('방이 없습니다.');
+  if (!room.guest && msg.action?.type === 'join') {
+    room.guest = msg.id;
+    system('joined', 1);
+  }
+  if (room.guest !== msg.id) fail('이미 사용 중인 방입니다.');
+  return dispatch(1, msg.action);
+}
+
+/**
+ * The host's line to the relay. It reconnects on its own, waiting a little
+ * longer each time, for as long as the room is open; a guest's request comes
+ * down it tagged with the guest's connection, and the answer goes back up
+ * with the same tag.
+ */
+function openRelay(token) {
+  const key = randomBytes(24).toString('hex');
+  const url = RELAY_URL + '/room/' + roomIdOf(token) + '/host?key=' + key;
+  const link = { online: false, stopped: false, ws: null, retry: 0, timer: null };
+  const later = () => {
+    if (link.stopped) return;
+    const wait = Math.min(15000, 1000 * 2 ** link.retry++);
+    link.timer = setTimeout(connect, wait);
+    link.timer.unref?.();
+  };
+  function connect() {
+    if (link.stopped) return;
+    let ws;
+    try { ws = new WebSocket(url); } catch { later(); return; }
+    link.ws = ws;
+    ws.onopen = () => { link.online = true; link.retry = 0; };
+    ws.onmessage = (event) => {
+      let parcel;
+      try { parcel = JSON.parse(String(event.data)); } catch { return; }
+      if (typeof parcel?.g !== 'string' || typeof parcel.m !== 'string') return;
+      let rid = null, answer;
+      try {
+        if (parcel.m.length > 250000) fail('요청 크기 초과');
+        const msg = JSON.parse(parcel.m);
+        rid = typeof msg?.rid === 'string' ? msg.rid : null;
+        if (!room || msg.token !== room.token) fail('접속 코드 오류');
+        answer = { rid, ok: true, value: serveGuest(msg) };
+      } catch (e) { answer = { rid, ok: false, error: e.message }; }
+      try { ws.send(JSON.stringify({ g: parcel.g, m: JSON.stringify(answer) })); } catch { /* the line just dropped */ }
+    };
+    ws.onclose = () => {
+      if (link.ws !== ws) return;
+      link.online = false;
+      link.ws = null;
+      later();
+    };
+    ws.onerror = () => { /* onclose follows */ };
+  }
+  link.stop = () => {
+    link.stopped = true;
+    link.online = false;
+    clearTimeout(link.timer);
+    try { link.ws?.close(); } catch { /* already closed */ }
+  };
+  connect();
+  return link;
+}
+
+/**
+ * A guest's line to the room through the relay: requests go up with an id,
+ * and each answer finds its request by that id. It opens when first used and
+ * again after a drop.
+ */
+function relayClient(tokenHex) {
+  const url = RELAY_URL + '/room/' + roomIdOf(tokenHex) + '/guest';
+  const waiting = new Map();
+  let socket = null, opening = null, seq = 0, closed = false;
+  const open = () => {
+    if (socket) return Promise.resolve(socket);
+    opening ??= new Promise((resolve, reject) => {
+      let ws;
+      try { ws = new WebSocket(url); } catch (e) { opening = null; reject(e); return; }
+      const timer = setTimeout(() => { try { ws.close(); } catch { /* closing anyway */ } }, JOIN_TIMEOUT_MS);
+      ws.onopen = () => { clearTimeout(timer); socket = ws; opening = null; resolve(ws); };
+      ws.onmessage = (event) => {
+        let answer;
+        try { answer = JSON.parse(String(event.data)); } catch { return; }
+        const done = waiting.get(answer?.rid);
+        if (done) { waiting.delete(answer.rid); done(answer); }
+      };
+      ws.onclose = () => {
+        clearTimeout(timer);
+        if (socket === ws) socket = null;
+        opening = null;
+        for (const [rid, done] of waiting) done({ rid, ok: false, error: 'LINK_LOST' });
+        waiting.clear();
+        reject(new Error(LINK_DROPPED));
+      };
+      ws.onerror = () => { /* onclose follows */ };
+    });
+    return opening;
+  };
+  return {
+    async call(body, timeout) {
+      if (closed) throw new Error(LINK_DROPPED);
+      const ws = await open();
+      const rid = String(++seq);
+      return await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { waiting.delete(rid); reject(new Error(LINK_DROPPED)); }, timeout);
+        waiting.set(rid, (answer) => { clearTimeout(timer); resolve(answer); });
+        try { ws.send(JSON.stringify({ rid, ...body })); }
+        catch (e) { clearTimeout(timer); waiting.delete(rid); reject(e); }
+      });
+    },
+    close() {
+      closed = true;
+      try { socket?.close(); } catch { /* already closed */ }
+      socket = null;
+    },
+  };
 }
 export async function friendCommand(a) {
   if (!a || typeof a.type !== 'string') fail('잘못된 요청');
   if (a.type === 'stop') {
-    if (room) advanceTrade();
+    if (room) advance();
     if (remote) {
-      try { await send({type:'leave'}); } catch { /* The room may already be closed. */ }
+      try { await send({ type: 'leave' }); } catch { /* The room may already be closed. */ }
     }
     if (room?.guest && (!room.guestLeft || (room.result && !room.result.done[1]))) {
       // Keep the final room state reachable while the guest returns to the field.
       room.deadline = null;
+      if (!room.left) system('left', 0);
       room.left = true;
       const closingRoom = room;
       setTimeout(() => {
@@ -187,48 +602,80 @@ export async function friendCommand(a) {
     return true;
   }
   if (a.type === 'host') {
-    const stake = a.mode === 'battle' ? (a.stake ?? 0) : 0;
-    if (!Number.isSafeInteger(stake) || stake < 0 || stake > 1000000) fail('판돈은 0~1,000,000원으로 입력하세요.');
     stop();
-    const token = secret();
-    room = { token, stake, mode: a.mode === 'battle' ? 'battle' : 'trade', guest: null,
-      offers: [{ pokemon: [], items: [] }, { pokemon: [], items: [] }], revision: 0, deadline: null, rejected: false, confirmed: [false,false], result: null, battle: null, fighters: [null,null], rematch: [false,false],
-      teamCount: null, countApproved: [false,false], turn: 0, turnDeadline: null, choices: {}, guestLeft: false };
-    const srv = http.createServer(async (req,res) => {
-      res.setHeader('content-type','application/json');
+    const tokenBytes = randomBytes(TOKEN_BYTES);
+    const token = tokenBytes.toString('hex');
+    room = { token, activity: null, guest: null, left: false, guestLeft: false, revision: 0, chat: [], chatSeq: 0 };
+    freshTrade(room);
+    freshBattle(room);
+    const srv = http.createServer(async (req, res) => {
+      res.setHeader('content-type', 'application/json');
       try {
-        if (req.method !== 'POST' || req.headers.authorization !== 'Bearer '+token) fail('접속 코드 오류');
+        if (req.method !== 'POST' || req.headers.authorization !== 'Bearer ' + token) fail('접속 코드 오류');
         let body = '';
         for await (const chunk of req) { body += chunk; if (body.length > 250000) fail('요청 크기 초과'); }
-        const msg = JSON.parse(body);
-        if (typeof msg.id !== 'string' || !/^[a-f0-9]{36}$/.test(msg.id)) fail('접속 오류');
-        if (!room.guest && msg.action.type === 'join') room.guest = msg.id;
-        if (room.guest !== msg.id) fail('이미 사용 중인 방입니다.');
-        res.end(JSON.stringify({ ok: true, value: dispatch(1,msg.action) }));
-      } catch(e) { res.statusCode=400; res.end(JSON.stringify({ok:false,error:e.message})); }
+        res.end(JSON.stringify({ ok: true, value: serveGuest(JSON.parse(body)) }));
+      } catch (e) { res.statusCode = 400; res.end(JSON.stringify({ ok: false, error: e.message })); }
     });
-    await new Promise((resolve,reject)=>{ srv.once('error',reject); srv.listen(0,'0.0.0.0',resolve); });
+    await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(0, '0.0.0.0', resolve); });
     server = srv;
-    const ips = ['127.0.0.1', ...Object.values(os.networkInterfaces()).flat().filter(x=>x && x.family==='IPv4' && !x.internal).map(x=>x.address)];
-    return { codes: ips.map(ip=>ip+':'+srv.address().port+'/'+token), state: view(0) };
+    relay = openRelay(token);
+    const code = encodeInvite(tokenBytes, srv.address().port, localAddresses());
+    return { code, state: view(0) };
   }
   if (a.type === 'join') {
     stop();
-    const code = String(a.code).trim();
-    if (!/^\d{1,3}(\.\d{1,3}){3}:\d{1,5}\/[a-f0-9]{36}$/.test(code)) fail('초대 코드 형식 오류');
-    remote = { url: 'http://'+code.split('/')[0]+'/', token: code.split('/')[1], id: secret() };
-    return await send({type:'join'});
+    const invite = decodeInvite(a.code ?? '');
+    if (!invite) fail('초대 코드 형식 오류');
+    const id = secret();
+    // The same network first, straight to the host; the relay at the same
+    // time, for a friend somewhere else. Whichever answers first is kept.
+    const hosts = RELAY_ONLY ? [] : [...new Set([...invite.hosts, '127.0.0.1'])];
+    const online = { relay: relayClient(invite.token), token: invite.token, id };
+    const ways = [
+      ...hosts.map(host => ({ url: `http://${host}:${invite.port}/`, token: invite.token, id })),
+      online,
+    ];
+    try {
+      const joined = await Promise.any(ways.map(async (target) => (
+        { target, value: await post(target, { type: 'join' }, target.relay ? JOIN_TIMEOUT_MS : 2500) })));
+      remote = joined.target;
+      if (remote !== online) online.relay.close();
+      return joined.value;
+    } catch (error) {
+      online.relay.close();
+      const told = (error.errors ?? []).find(e => e?.fromRoom);
+      fail(told?.message ?? '친구 방에 연결할 수 없습니다. 초대 코드와 인터넷 연결을 확인하세요.');
+    }
   }
   if (remote) return await send(a);
-  if (room) return dispatch(0,a);
+  if (room) return dispatch(0, a);
   fail('먼저 방을 만들거나 참가하세요.');
 }
-async function send(action) {
-  const r = remote;
-  const response = await fetch(r.url,{method:'POST',headers:{authorization:'Bearer '+r.token,'content-type':'application/json'},
-    body:JSON.stringify({id:r.id,action}), signal:AbortSignal.timeout(8000)});
+async function post(target, action, timeout = 8000) {
+  if (target.relay) {
+    const answer = await target.relay.call({ token: target.token, id: target.id, action }, timeout);
+    if (!answer.ok) {
+      // The relay's own words mean the host is not there; the room's are the room's.
+      const lost = answer.error === 'HOST_OFFLINE' || answer.error === 'LINK_LOST';
+      const error = new Error(answer.error === 'LINK_LOST' ? LINK_DROPPED
+        : lost ? '친구 방에 연결할 수 없습니다. 초대 코드와 인터넷 연결을 확인하세요.' : answer.error || '연결 오류');
+      error.fromRoom = !lost;
+      throw error;
+    }
+    return answer.value;
+  }
+  const response = await fetch(target.url, { method: 'POST',
+    headers: { authorization: 'Bearer ' + target.token, 'content-type': 'application/json' },
+    body: JSON.stringify({ id: target.id, action }), signal: AbortSignal.timeout(timeout) });
   const data = await response.json();
-  if (!data.ok) fail(data.error || '연결 오류');
+  if (!data.ok) {
+    const error = new Error(data.error || '연결 오류');
+    error.fromRoom = true;
+    throw error;
+  }
   return data.value;
 }
-
+async function send(action) {
+  return post(remote, action);
+}

@@ -5,14 +5,18 @@
       "region": "kanto",
       "name": {
         "ko": "관동리그",
-        "en": "Kanto League"
+        "en": "Kanto League",
+        "ja": "カントーリーグ",
+        "es": "Liga Kanto"
       },
       "eliteFour": [
         {
           "id": "kanto-lorelei",
           "name": {
             "ko": "칸나",
-            "en": "Lorelei"
+            "en": "Lorelei",
+            "ja": "カンナ",
+            "es": "Lorelei"
           },
           "type": "ice",
           "portrait": "lorelei",
@@ -28,7 +32,9 @@
           "id": "kanto-bruno",
           "name": {
             "ko": "시바",
-            "en": "Bruno"
+            "en": "Bruno",
+            "ja": "シバ",
+            "es": "Bruno"
           },
           "type": "fighting",
           "portrait": "bruno",
@@ -44,7 +50,9 @@
           "id": "kanto-agatha",
           "name": {
             "ko": "국화",
-            "en": "Agatha"
+            "en": "Agatha",
+            "ja": "キクコ",
+            "es": "Agatha"
           },
           "type": "ghost",
           "portrait": "agatha",
@@ -60,7 +68,9 @@
           "id": "kanto-lance",
           "name": {
             "ko": "목호",
-            "en": "Lance"
+            "en": "Lance",
+            "ja": "ワタル",
+            "es": "Lance"
           },
           "type": "dragon",
           "portrait": "lance",
@@ -77,7 +87,9 @@
         "id": "kanto-blue",
         "name": {
           "ko": "그린",
-          "en": "Blue"
+          "en": "Blue",
+          "ja": "グリーン",
+          "es": "Azul"
         },
         "type": null,
         "portrait": "blue",
@@ -95,14 +107,18 @@
       "region": "johto",
       "name": {
         "ko": "석영리그",
-        "en": "Indigo League"
+        "en": "Indigo League",
+        "ja": "セキエイリーグ",
+        "es": "Liga Añil"
       },
       "eliteFour": [
         {
           "id": "johto-will",
           "name": {
             "ko": "일목",
-            "en": "Will"
+            "en": "Will",
+            "ja": "イツキ",
+            "es": "Mento"
           },
           "type": "psychic",
           "portrait": "will",
@@ -118,7 +134,9 @@
           "id": "johto-koga",
           "name": {
             "ko": "독수",
-            "en": "Koga"
+            "en": "Koga",
+            "ja": "キョウ",
+            "es": "Koga"
           },
           "type": "poison",
           "portrait": "koga",
@@ -134,7 +152,9 @@
           "id": "johto-bruno",
           "name": {
             "ko": "시바",
-            "en": "Bruno"
+            "en": "Bruno",
+            "ja": "シバ",
+            "es": "Bruno"
           },
           "type": "fighting",
           "portrait": "bruno",
@@ -150,7 +170,9 @@
           "id": "johto-karen",
           "name": {
             "ko": "카렌",
-            "en": "Karen"
+            "en": "Karen",
+            "ja": "カリン",
+            "es": "Karen"
           },
           "type": "dark",
           "portrait": "karen",
@@ -167,7 +189,9 @@
         "id": "johto-lance",
         "name": {
           "ko": "목호",
-          "en": "Lance"
+          "en": "Lance",
+          "ja": "ワタル",
+          "es": "Lance"
         },
         "type": "dragon",
         "portrait": "lance",
@@ -188,14 +212,18 @@
       "region": "hoenn",
       "name": {
         "ko": "호연리그",
-        "en": "Hoenn League"
+        "en": "Hoenn League",
+        "ja": "ホウエンリーグ",
+        "es": "Liga Hoenn"
       },
       "eliteFour": [
         {
           "id": "hoenn-sidney",
           "name": {
             "ko": "럭진",
-            "en": "Sidney"
+            "en": "Sidney",
+            "ja": "カゲツ",
+            "es": "Sixto"
           },
           "type": "dark",
           "portrait": "elite_four_sidney",
@@ -211,7 +239,9 @@
           "id": "hoenn-phoebe",
           "name": {
             "ko": "회연",
-            "en": "Phoebe"
+            "en": "Phoebe",
+            "ja": "フヨウ",
+            "es": "Fátima"
           },
           "type": "ghost",
           "portrait": "elite_four_phoebe",
@@ -227,7 +257,9 @@
           "id": "hoenn-glacia",
           "name": {
             "ko": "미혜",
-            "en": "Glacia"
+            "en": "Glacia",
+            "ja": "プリム",
+            "es": "Nívea"
           },
           "type": "ice",
           "portrait": "elite_four_glacia",
@@ -243,7 +275,9 @@
           "id": "hoenn-drake",
           "name": {
             "ko": "권수",
-            "en": "Drake"
+            "en": "Drake",
+            "ja": "ゲンジ",
+            "es": "Dracón"
           },
           "type": "dragon",
           "portrait": "elite_four_drake",
@@ -260,7 +294,9 @@
         "id": "hoenn-steven",
         "name": {
           "ko": "성호",
-          "en": "Steven"
+          "en": "Steven",
+          "ja": "ダイゴ",
+          "es": "Máximo"
         },
         "type": "steel",
         "portrait": "steven",
@@ -278,14 +314,18 @@
       "region": "sinnoh",
       "name": {
         "ko": "신오리그",
-        "en": "Sinnoh League"
+        "en": "Sinnoh League",
+        "ja": "シンオウリーグ",
+        "es": "Liga Sinnoh"
       },
       "eliteFour": [
         {
           "id": "sinnoh-aaron",
           "name": {
             "ko": "충호",
-            "en": "Aaron"
+            "en": "Aaron",
+            "ja": "リョウ",
+            "es": "Alecrán"
           },
           "type": "bug",
           "portrait": "aaron",
@@ -301,7 +341,9 @@
           "id": "sinnoh-bertha",
           "name": {
             "ko": "들국화",
-            "en": "Bertha"
+            "en": "Bertha",
+            "ja": "キクノ",
+            "es": "Gaia"
           },
           "type": "ground",
           "portrait": "bertha",
@@ -317,7 +359,9 @@
           "id": "sinnoh-flint",
           "name": {
             "ko": "대엽",
-            "en": "Flint"
+            "en": "Flint",
+            "ja": "オーバ",
+            "es": "Fausto"
           },
           "type": "fire",
           "portrait": "flint",
@@ -333,7 +377,9 @@
           "id": "sinnoh-lucian",
           "name": {
             "ko": "오엽",
-            "en": "Lucian"
+            "en": "Lucian",
+            "ja": "ゴヨウ",
+            "es": "Delos"
           },
           "type": "psychic",
           "portrait": "lucian",
@@ -350,7 +396,9 @@
         "id": "sinnoh-cynthia",
         "name": {
           "ko": "난천",
-          "en": "Cynthia"
+          "en": "Cynthia",
+          "ja": "シロナ",
+          "es": "Cintia"
         },
         "type": null,
         "portrait": "cynthia",
@@ -368,14 +416,18 @@
       "region": "unova",
       "name": {
         "ko": "하나리그",
-        "en": "Unova League"
+        "en": "Unova League",
+        "ja": "イッシュリーグ",
+        "es": "Liga Teselia"
       },
       "eliteFour": [
         {
           "id": "unova-shauntal",
           "name": {
             "ko": "망초",
-            "en": "Shauntal"
+            "en": "Shauntal",
+            "ja": "シキミ",
+            "es": "Anís"
           },
           "type": "ghost",
           "portrait": "shauntal",
@@ -390,7 +442,9 @@
           "id": "unova-grimsley",
           "name": {
             "ko": "블래리",
-            "en": "Grimsley"
+            "en": "Grimsley",
+            "ja": "ギーマ",
+            "es": "Aza"
           },
           "type": "dark",
           "portrait": "grimsley",
@@ -405,7 +459,9 @@
           "id": "unova-caitlin",
           "name": {
             "ko": "카틀레야",
-            "en": "Caitlin"
+            "en": "Caitlin",
+            "ja": "カトレア",
+            "es": "Catleya"
           },
           "type": "psychic",
           "portrait": "caitlin",
@@ -420,7 +476,9 @@
           "id": "unova-marshal",
           "name": {
             "ko": "연무",
-            "en": "Marshal"
+            "en": "Marshal",
+            "ja": "レンブ",
+            "es": "Lotto"
           },
           "type": "fighting",
           "portrait": "marshal",
@@ -436,7 +494,9 @@
         "id": "unova-iris",
         "name": {
           "ko": "아이리스",
-          "en": "Iris"
+          "en": "Iris",
+          "ja": "アイリス",
+          "es": "Iris"
         },
         "type": "dragon",
         "portrait": "iris_champion",
@@ -454,14 +514,18 @@
       "region": "kalos",
       "name": {
         "ko": "칼로스리그",
-        "en": "Kalos League"
+        "en": "Kalos League",
+        "ja": "カロスリーグ",
+        "es": "Liga Kalos"
       },
       "eliteFour": [
         {
           "id": "kalos-drasna",
           "name": {
             "ko": "드라세나",
-            "en": "Drasna"
+            "en": "Drasna",
+            "ja": "ドラセナ",
+            "es": "Drácena"
           },
           "type": "dragon",
           "portrait": "drasna",
@@ -476,7 +540,9 @@
           "id": "kalos-wikstrom",
           "name": {
             "ko": "갠피",
-            "en": "Wikstrom"
+            "en": "Wikstrom",
+            "ja": "ガンピ",
+            "es": "Wikstrom"
           },
           "type": "steel",
           "portrait": "wikstrom",
@@ -491,7 +557,9 @@
           "id": "kalos-malva",
           "name": {
             "ko": "파키라",
-            "en": "Malva"
+            "en": "Malva",
+            "ja": "パキラ",
+            "es": "Malva"
           },
           "type": "fire",
           "portrait": "malva",
@@ -506,7 +574,9 @@
           "id": "kalos-siebold",
           "name": {
             "ko": "즈미",
-            "en": "Siebold"
+            "en": "Siebold",
+            "ja": "ズミ",
+            "es": "Narciso"
           },
           "type": "water",
           "portrait": "siebold",
@@ -522,7 +592,9 @@
         "id": "kalos-diantha",
         "name": {
           "ko": "카르네",
-          "en": "Diantha"
+          "en": "Diantha",
+          "ja": "カルネ",
+          "es": "Dianta"
         },
         "type": null,
         "portrait": "diantha",
@@ -540,14 +612,18 @@
       "region": "alola",
       "name": {
         "ko": "알로라리그",
-        "en": "Alola League"
+        "en": "Alola League",
+        "ja": "アローラリーグ",
+        "es": "Liga Alola"
       },
       "eliteFour": [
         {
           "id": "alola-olivia",
           "name": {
             "ko": "라이치",
-            "en": "Olivia"
+            "en": "Olivia",
+            "ja": "ライチ",
+            "es": "Mayla"
           },
           "type": "rock",
           "portrait": "olivia",
@@ -563,7 +639,9 @@
           "id": "alola-acerola",
           "name": {
             "ko": "아세로라",
-            "en": "Acerola"
+            "en": "Acerola",
+            "ja": "アセロラ",
+            "es": "Zarala"
           },
           "type": "ghost",
           "portrait": "acerola",
@@ -579,7 +657,9 @@
           "id": "alola-kahili",
           "name": {
             "ko": "카일리",
-            "en": "Kahili"
+            "en": "Kahili",
+            "ja": "カヒリ",
+            "es": "Kahili"
           },
           "type": "flying",
           "portrait": "kahili",
@@ -597,7 +677,9 @@
           "id": "alola-hala",
           "name": {
             "ko": "할라",
-            "en": "Hala"
+            "en": "Hala",
+            "ja": "ハラ",
+            "es": "Kaudan"
           },
           "type": "fighting",
           "portrait": "hala",
@@ -613,7 +695,9 @@
           "id": "alola-molayne",
           "name": {
             "ko": "멀레인",
-            "en": "Molayne"
+            "en": "Molayne",
+            "ja": "マーレイン",
+            "es": "Molayne"
           },
           "type": "steel",
           "portrait": "molayne",
@@ -630,7 +714,9 @@
         "id": "alola-hau",
         "name": {
           "ko": "하우",
-          "en": "Hau"
+          "en": "Hau",
+          "ja": "ハウ",
+          "es": "Tilo"
         },
         "type": null,
         "portrait": "hau",
@@ -648,14 +734,18 @@
       "region": "paldea",
       "name": {
         "ko": "팔데아 포켓몬리그",
-        "en": "Paldea League"
+        "en": "Paldea League",
+        "ja": "パルデアリーグ",
+        "es": "Liga Paldea"
       },
       "eliteFour": [
         {
           "id": "paldea-rika",
           "name": {
             "ko": "칠리",
-            "en": "Rika"
+            "en": "Rika",
+            "ja": "チリ",
+            "es": "Cayena"
           },
           "type": "ground",
           "portrait": "rika",
@@ -671,7 +761,9 @@
           "id": "paldea-poppy",
           "name": {
             "ko": "뽀삐",
-            "en": "Poppy"
+            "en": "Poppy",
+            "ja": "ポピー",
+            "es": "Pola"
           },
           "type": "steel",
           "portrait": "poppy",
@@ -687,7 +779,9 @@
           "id": "paldea-larry",
           "name": {
             "ko": "청목",
-            "en": "Larry"
+            "en": "Larry",
+            "ja": "アオキ",
+            "es": "Laureano"
           },
           "type": "flying",
           "portrait": "larry",
@@ -703,7 +797,9 @@
           "id": "paldea-hassel",
           "name": {
             "ko": "팔자크",
-            "en": "Hassel"
+            "en": "Hassel",
+            "ja": "ハッサク",
+            "es": "Hassel"
           },
           "type": "dragon",
           "portrait": "hassel",
@@ -720,7 +816,9 @@
         "id": "paldea-geeta",
         "name": {
           "ko": "테사",
-          "en": "Geeta"
+          "en": "Geeta",
+          "ja": "オモダカ",
+          "es": "Ságita"
         },
         "type": null,
         "portrait": "geeta",
@@ -738,14 +836,18 @@
       "region": "blueberry",
       "name": {
         "ko": "블루베리그",
-        "en": "Blueberry League"
+        "en": "Blueberry League",
+        "ja": "ブルベリーグ",
+        "es": "Liga Arándano"
       },
       "eliteFour": [
         {
           "id": "blueberry-crispin",
           "name": {
             "ko": "하솔",
-            "en": "Crispin"
+            "en": "Crispin",
+            "ja": "アカマツ",
+            "es": "Denis"
           },
           "type": "fire",
           "portrait": "crispin",
@@ -761,7 +863,9 @@
           "id": "blueberry-amarys",
           "name": {
             "ko": "네리네",
-            "en": "Amarys"
+            "en": "Amarys",
+            "ja": "ネリネ",
+            "es": "Nerina"
           },
           "type": "steel",
           "portrait": "amarys",
@@ -777,7 +881,9 @@
           "id": "blueberry-lacey",
           "name": {
             "ko": "타로",
-            "en": "Lacey"
+            "en": "Lacey",
+            "ja": "タロ",
+            "es": "Aroa"
           },
           "type": "fairy",
           "portrait": "lacey",
@@ -793,7 +899,9 @@
           "id": "blueberry-drayton",
           "name": {
             "ko": "제빈",
-            "en": "Drayton"
+            "en": "Drayton",
+            "ja": "カキツバタ",
+            "es": "Levi"
           },
           "type": "dragon",
           "portrait": "drayton",
@@ -810,7 +918,9 @@
         "id": "blueberry-kieran",
         "name": {
           "ko": "카지",
-          "en": "Kieran"
+          "en": "Kieran",
+          "ja": "スグリ",
+          "es": "Cass"
         },
         "type": null,
         "portrait": "kieran",

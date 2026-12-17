@@ -22,8 +22,20 @@ export const BALL_BONUS = {
   'great-ball': 1.5,
 };
 
-/** Return the ball's bonus only when its condition applies. */
-const special = (met, bonus) => (met ? bonus : 1);
+/**
+ * The special balls (everything but the Poké, Great, Ultra and Master) are
+ * worth little unless their condition is met, and a lot when it is: without
+ * the condition they are a little worse than a Poké Ball, with it a half
+ * again better than the games make them.
+ */
+export const SPECIAL_MISS = 0.6;
+export const SPECIAL_BOOST = 1.5;
+
+/**
+ * @param {boolean} met whether the ball's condition holds
+ * @param {number} bonus what the games give it when it does
+ */
+const special = (met, bonus) => (met ? bonus * SPECIAL_BOOST : SPECIAL_MISS);
 
 /** Status multipliers, as in Gen 5 onward. */
 export const STATUS_BONUS = { slp: 2.5, frz: 2.5, par: 1.5, brn: 1.5, psn: 1.5 };
@@ -31,8 +43,13 @@ export const STATUS_BONUS = { slp: 2.5, frz: 2.5, par: 1.5, brn: 1.5, psn: 1.5 }
 /** Shake checks a throw must pass. */
 export const SHAKE_CHECKS = 4;
 
-/** Peak multiplier reached on the last of this game's three throws. */
-const TIMER_BEST = 4;
+/** A Timer Ball on the last ball of the three. */
+const TIMER_BEST = 4 * SPECIAL_BOOST;
+
+/** Where a Net Ball's Water types are in their element. */
+const NET_WATER = new Set(['water', 'beach']);
+/** And its Bug types. */
+const NET_BUG = new Set(['grass', 'forest', 'jungle', 'meadow']);
 
 /** The Ultra Beasts, which a Beast Ball is made for and every other ball struggles with. */
 const ULTRA_BEASTS = new Set([
@@ -75,24 +92,31 @@ export function ballBonus(ball, target = null, context = {}) {
 
   switch (ball) {
     case 'beast-ball':
-      return beast ? 5 : 0.1;
+      return beast ? 5 * SPECIAL_BOOST : 0.1;
     // The first ball thrown.
     case 'quick-ball':
       return special((context.throws ?? 0) === 0, 5);
-    // Scale across the available throws so the final one reaches the cap.
+    // Better with each ball thrown, from a Poké Ball's worth on the first to
+    // the games' best (4, with the special balls' boost) on the last: a Quick
+    // Ball the other way round. It climbed at the games' per-turn rate, which
+    // with three balls never got past a Great Ball.
     case 'timer-ball': {
-      const throws = Math.max(0, Math.min(context.throws ?? 0, CAPTURE_ATTEMPTS - 1));
+      const throws = Math.min(context.throws ?? 0, CAPTURE_ATTEMPTS - 1);
       return 1 + ((TIMER_BEST - 1) * throws) / (CAPTURE_ATTEMPTS - 1);
     }
-    // Fishing encounters.
+    // Anything fished up, at Sun and Moon's five.
     case 'lure-ball':
-      return special(Boolean(target?.fished), 4);
+      return special(Boolean(target?.fished), 5);
     // At night, or in a cave.
     case 'dusk-ball':
-      return special(context.time === 'night' || context.time === 'dusk' || tags.includes('cave'), 3);
+      return special(context.time === 'night' || tags.includes('cave'), 3);
+    // A Water type in or by the water, or a Bug type in the grass or the
+    // trees: the type alone was every third wild Pokémon, wherever it was.
     case 'net-ball': {
       const types = species?.types ?? [];
-      return special(types.includes('water') || types.includes('bug'), 3.5);
+      const wet = types.includes('water') && (Boolean(target?.fromWater) || tags.some((tag) => NET_WATER.has(tag)));
+      const leafy = types.includes('bug') && tags.some((tag) => NET_BUG.has(tag));
+      return special(wet || leafy, 3.5);
     }
     // Only what was met surfing or fishing, as in the games — not everything
     // on a route that has water on it, which made it near enough a sure catch
@@ -100,14 +124,12 @@ export function ballBonus(ball, target = null, context = {}) {
     case 'dive-ball':
       return special(Boolean(target?.fromWater), 3.5);
     // The lower the level, the better, down from 30.
-    case 'nest-ball': {
-      const level = target ? levelOf(target) : 100;
-      return level < 30 ? Math.min(4, (41 - level) / 10) : 1;
-    }
+    case 'nest-ball':
+      return target ? Math.max(SPECIAL_MISS, ((41 - levelOf(target)) / 10) * SPECIAL_BOOST) : SPECIAL_MISS;
     case 'repeat-ball':
       return special(Boolean(target && context.caught?.has(target.speciesId)), 3.5);
     case 'level-ball': {
-      if (!target || !context.active) return 1;
+      if (!target || !context.active) return SPECIAL_MISS;
       const mine = levelOf(context.active);
       const theirs = levelOf(target);
       return special(mine > theirs, mine >= theirs * 4 ? 8 : mine >= theirs * 2 ? 4 : 2);
@@ -118,7 +140,7 @@ export function ballBonus(ball, target = null, context = {}) {
       return special((species?.stats?.spe ?? 0) >= 100, 4);
     case 'love-ball': {
       const active = context.active;
-      if (!target || !active || active.speciesId !== target.speciesId) return 1;
+      if (!target || !active || active.speciesId !== target.speciesId) return SPECIAL_MISS;
       return special(Boolean(active.gender && target.gender && active.gender !== target.gender), 8);
     }
     // A Heavy Ball moves the catch rate rather than multiplying it (see
@@ -178,9 +200,7 @@ export function captureChance(target, ball, context = {}) {
   if (a <= 0) return 0;
 
   const b = 65536 / (255 / a) ** (3 / 16);
-  // A shake draws a whole number from 0 through 65535 and passes below b.
-  const passingValues = Math.min(65536, Math.ceil(b));
-  return (passingValues / 65536) ** SHAKE_CHECKS;
+  return Math.min(1, (b / 65536) ** SHAKE_CHECKS);
 }
 
 /**
