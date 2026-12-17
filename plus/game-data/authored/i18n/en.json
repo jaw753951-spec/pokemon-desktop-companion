@@ -678,5 +678,13 @@
   "friends.approvedTeam": "Both agreed · {count} Pokémon",
   "friends.selectedCount": "Additional Pokémon: {count}/{limit}",
   "friends.current": "(Current Pokémon)",
-  "friends.counting": "Completing in {seconds}s"
+  "friends.counting": "Completing in {seconds}s",
+  "friends.retreatTitle": "Retreat from this battle?",
+  "friends.retreatCancel": "Keep battling",
+  "friends.retreatConfirm": "Confirm retreat",
+  "friends.modePicker": "Choose a multiplayer mode",
+  "friends.teamSizePicker": "Choose the team size",
+  "friends.teamSizeChoice": "{count} Pokémon",
+  "credits.moveAnimations": "Move animations and sound effects",
+  "battle.hpMedicineRemaining": "HP medicine left: {count}"
 }

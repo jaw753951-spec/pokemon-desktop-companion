@@ -36,7 +36,10 @@
         "ko": "오거폰이 지니면 우물의가면의 모습이 된다.",
         "en": "When held by Ogerpon, it takes the Wellspring Mask form.",
         "ja": "オーガポンに持たせると、いどのめんの姿になる。",
-        "es": "Si lo lleva Ogerpon, adopta la forma Máscara Fuente."
+        "es": "Si lo lleva Ogerpon, adopta la forma Máscara Fuente.",
+        "fr": "Si Ogerpon le tient, il prend la forme Masque du Puits.",
+        "de": "Wenn Ogerpon ihn trägt, nimmt es die Brunnenmaske-Form an.",
+        "it": "Se tenuta da Ogerpon, assume la forma Maschera Pozzo."
       }
     },
     "hearthflame-mask": {
@@ -44,7 +47,10 @@
         "ko": "오거폰이 지니면 화덕의가면의 모습이 된다.",
         "en": "When held by Ogerpon, it takes the Hearthflame Mask form.",
         "ja": "オーガポンに持たせると、かまどのめんの姿になる。",
-        "es": "Si lo lleva Ogerpon, adopta la forma Máscara Horno."
+        "es": "Si lo lleva Ogerpon, adopta la forma Máscara Horno.",
+        "fr": "Si Ogerpon le tient, il prend la forme Masque du Fourneau.",
+        "de": "Wenn Ogerpon ihn trägt, nimmt es die Ofenmaske-Form an.",
+        "it": "Se tenuta da Ogerpon, assume la forma Maschera Focolare."
       }
     },
     "cornerstone-mask": {
@@ -52,7 +58,10 @@
         "ko": "오거폰이 지니면 주춧돌의가면의 모습이 된다.",
         "en": "When held by Ogerpon, it takes the Cornerstone Mask form.",
         "ja": "オーガポンに持たせると、いしずえのめんの姿になる。",
-        "es": "Si lo lleva Ogerpon, adopta la forma Máscara Cimiento."
+        "es": "Si lo lleva Ogerpon, adopta la forma Máscara Cimiento.",
+        "fr": "Si Ogerpon le tient, il prend la forme Masque de la Pierre.",
+        "de": "Wenn Ogerpon ihn trägt, nimmt es die Fundamentmaske-Form an.",
+        "it": "Se tenuta da Ogerpon, assume la forma Maschera Fondamenta."
       }
     },
     "loaded-dice": {
@@ -78,13 +87,19 @@
         "ko": "지니게 하면 효과가 굉장한 페어리타입 기술을 받았을 때 위력을 약하게 한다.",
         "en": "When held, weakens a supereffective Fairy-type move against the holder.",
         "ja": "持たせると、効果抜群のフェアリータイプの技を受けたときに威力を弱める。",
-        "es": "Si se lleva, debilita un movimiento de tipo Hada supereficaz contra quien la lleva."
+        "es": "Si se lleva, debilita un movimiento de tipo Hada supereficaz contra quien la lleva.",
+        "fr": "Une fois tenue, réduit la puissance d’une capacité de type Fée super efficace subie par le porteur.",
+        "de": "Schwächt eine sehr effektive Feen-Attacke gegen den Träger ab.",
+        "it": "Se tenuta, indebolisce una mossa di tipo Folletto superefficace contro chi la tiene."
       },
       "name": {
         "ko": "로셀열매",
         "en": "Roseli Berry",
         "ja": "ロゼルのみ",
-        "es": "Baya Hibis"
+        "es": "Baya Hibis",
+        "fr": "Baie Selro",
+        "de": "Hibisbeere",
+        "it": "Baccarcadè"
       }
     },
     "malicious-armor": {
@@ -116,7 +131,10 @@
         "ko": "통신교환으로 진화하는 포켓몬에게 사용하면 진화한다.",
         "en": "Use it on a Pokémon that evolves by trade and it evolves.",
         "ja": "通信交換で進化するポケモンに使うと進化する。",
-        "es": "Si se usa con un Pokémon que evoluciona por intercambio, evoluciona."
+        "es": "Si se usa con un Pokémon que evoluciona por intercambio, evoluciona.",
+        "fr": "S’utilise sur un Pokémon qui évolue par échange pour le faire évoluer.",
+        "de": "Lässt ein Pokémon, das sich durch Tausch entwickelt, sich entwickeln.",
+        "it": "Fa evolvere un Pokémon che si evolve tramite scambio."
       }
     },
     "black-augurite": {
@@ -124,7 +142,10 @@
         "ko": "검게 빛나는 유리질의 돌. 스라크를 진화시키는 데 쓴다.",
         "en": "A glassy black stone that splits apart easily. It makes Scyther evolve.",
         "ja": "割れやすい黒いガラス質の石。ストライクを進化させる。",
-        "es": "Una piedra negra vítrea que se parte con facilidad. Hace evolucionar a Scyther."
+        "es": "Una piedra negra vítrea que se parte con facilidad. Hace evolucionar a Scyther.",
+        "fr": "Une pierre noire vitreuse qui se brise facilement. Fait évoluer Insécateur.",
+        "de": "Ein glasiger schwarzer Stein, der leicht zerbricht. Lässt Sichlor sich entwickeln.",
+        "it": "Una pietra nera vetrosa che si spacca facilmente. Fa evolvere Scyther."
       }
     },
     "metal-alloy": {
@@ -132,7 +153,10 @@
         "ko": "여러 금속이 섞인 특별한 금속. 두랄루돈을 진화시키는 데 쓴다.",
         "en": "A peculiar metal made of several metals. It makes Duraludon evolve.",
         "ja": "いくつもの金属でできた不思議な金属。ジュラルドンを進化させる。",
-        "es": "Un metal peculiar hecho de varios metales. Hace evolucionar a Duraludon."
+        "es": "Un metal peculiar hecho de varios metales. Hace evolucionar a Duraludon.",
+        "fr": "Un métal étrange composé de plusieurs métaux. Fait évoluer Duralugon.",
+        "de": "Ein seltsames Metall aus mehreren Metallen. Lässt Duraludon sich entwickeln.",
+        "it": "Uno strano metallo composto da più metalli. Fa evolvere Duraludon."
       }
     },
     "peat-block": {
@@ -140,7 +164,10 @@
         "ko": "오랜 세월 굳어진 이탄 덩어리. 보름달이 뜬 밤에 링곰을 진화시키는 데 쓴다.",
         "en": "A block of long-compacted peat. It makes Ursaring evolve under a full moon.",
         "ja": "長い年月をかけて固まった泥炭のブロック。満月の夜にリングマを進化させる。",
-        "es": "Un bloque de turba compactada durante mucho tiempo. Hace evolucionar a Ursaring con luna llena."
+        "es": "Un bloque de turba compactada durante mucho tiempo. Hace evolucionar a Ursaring con luna llena.",
+        "fr": "Un bloc de tourbe compactée au fil du temps. Fait évoluer Ursaring lors d’une nuit de pleine lune.",
+        "de": "Ein Block lange verdichteten Torfs. Lässt Ursaring sich bei Vollmond entwickeln.",
+        "it": "Un blocco di torba compattata nel tempo. Fa evolvere Ursaring con la luna piena."
       }
     },
     "blank-plate": {
@@ -148,7 +175,10 @@
         "ko": "지니게 하면 노말타입 기술의 위력이 오르는 석판.",
         "en": "A stone tablet that boosts the power of Normal-type moves when held.",
         "ja": "持たせると、ノーマルタイプの技の威力が上がる石板。",
-        "es": "Una tabla de piedra que potencia los movimientos de tipo Normal si se lleva."
+        "es": "Una tabla de piedra que potencia los movimientos de tipo Normal si se lleva.",
+        "fr": "Une tablette de pierre qui augmente la puissance des capacités de type Normal quand elle est tenue.",
+        "de": "Eine Steintafel, die getragen Normal-Attacken verstärkt.",
+        "it": "Una tavola di pietra che, se tenuta, potenzia le mosse di tipo Normale."
       }
     },
     "health-mochi": {
@@ -202,7 +232,10 @@
         "ko": "디아루가에게 지니게 하면 오리진폼이 되고 드래곤과 강철타입 기술의 위력이 올라간다.",
         "en": "When held by Dialga, it takes its Origin Forme and its Dragon- and Steel-type moves grow stronger.",
         "ja": "ディアルガに持たせると、オリジンフォルムになり、ドラゴンタイプとはがねタイプの技の威力が上がる。",
-        "es": "Si lo lleva Dialga, adopta su Forma Origen y sus movimientos de tipo Dragón y Acero se vuelven más fuertes."
+        "es": "Si lo lleva Dialga, adopta su Forma Origen y sus movimientos de tipo Dragón y Acero se vuelven más fuertes.",
+        "fr": "Si Dialga le tient, il prend sa Forme Originelle et ses capacités Dragon et Acier deviennent plus puissantes.",
+        "de": "Wenn Dialga ihn trägt, nimmt es seine Urform an und seine Drache- und Stahl-Attacken werden stärker.",
+        "it": "Se tenuto da Dialga, assume la Forma Originale e le sue mosse Drago e Acciaio diventano più potenti."
       }
     },
     "lustrous-globe": {
@@ -210,7 +243,10 @@
         "ko": "펄기아에게 지니게 하면 오리진폼이 되고 드래곤과 물타입 기술의 위력이 올라간다.",
         "en": "When held by Palkia, it takes its Origin Forme and its Dragon- and Water-type moves grow stronger.",
         "ja": "パルキアに持たせると、オリジンフォルムになり、ドラゴンタイプとみずタイプの技の威力が上がる。",
-        "es": "Si lo lleva Palkia, adopta su Forma Origen y sus movimientos de tipo Dragón y Agua se vuelven más fuertes."
+        "es": "Si lo lleva Palkia, adopta su Forma Origen y sus movimientos de tipo Dragón y Agua se vuelven más fuertes.",
+        "fr": "Si Palkia le tient, il prend sa Forme Originelle et ses capacités Dragon et Eau deviennent plus puissantes.",
+        "de": "Wenn Palkia ihn trägt, nimmt es seine Urform an und seine Drache- und Wasser-Attacken werden stärker.",
+        "it": "Se tenuto da Palkia, assume la Forma Originale e le sue mosse Drago e Acqua diventano più potenti."
       }
     },
     "griseous-orb": {
@@ -218,7 +254,10 @@
         "ko": "기라티나에게 지니게 하면 오리진폼이 되고 드래곤과 고스트타입 기술의 위력이 올라간다.",
         "en": "When held by Giratina, it takes its Origin Forme and its Dragon- and Ghost-type moves grow stronger.",
         "ja": "ギラティナに持たせると、オリジンフォルムになり、ドラゴンタイプとゴーストタイプの技の威力が上がる。",
-        "es": "Si lo lleva Giratina, adopta su Forma Origen y sus movimientos de tipo Dragón y Fantasma se vuelven más fuertes."
+        "es": "Si lo lleva Giratina, adopta su Forma Origen y sus movimientos de tipo Dragón y Fantasma se vuelven más fuertes.",
+        "fr": "Si Giratina le tient, il prend sa Forme Originelle et ses capacités Dragon et Spectre deviennent plus puissantes.",
+        "de": "Wenn Giratina ihn trägt, nimmt es seine Urform an und seine Drache- und Geist-Attacken werden stärker.",
+        "it": "Se tenuto da Giratina, assume la Forma Originale e le sue mosse Drago e Spettro diventano più potenti."
       }
     },
     "rusted-sword": {
@@ -226,7 +265,10 @@
         "ko": "자시안에게 지니게 하면 전투가 시작될 때 검왕의 모습이 된다.",
         "en": "When held by Zacian, it becomes the Crowned Sword as a battle begins.",
         "ja": "ザシアンに持たせると、バトルの開始とともにけんのおうの姿になる。",
-        "es": "Si lo lleva Zacian, adopta la forma Espada Suprema al empezar el combate."
+        "es": "Si lo lleva Zacian, adopta la forma Espada Suprema al empezar el combate.",
+        "fr": "Si Zacian la tient, il devient Épée Suprême au début du combat.",
+        "de": "Wenn Zacian es trägt, wird es zu Beginn des Kampfes zum König des Schwertes.",
+        "it": "Se tenuta da Zacian, diventa Re delle Spade all’inizio della lotta."
       }
     },
     "rusted-shield": {
@@ -234,7 +276,10 @@
         "ko": "자마젠타에게 지니게 하면 전투가 시작될 때 방패왕의 모습이 된다.",
         "en": "When held by Zamazenta, it becomes the Crowned Shield as a battle begins.",
         "ja": "ザマゼンタに持たせると、バトルの開始とともにたてのおうの姿になる。",
-        "es": "Si lo lleva Zamazenta, adopta la forma Escudo Supremo al empezar el combate."
+        "es": "Si lo lleva Zamazenta, adopta la forma Escudo Supremo al empezar el combate.",
+        "fr": "Si Zamazenta le tient, il devient Bouclier Suprême au début du combat.",
+        "de": "Wenn Zamazenta ihn trägt, wird es zu Beginn des Kampfes zum König des Schildes.",
+        "it": "Se tenuto da Zamazenta, diventa Re degli Scudi all’inizio della lotta."
       }
     },
     "ultranecrozium-z--held": {
@@ -242,7 +287,10 @@
         "ko": "황혼의 갈기나 새벽의 날개 네크로즈마에게 지니게 하면 전투가 시작될 때 울트라버스트해서 울트라네크로즈마가 된다.",
         "en": "When held by Dusk Mane or Dawn Wings Necrozma, it Ultra Bursts into Ultra Necrozma as a battle begins.",
         "ja": "日食ネクロズマか月食ネクロズマに持たせると、バトルの開始とともにウルトラバーストしてウルトラネクロズマになる。",
-        "es": "Si lo lleva Necrozma Melena Crepuscular o Alas del Alba, al empezar el combate usa el Ultraestallido y se convierte en Ultra-Necrozma."
+        "es": "Si lo lleva Necrozma Melena Crepuscular o Alas del Alba, al empezar el combate usa el Ultraestallido y se convierte en Ultra-Necrozma.",
+        "fr": "Si Necrozma Crinière du Couchant ou Ailes de l’Aurore le tient, il effectue une Ultra-Explosion en Ultra-Necrozma au début du combat.",
+        "de": "Wenn Abendmähne- oder Morgenschwingen-Necrozma ihn trägt, wird es zu Beginn des Kampfes durch Ultra-Explosion zu Ultra-Necrozma.",
+        "it": "Se tenuto da Necrozma Criniera del Vespro o Ali dell’Aurora, all’inizio della lotta usa l’Ultraesplosione e diventa Ultra Necrozma."
       }
     },
     "n-solarizer--merge": {
@@ -250,7 +298,10 @@
         "ko": "네크로즈마에게 사용하면 황혼의 갈기 모습이 된다. 한 번 더 사용하면 원래 모습으로 돌아온다.",
         "en": "Use it on Necrozma to turn it into Dusk Mane Necrozma; use it again to return it to normal.",
         "ja": "ネクロズマに使うと日食ネクロズマになる。もう一度使うと元に戻る。",
-        "es": "Úsalo con Necrozma para convertirlo en Necrozma Melena Crepuscular; vuelve a usarlo para devolverlo a la normalidad."
+        "es": "Úsalo con Necrozma para convertirlo en Necrozma Melena Crepuscular; vuelve a usarlo para devolverlo a la normalidad.",
+        "fr": "S’utilise sur Necrozma pour le transformer en Necrozma Crinière du Couchant ; réutilisez-le pour le ramener à la normale.",
+        "de": "Verwandelt Necrozma in Abendmähne-Necrozma; erneut benutzt, wird es wieder normal.",
+        "it": "Trasforma Necrozma in Necrozma Criniera del Vespro; usalo di nuovo per farlo tornare normale."
       }
     },
     "n-lunarizer--merge": {
@@ -258,7 +309,10 @@
         "ko": "네크로즈마에게 사용하면 새벽의 날개 모습이 된다. 한 번 더 사용하면 원래 모습으로 돌아온다.",
         "en": "Use it on Necrozma to turn it into Dawn Wings Necrozma; use it again to return it to normal.",
         "ja": "ネクロズマに使うと月食ネクロズマになる。もう一度使うと元に戻る。",
-        "es": "Úsalo con Necrozma para convertirlo en Necrozma Alas del Alba; vuelve a usarlo para devolverlo a la normalidad."
+        "es": "Úsalo con Necrozma para convertirlo en Necrozma Alas del Alba; vuelve a usarlo para devolverlo a la normalidad.",
+        "fr": "S’utilise sur Necrozma pour le transformer en Necrozma Ailes de l’Aurore ; réutilisez-le pour le ramener à la normale.",
+        "de": "Verwandelt Necrozma in Morgenschwingen-Necrozma; erneut benutzt, wird es wieder normal.",
+        "it": "Trasforma Necrozma in Necrozma Ali dell’Aurora; usalo di nuovo per farlo tornare normale."
       }
     },
     "dna-splicers": {
@@ -266,7 +320,10 @@
         "ko": "큐레무에게 사용할 때마다 블랙큐레무, 화이트큐레무, 원래 모습 순서로 바뀐다.",
         "en": "Each use on Kyurem turns it into Black Kyurem, then White Kyurem, then back to normal.",
         "ja": "キュレムに使うたびに、ブラックキュレム、ホワイトキュレム、元の姿の順に変わる。",
-        "es": "Cada vez que se usa con Kyurem, lo convierte en Kyurem Negro, luego en Kyurem Blanco y luego lo devuelve a la normalidad."
+        "es": "Cada vez que se usa con Kyurem, lo convierte en Kyurem Negro, luego en Kyurem Blanco y luego lo devuelve a la normalidad.",
+        "fr": "Chaque utilisation sur Kyurem le change en Kyurem Noir, puis en Kyurem Blanc, puis le ramène à la normale.",
+        "de": "Jede Anwendung bei Kyurem verwandelt es in Schwarzes Kyurem, dann Weißes Kyurem und dann zurück.",
+        "it": "Ogni uso su Kyurem lo trasforma in Kyurem Nero, poi in Kyurem Bianco, poi lo fa tornare normale."
       }
     },
     "prison-bottle": {
@@ -274,7 +331,10 @@
         "ko": "후파에게 사용하면 굴레를 벗어난 모습이 된다. 한 번 더 사용하면 굴레에 갇힌 모습으로 돌아온다.",
         "en": "Use it on Hoopa to unbind it; use it again to confine it.",
         "ja": "フーパに使うとときはなたれしフーパになる。もう一度使うといましめられしフーパに戻る。",
-        "es": "Úsalo con Hoopa para liberarlo; vuelve a usarlo para contenerlo."
+        "es": "Úsalo con Hoopa para liberarlo; vuelve a usarlo para contenerlo.",
+        "fr": "S’utilise sur Hoopa pour le déchaîner ; réutilisez-la pour l’enchaîner.",
+        "de": "Entfesselt Hoopa; erneut benutzt, wird es wieder gebannt.",
+        "it": "Libera Hoopa; usala di nuovo per vincolarlo."
       }
     },
     "gracidea": {
@@ -282,7 +342,10 @@
         "ko": "쉐이미에게 사용하면 스카이폼이 된다. 한 번 더 사용하면 랜드폼으로 돌아온다.",
         "en": "Use it on Shaymin to change it into its Sky Forme; use it again to return it to its Land Forme.",
         "ja": "シェイミに使うとスカイフォルムになる。もう一度使うとランドフォルムに戻る。",
-        "es": "Úsalo con Shaymin para cambiarlo a su Forma Cielo; vuelve a usarlo para devolverlo a su Forma Tierra."
+        "es": "Úsalo con Shaymin para cambiarlo a su Forma Cielo; vuelve a usarlo para devolverlo a su Forma Tierra.",
+        "fr": "S’utilise sur Shaymin pour lui donner sa Forme Céleste ; réutilisez-la pour lui rendre sa Forme Terrestre.",
+        "de": "Verwandelt Shaymin in seine Zenitform; erneut benutzt, kehrt es zur Landform zurück.",
+        "it": "Trasforma Shaymin nella Forma Cielo; usala di nuovo per riportarlo alla Forma Terra."
       }
     },
     "reveal-glass": {
@@ -290,7 +353,10 @@
         "ko": "토네로스, 볼트로스, 랜드로스, 러브로스에게 사용하면 영물폼이 된다. 한 번 더 사용하면 화신폼으로 돌아온다.",
         "en": "Use it on Tornadus, Thundurus, Landorus or Enamorus to change it into its Therian Forme; use it again to return it to its Incarnate Forme.",
         "ja": "トルネロス・ボルトロス・ランドロス・ラブトロスに使うとれいじゅうフォルムになる。もう一度使うとけしんフォルムに戻る。",
-        "es": "Úsalo con Tornadus, Thundurus, Landorus o Enamorus para cambiarlo a su Forma Tótem; vuelve a usarlo para devolverlo a su Forma Avatar."
+        "es": "Úsalo con Tornadus, Thundurus, Landorus o Enamorus para cambiarlo a su Forma Tótem; vuelve a usarlo para devolverlo a su Forma Avatar.",
+        "fr": "S’utilise sur Boréas, Fulguris, Démétéros ou Amovénus pour leur donner leur Forme Totémique ; réutilisez-le pour leur rendre leur Forme Avatar.",
+        "de": "Verwandelt Boreos, Voltolos, Demeteros oder Cupidos in die Tiergeistform; erneut benutzt, kehren sie zur Inkarnationsform zurück.",
+        "it": "Trasforma Tornadus, Thundurus, Landorus o Enamorus nella Forma Totem; usalo di nuovo per riportarli alla Forma Incarnata."
       }
     },
     "meteorite": {
@@ -298,7 +364,10 @@
         "ko": "테오키스에게 사용할 때마다 어택폼, 디펜스폼, 스피드폼, 노말폼 순서로 바뀐다.",
         "en": "Each use on Deoxys changes it into its Attack, Defense, then Speed Forme, then back to Normal.",
         "ja": "デオキシスに使うたびに、アタックフォルム、ディフェンスフォルム、スピードフォルム、ノーマルフォルムの順に変わる。",
-        "es": "Cada vez que se usa con Deoxys, lo cambia a su Forma Ataque, luego Defensa, luego Velocidad y luego de vuelta a Normal."
+        "es": "Cada vez que se usa con Deoxys, lo cambia a su Forma Ataque, luego Defensa, luego Velocidad y luego de vuelta a Normal.",
+        "fr": "Chaque utilisation sur Deoxys le change en Forme Attaque, Défense, puis Vitesse, puis le ramène en Forme Normale.",
+        "de": "Jede Anwendung bei Deoxys wechselt in die Angriffs-, Verteidigungs- und Initiativeform und dann zurück zur Normalform.",
+        "it": "Ogni uso su Deoxys lo porta in Forma Attacco, Difesa, poi Velocità, poi di nuovo Normale."
       }
     },
     "zygarde-cube": {
@@ -306,7 +375,10 @@
         "ko": "지가르데에게 사용하면 10%폼이 된다. 한 번 더 사용하면 50%폼으로 돌아온다.",
         "en": "Use it on Zygarde to change it into its 10% Forme; use it again to return it to its 50% Forme.",
         "ja": "ジガルデに使うと10%フォルムになる。もう一度使うと50%フォルムに戻る。",
-        "es": "Úsalo con Zygarde para cambiarlo a su Forma 10 %; vuelve a usarlo para devolverlo a su Forma 50 %."
+        "es": "Úsalo con Zygarde para cambiarlo a su Forma 10 %; vuelve a usarlo para devolverlo a su Forma 50 %.",
+        "fr": "S’utilise sur Zygarde pour lui donner sa Forme 10 % ; réutilisez-le pour lui rendre sa Forme 50 %.",
+        "de": "Verwandelt Zygarde in seine 10%-Form; erneut benutzt, kehrt es zur 50%-Form zurück.",
+        "it": "Trasforma Zygarde nella Forma 10%; usalo di nuovo per riportarlo alla Forma 50%."
       }
     },
     "burn-drive": {
@@ -314,7 +386,10 @@
         "ko": "게노세크트에게 지니게 하면 블레이즈카세트를 장착하고 테크노버스터가 불꽃타입이 된다.",
         "en": "When held by Genesect, it loads the Burn Drive and its Techno Blast becomes Fire type.",
         "ja": "ゲノセクトに持たせるとブレイズカセットを装着し、テクノバスターがほのおタイプになる。",
-        "es": "Si lo lleva Genesect, carga el Pirodisco y su Tecno Shock pasa a ser de tipo Fuego."
+        "es": "Si lo lleva Genesect, carga el Pirodisco y su Tecno Shock pasa a ser de tipo Fuego.",
+        "fr": "Si Genesect la tient, il charge le Module Pyro et sa capacité Techno-Buster devient de type Feu.",
+        "de": "Wenn Genesect es trägt, wird das Flammenmodul geladen und Techblaster wird zum Typ Feuer.",
+        "it": "Se tenuto da Genesect, carica il Piromodulo e Tecnobotto diventa di tipo Fuoco."
       }
     },
     "chill-drive": {
@@ -322,7 +397,10 @@
         "ko": "게노세크트에게 지니게 하면 프리즈카세트를 장착하고 테크노버스터가 얼음타입이 된다.",
         "en": "When held by Genesect, it loads the Chill Drive and its Techno Blast becomes Ice type.",
         "ja": "ゲノセクトに持たせるとフリーズカセットを装着し、テクノバスターがこおりタイプになる。",
-        "es": "Si lo lleva Genesect, carga el Criodisco y su Tecno Shock pasa a ser de tipo Hielo."
+        "es": "Si lo lleva Genesect, carga el Criodisco y su Tecno Shock pasa a ser de tipo Hielo.",
+        "fr": "Si Genesect la tient, il charge le Module Cryo et sa capacité Techno-Buster devient de type Glace.",
+        "de": "Wenn Genesect es trägt, wird das Gefriermodul geladen und Techblaster wird zum Typ Eis.",
+        "it": "Se tenuto da Genesect, carica il Gelomodulo e Tecnobotto diventa di tipo Ghiaccio."
       }
     },
     "douse-drive": {
@@ -330,7 +408,10 @@
         "ko": "게노세크트에게 지니게 하면 아쿠아카세트를 장착하고 테크노버스터가 물타입이 된다.",
         "en": "When held by Genesect, it loads the Douse Drive and its Techno Blast becomes Water type.",
         "ja": "ゲノセクトに持たせるとアクアカセットを装着し、テクノバスターがみずタイプになる。",
-        "es": "Si lo lleva Genesect, carga el Hidrodisco y su Tecno Shock pasa a ser de tipo Agua."
+        "es": "Si lo lleva Genesect, carga el Hidrodisco y su Tecno Shock pasa a ser de tipo Agua.",
+        "fr": "Si Genesect la tient, il charge le Module Aqua et sa capacité Techno-Buster devient de type Eau.",
+        "de": "Wenn Genesect es trägt, wird das Aquamodul geladen und Techblaster wird zum Typ Wasser.",
+        "it": "Se tenuto da Genesect, carica l’Idromodulo e Tecnobotto diventa di tipo Acqua."
       }
     },
     "shock-drive": {
@@ -338,7 +419,10 @@
         "ko": "게노세크트에게 지니게 하면 번개카세트를 장착하고 테크노버스터가 전기타입이 된다.",
         "en": "When held by Genesect, it loads the Shock Drive and its Techno Blast becomes Electric type.",
         "ja": "ゲノセクトに持たせるとイナズマカセットを装着し、テクノバスターがでんきタイプになる。",
-        "es": "Si lo lleva Genesect, carga el Fulgodisco y su Tecno Shock pasa a ser de tipo Eléctrico."
+        "es": "Si lo lleva Genesect, carga el Fulgodisco y su Tecno Shock pasa a ser de tipo Eléctrico.",
+        "fr": "Si Genesect la tient, il charge le Module Choc et sa capacité Techno-Buster devient de type Électrik.",
+        "de": "Wenn Genesect es trägt, wird das Blitzmodul geladen und Techblaster wird zum Typ Elektro.",
+        "it": "Se tenuto da Genesect, carica il Voltmodulo e Tecnobotto diventa di tipo Elettro."
       }
     },
     "scroll-of-darkness": {
@@ -346,7 +430,10 @@
         "ko": "치고마에게 사용하면 악의 탑의 가르침을 받아 우라오스(일격의 태세)로 진화한다.",
         "en": "Use it on Kubfu and it takes in the teachings of the Tower of Darkness, evolving into Single Strike Urshifu.",
         "ja": "ダクマに使うと悪の塔の教えを受け、いちげきのかたのウーラオスに進化する。",
-        "es": "Úsalo con Kubfu para que asimile las enseñanzas de la Torre de la Oscuridad y evolucione a Urshifu Estilo Brusco."
+        "es": "Úsalo con Kubfu para que asimile las enseñanzas de la Torre de la Oscuridad y evolucione a Urshifu Estilo Brusco.",
+        "fr": "S’utilise sur Wushours : il reçoit l’enseignement de la Tour des Ténèbres et évolue en Shifours Style Poing Final.",
+        "de": "Bei Dakuma angewendet, empfängt es die Lehren des Turms des Unlichts und entwickelt sich zu Wulaosu im Fokussierten Stil.",
+        "it": "Usato su Kubfu, riceve gli insegnamenti della Torre del Buio e si evolve in Urshifu Stile Singolcolpo."
       }
     },
     "auspicious-armor": {
@@ -354,7 +441,10 @@
         "ko": "카르본에게 사용하면 카디나르마로 진화한다. 축복의 힘이 깃든 갑옷.",
         "en": "Use it on Charcadet to evolve it into Armarouge. Armor imbued with auspicious power.",
         "ja": "カルボウに使うとグレンアルマに進化する。祝福の力が宿った鎧。",
-        "es": "Úsala con Charcadet para que evolucione a Armarouge. Una armadura imbuida de un poder benéfico."
+        "es": "Úsala con Charcadet para que evolucione a Armarouge. Una armadura imbuida de un poder benéfico.",
+        "fr": "S’utilise sur Charbambin pour le faire évoluer en Carmadura. Une armure imprégnée d’un pouvoir bienveillant.",
+        "de": "Lässt Knarbon sich zu Crimanzo entwickeln. Eine Rüstung voller segensreicher Kraft.",
+        "it": "Fa evolvere Charcadet in Armarouge. Un’armatura intrisa di potere benaugurante."
       }
     },
     "leaders-crest": {
@@ -362,7 +452,10 @@
         "ko": "절각참에게 지니게 하고 레벨업하면 대도각참으로 진화한다. 우두머리임을 나타내는 징표.",
         "en": "Level up a Bisharp holding it and it evolves into Kingambit. The mark of a leader.",
         "ja": "持たせたキリキザンがレベルアップするとドドゲザンに進化する。かしらの証。",
-        "es": "Si sube de nivel un Bisharp que la lleve, evoluciona a Kingambit. El emblema de un líder."
+        "es": "Si sube de nivel un Bisharp que la lleve, evoluciona a Kingambit. El emblema de un líder.",
+        "fr": "Un Scalproie qui le tient et monte de niveau évolue en Scalpereur. La marque d’un chef.",
+        "de": "Ein Caesurio, das es trägt, entwickelt sich beim Level-Up zu Gladimperio. Das Zeichen eines Anführers.",
+        "it": "Un Bisharp che lo tiene si evolve in Kingambit salendo di livello. Il segno di un capo."
       }
     },
     "gimmighoul-coin": {
@@ -370,7 +463,10 @@
         "ko": "모으령이 소중히 모으는 코인. 모으령에게 사용하면 타부자고로 진화한다.",
         "en": "A coin Gimmighoul treasure. Use it on a Gimmighoul and it evolves into Gholdengo.",
         "ja": "コレクレーのお宝のコイン。コレクレーに使うとサーフゴーに進化する。",
-        "es": "Una moneda del tesoro de Gimmighoul. Úsala con un Gimmighoul para que evolucione a Gholdengo."
+        "es": "Una moneda del tesoro de Gimmighoul. Úsala con un Gimmighoul para que evolucione a Gholdengo.",
+        "fr": "Une pièce du trésor de Mordudor. S’utilise sur un Mordudor pour le faire évoluer en Gromago.",
+        "de": "Eine Münze aus Gierspenst-Schätzen. Lässt Gierspenst sich zu Monetigo entwickeln.",
+        "it": "Una moneta del tesoro di Gimmighoul. Fa evolvere Gimmighoul in Gholdengo."
       }
     },
     "scroll-of-waters": {
@@ -378,7 +474,10 @@
         "ko": "치고마에게 사용하면 물의 탑의 가르침을 받아 우라오스(연격의 태세)로 진화한다.",
         "en": "Use it on Kubfu and it takes in the teachings of the Tower of Waters, evolving into Rapid Strike Urshifu.",
         "ja": "ダクマに使うと水の塔の教えを受け、れんげきのかたのウーラオスに進化する。",
-        "es": "Úsalo con Kubfu para que asimile las enseñanzas de la Torre del Agua y evolucione a Urshifu Estilo Fluido."
+        "es": "Úsalo con Kubfu para que asimile las enseñanzas de la Torre del Agua y evolucione a Urshifu Estilo Fluido.",
+        "fr": "S’utilise sur Wushours : il reçoit l’enseignement de la Tour de l’Eau et évolue en Shifours Style Mille Poings.",
+        "de": "Bei Dakuma angewendet, empfängt es die Lehren des Turms des Wassers und entwickelt sich zu Wulaosu im Fließenden Stil.",
+        "it": "Usato su Kubfu, riceve gli insegnamenti della Torre dell’Acqua e si evolve in Urshifu Stile Pluricolpo."
       }
     },
     "meltan-candy": {
@@ -386,7 +485,10 @@
         "ko": "레벨 48 이상인 멜탄에게 사용하면 멜메탈로 진화한다.",
         "en": "Use it on a Meltan of level 48 or higher to evolve it into Melmetal.",
         "ja": "レベル48以上のメルタンに使うとメルメタルに進化する。",
-        "es": "Úsalo con un Meltan de nivel 48 o superior para que evolucione a Melmetal."
+        "es": "Úsalo con un Meltan de nivel 48 o superior para que evolucione a Melmetal.",
+        "fr": "S’utilise sur un Meltan de niveau 48 ou plus pour le faire évoluer en Melmetal.",
+        "de": "Lässt ein Meltan ab Level 48 sich zu Melmetal entwickeln.",
+        "it": "Fa evolvere in Melmetal un Meltan di livello 48 o superiore."
       }
     },
     "hm08": {
@@ -401,7 +503,10 @@
         "ko": "가지고 있으면 라티아스와 라티오스를 만날 수 있다.",
         "en": "While you have it, you can meet Latias and Latios.",
         "ja": "持っているとラティアスとラティオスに出会える。",
-        "es": "Mientras lo tengas, podrás encontrarte con Latias y Latios."
+        "es": "Mientras lo tengas, podrás encontrarte con Latias y Latios.",
+        "fr": "Tant que vous l’avez, vous pouvez rencontrer Latias et Latios.",
+        "de": "Solange du es besitzt, kannst du Latias und Latios begegnen.",
+        "it": "Finché lo possiedi, puoi incontrare Latias e Latios."
       }
     },
     "silver-wing": {
@@ -409,7 +514,10 @@
         "ko": "가지고 있으면 루기아를 만날 수 있다.",
         "en": "While you have it, you can meet Lugia.",
         "ja": "持っているとルギアに出会える。",
-        "es": "Mientras la tengas, podrás encontrarte con Lugia."
+        "es": "Mientras la tengas, podrás encontrarte con Lugia.",
+        "fr": "Tant que vous l’avez, vous pouvez rencontrer Lugia.",
+        "de": "Solange du sie besitzt, kannst du Lugia begegnen.",
+        "it": "Finché la possiedi, puoi incontrare Lugia."
       }
     },
     "rainbow-wing": {
@@ -417,7 +525,10 @@
         "ko": "가지고 있으면 칠색조를 만날 수 있다.",
         "en": "While you have it, you can meet Ho-Oh.",
         "ja": "持っているとホウオウに出会える。",
-        "es": "Mientras la tengas, podrás encontrarte con Ho-Oh."
+        "es": "Mientras la tengas, podrás encontrarte con Ho-Oh.",
+        "fr": "Tant que vous l’avez, vous pouvez rencontrer Ho-Oh.",
+        "de": "Solange du sie besitzt, kannst du Ho-Oh begegnen.",
+        "it": "Finché la possiedi, puoi incontrare Ho-Oh."
       }
     },
     "jade-orb": {
@@ -425,7 +536,10 @@
         "ko": "가지고 있으면 레쿠쟈를 만날 수 있다.",
         "en": "While you have it, you can meet Rayquaza.",
         "ja": "持っているとレックウザに出会える。",
-        "es": "Mientras lo tengas, podrás encontrarte con Rayquaza."
+        "es": "Mientras lo tengas, podrás encontrarte con Rayquaza.",
+        "fr": "Tant que vous l’avez, vous pouvez rencontrer Rayquaza.",
+        "de": "Solange du sie besitzt, kannst du Rayquaza begegnen.",
+        "it": "Finché la possiedi, puoi incontrare Rayquaza."
       }
     },
     "magma-stone": {
@@ -433,7 +547,10 @@
         "ko": "가지고 있으면 히드런을 만날 수 있다.",
         "en": "While you have it, you can meet Heatran.",
         "ja": "持っているとヒードランに出会える。",
-        "es": "Mientras la tengas, podrás encontrarte con Heatran."
+        "es": "Mientras la tengas, podrás encontrarte con Heatran.",
+        "fr": "Tant que vous l’avez, vous pouvez rencontrer Heatran.",
+        "de": "Solange du ihn besitzt, kannst du Heatran begegnen.",
+        "it": "Finché la possiedi, puoi incontrare Heatran."
       }
     },
     "member-card": {
@@ -441,7 +558,10 @@
         "ko": "가지고 있으면 다크라이를 만날 수 있다.",
         "en": "While you have it, you can meet Darkrai.",
         "ja": "持っているとダークライに出会える。",
-        "es": "Mientras la tengas, podrás encontrarte con Darkrai."
+        "es": "Mientras la tengas, podrás encontrarte con Darkrai.",
+        "fr": "Tant que vous l’avez, vous pouvez rencontrer Darkrai.",
+        "de": "Solange du sie besitzt, kannst du Darkrai begegnen.",
+        "it": "Finché la possiedi, puoi incontrare Darkrai."
       }
     },
     "oaks-letter": {
@@ -449,7 +569,10 @@
         "ko": "가지고 있으면 쉐이미를 만날 수 있다.",
         "en": "While you have it, you can meet Shaymin.",
         "ja": "持っているとシェイミに出会える。",
-        "es": "Mientras la tengas, podrás encontrarte con Shaymin."
+        "es": "Mientras la tengas, podrás encontrarte con Shaymin.",
+        "fr": "Tant que vous l’avez, vous pouvez rencontrer Shaymin.",
+        "de": "Solange du ihn besitzt, kannst du Shaymin begegnen.",
+        "it": "Finché la possiedi, puoi incontrare Shaymin."
       }
     },
     "azure-flute": {
@@ -457,7 +580,10 @@
         "ko": "가지고 있으면 아르세우스를 만날 수 있다.",
         "en": "While you have it, you can meet Arceus.",
         "ja": "持っているとアルセウスに出会える。",
-        "es": "Mientras la tengas, podrás encontrarte con Arceus."
+        "es": "Mientras la tengas, podrás encontrarte con Arceus.",
+        "fr": "Tant que vous l’avez, vous pouvez rencontrer Arceus.",
+        "de": "Solange du sie besitzt, kannst du Arceus begegnen.",
+        "it": "Finché lo possiedi, puoi incontrare Arceus."
       }
     },
     "liberty-pass": {
@@ -465,7 +591,10 @@
         "ko": "가지고 있으면 비크티니를 만날 수 있다.",
         "en": "While you have it, you can meet Victini.",
         "ja": "持っているとビクティニに出会える。",
-        "es": "Mientras lo tengas, podrás encontrarte con Victini."
+        "es": "Mientras lo tengas, podrás encontrarte con Victini.",
+        "fr": "Tant que vous l’avez, vous pouvez rencontrer Victini.",
+        "de": "Solange du ihn besitzt, kannst du Victini begegnen.",
+        "it": "Finché lo possiedi, puoi incontrare Victini."
       }
     },
     "enigmatic-card": {
@@ -473,7 +602,10 @@
         "ko": "가지고 있으면 울트라비스트를 만날 수 있다.",
         "en": "While you have it, you can meet the Ultra Beasts.",
         "ja": "持っているとウルトラビーストに出会える。",
-        "es": "Mientras la tengas, podrás encontrarte con los Ultraentes."
+        "es": "Mientras la tengas, podrás encontrarte con los Ultraentes.",
+        "fr": "Tant que vous l’avez, vous pouvez rencontrer les Ultra-Chimères.",
+        "de": "Solange du sie besitzt, kannst du Ultrabestien begegnen.",
+        "it": "Finché la possiedi, puoi incontrare le Ultracreature."
       }
     },
     "lure-ball": {

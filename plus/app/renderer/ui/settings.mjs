@@ -58,6 +58,7 @@ export function settingsScene({ onClose, onSaveAndExit, onSaveAndQuit }) {
           ),
         ]);
 
+        rows.classList.toggle('language-grid', state.tab==='language');
         setChildren(rows, tabRows(app, state.tab, rebuild));
       };
       rebuild();
@@ -320,6 +321,12 @@ function creditRows() {
           ]),
         ]
       : []),
+    el('div.section-title', { text: t('credits.moveAnimations') }),
+    el('p.credits-entry', { text: 'The Gen 9 Move Animation Project — KRLW890, Nut0066' }),
+    el('p.credits-names', { text: 'Toxillian, QuahogTheCreator, Lcorp, Shashu-Greninja' }),
+    el('p.credits-entry', { text: 'Gen 8 Animation Project — StCooler, DarrylBD99, WolfPP, ardicoozer, riddlemeree, Drake Baku' }),
+    el('p.credits-names', { text: 'Pokémon Reborn team; BellBlitzKing (sound effects)' }),
+    link('https://eeveeexpo.com/resources/1480/'),
     // Everything else the game is made from: the data, the cries, the maps and
     // music, the icons and the official Korean text.
     el('div.section-title', { text: t('credits.data') }),

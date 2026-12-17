@@ -858,5 +858,13 @@
   "friends.text.177": "Combate",
   "friends.text.178": "Has ganado el combate.",
   "friends.text.179": "Has perdido el combate.",
-  "friends.text.180": "El combate ha terminado en empate."
+  "friends.text.180": "El combate ha terminado en empate.",
+  "friends.retreatTitle": "¿Quieres rendirte?",
+  "friends.retreatCancel": "Seguir combatiendo",
+  "friends.retreatConfirm": "Confirmar rendición",
+  "friends.modePicker": "Elige un modo multijugador",
+  "friends.teamSizePicker": "Elige el tamaño del equipo",
+  "friends.teamSizeChoice": "{count} Pokémon",
+  "credits.moveAnimations": "Animaciones y sonidos de movimientos",
+  "battle.hpMedicineRemaining": "Usos restantes de medicina de PS: {count}"
 }

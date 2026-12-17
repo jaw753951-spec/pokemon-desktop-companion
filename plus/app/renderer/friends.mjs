@@ -134,7 +134,10 @@ function tr(ko) {
   const code=language();
   if(code==='ko') return ko;
   const key=friendKeys[ko];
-  if(key && (code==='ja' || code==='es')) return t(key);
+  if(key && code!=='en') {
+    const translated=t(key);
+    if(translated!==key) return translated;
+  }
   return translations[ko] ?? ko;
 }
 function translateError(message) {
@@ -598,6 +601,7 @@ export function installFriends(app) {
     top.replaceChildren();
     // A list dropped from the rules floats on the panel; drawn again only if still open.
     panel.querySelector(':scope > .friend-picker')?.remove();
+    panel.querySelector(':scope > .trade-detail-cover')?.remove();
     if (state.protocol !== PROTOCOL) {
       top.append(node('p', tr('양쪽 모두 최신 버전으로 실행해야 합니다.')));
     } else if (state.activity === 'trade') drawTrade(top);
@@ -696,13 +700,6 @@ export function installFriends(app) {
       grid.append(cell);
     }
     column.append(title, grid);
-    const inspected = !own && inspection?.revision === state.revision && entries[inspection.index];
-    if (inspected) {
-      const preview = node('section', null, 'trade-inspector');
-      inspectOffer(preview, inspected);
-      button(preview, tr('닫기'), () => { inspection = null; drawTop(); });
-      column.append(preview);
-    }
     parent.append(column);
   }
   function addRemove(cell, change) {
@@ -766,6 +763,28 @@ export function installFriends(app) {
     offerGrid(offers, own, true, editable, state.confirmed[me]);
     offerGrid(offers, theirs, false, false, state.confirmed[other]);
     top.append(offers);
+    const entries = [...theirs.pokemon.map((pokemon, index) => ({ pokemon, index })), ...theirs.items];
+    const inspected = inspection?.revision === state.revision && entries[inspection.index];
+    if (inspected) {
+      const cover = node('div', null, 'trade-detail-cover');
+      const sheet = node('section', null, 'trade-inspector trade-detail-sheet');
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-modal', 'true');
+      sheet.setAttribute('aria-label', tr('세부 정보'));
+      const data = node('div', null, 'trade-detail-content');
+      inspectOffer(data, inspected);
+      sheet.append(data);
+      const hide = () => { inspection = null; app.audio.blip('cancel'); drawTop(); };
+      const done = button(sheet, tr('닫기'), hide);
+      cover.onclick = (event) => { if (event.target === cover) hide(); };
+      cover.onkeydown = (event) => {
+        if (event.key === 'Escape') { event.stopPropagation(); hide(); }
+        if (event.key === 'Tab') { event.preventDefault(); done.focus({ preventScroll: true }); }
+      };
+      cover.append(sheet);
+      panel.append(cover);
+      queueMicrotask(() => { if (done.isConnected) done.focus({ preventScroll: true }); });
+    }
 
     if (state.result) return;
     const actions = node('div', null, 'trade-actions friend-top-actions');

@@ -36,6 +36,7 @@ import { BATTLE_SCALE, Battler, battlerArt, EMERGE_MS, mirrorFor, SHINY_MS } fro
 import { drawBackdrop, loadBackdrop } from '../render/backdrop.mjs';
 import { alreadyOwned } from '../engine/shop.mjs';
 import { inFieldSpace } from '../render/field.mjs';
+import { MoveAnimation, preloadMoveAnimations } from '../render/move-animation.mjs';
 import { drawWeather } from '../render/weather.mjs';
 
 /**
@@ -517,6 +518,8 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
     app.clickRipple(event);
   }
 
+  /** The move being played out on the field, if it has an animation. */
+  let moveAnimation = null;
   /** What was playing before the fight, for an evolution after it to go back to. */
   let musicBefore = /** @type {string|null} */ (null);
 
@@ -526,6 +529,8 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
     mount(app) {
       loadBattler('player', session.active);
       loadFoeSprite();
+      // Every move either side can use, so its art and sound are there when it is.
+      preloadMoveAnimations(friendly ? friendlyTeams.flat() : [session.active, ...foes], app.audio);
       if (backdrop) loadBackdrop(backdrop).then((image) => { backdropImage = image; });
 
       musicBefore = app.audio.wanted ?? null;
@@ -569,6 +574,8 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
       return screenRoot;
     },
 
+    unmount() { moveAnimation?.stop(); },
+
     update(deltaMs, app) {
       // The way in runs before anything is said, so the first line of the
       // fight is not read out over a road the player is still looking at.
@@ -580,6 +587,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
         return;
       }
 
+      moveAnimation?.update(deltaMs);
       playerBattler?.update(deltaMs);
       foeBattler?.update(deltaMs);
       updateTosses(deltaMs, app);
@@ -598,6 +606,8 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
         toss('foe', shownFoe ?? battle.foe?.pokemon ?? null);
       }
       if (beat > 0) return;
+      moveAnimation?.stop();
+      moveAnimation = null;
 
       if (queue.length === 0) {
         if (!battle.running) {
@@ -668,9 +678,18 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
 
       inFieldSpace(context, (field) => {
         if (backdropImage) drawBackdrop(field, backdropImage);
+        moveAnimation?.drawLayer(field, 0);
+        moveAnimation?.drawCells(field, true);
         drawLeader(field);
-        foeBattler?.draw(field);
-        playerBattler?.draw(field);
+        if (moveAnimation) {
+          moveAnimation.drawActor(field, foeBattler);
+          moveAnimation.drawActor(field, playerBattler);
+          moveAnimation.drawCells(field, false);
+          moveAnimation.drawLayer(field, 1);
+        } else {
+          foeBattler?.draw(field);
+          playerBattler?.draw(field);
+        }
         drawTosses(field);
         // The sky over the fight: rain streaking across it, sand blowing, hail
         // and snow falling, a warm wash of sun — over the Pokémon, as on the road.
@@ -844,7 +863,13 @@ export function battleScene({ session, foes, trainer = null, leader = false, pre
           move: move ? localized(move.name, entry.data?.move) : t('battle.struggle'),
         }));
         if (entry.data?.reveal) battlerFor(entry.side)?.comeBack();
-        // Named on the turn it charges too, but nothing is thrown yet.
+        if (move) {
+          moveAnimation = MoveAnimation.start(entry.data.move, entry.side, Boolean(entry.data.charging),
+            playerBattler, foeBattler, PLAYER_SPOT, FOE_SPOT, app.audio, move.target === 'user');
+          if (moveAnimation) return Math.max(BEAT_MS.default, moveAnimation.duration);
+        }
+        // A move with no animation keeps the attack pose; named on the turn
+        // it charges too, but nothing is thrown yet.
         if (!entry.data?.charging) battlerFor(entry.side)?.setPose('attack');
         break;
       }

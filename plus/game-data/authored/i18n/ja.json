@@ -858,5 +858,13 @@
   "friends.text.177": "バトル",
   "friends.text.178": "バトルに勝ちました。",
   "friends.text.179": "バトルに負けました。",
-  "friends.text.180": "バトルは引き分けに終わりました。"
+  "friends.text.180": "バトルは引き分けに終わりました。",
+  "friends.retreatTitle": "対戦から降参しますか？",
+  "friends.retreatCancel": "対戦を続ける",
+  "friends.retreatConfirm": "降参する",
+  "friends.modePicker": "フレンド機能を選択",
+  "friends.teamSizePicker": "出場するポケモンの数",
+  "friends.teamSizeChoice": "{count}匹",
+  "credits.moveAnimations": "わざのアニメーションと効果音",
+  "battle.hpMedicineRemaining": "HP回復薬 あと{count}回"
 }

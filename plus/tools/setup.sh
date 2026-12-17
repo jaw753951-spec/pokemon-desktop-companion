@@ -1,4 +1,4 @@
-for pair in "9301 파이리 6 25,133,448,130" "9302 꼬부기 9 143,94,149,38"; do set -- $pair; node d.mjs $1 eval "clickText('button',['새 게임','はじめから','Nueva partida']); await wait(600); clickText('button',['1.']); await wait(800); clickImageAlt(['$2','ヒトカゲ','Charmander','ゼニガメ','Squirtle']); await wait(800); clickText('button',['예','はい','Sí']); await wait(2500);
+for pair in "9301 파이리 6 25,133,448,130" "9302 꼬부기 9 143,94,149,38"; do set -- $pair; node d.mjs $1 eval "clickText('button',['새 게임','はじめから','Nueva partida','Nouvelle partie','Neues Spiel','Nuova partita']); await wait(600); clickText('button',['1.']); await wait(800); clickImageAlt(['$2','ヒトカゲ','Charmander','ゼニガメ','Squirtle','Salamèche','Glumanda','Carapuce','Schiggy']); await wait(800); clickText('button',['예','はい','Sí','Oui','Ja','Sì']); await wait(2500);
 const { createPokemon, fullyHeal } = await import('./engine/pokemon.mjs');
 const s = app().session;
 const lead = createPokemon(s.rng, $3, 42); s.active = lead; fullyHeal(lead);

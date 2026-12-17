@@ -33,6 +33,30 @@
       "source": "es",
       "grammar": null,
       "fallback": "en"
+    },
+    {
+      "code": "fr",
+      "label": "Français",
+      "strings": "i18n/fr.json",
+      "source": "fr",
+      "grammar": null,
+      "fallback": "en"
+    },
+    {
+      "code": "de",
+      "label": "Deutsch",
+      "strings": "i18n/de.json",
+      "source": "de",
+      "grammar": null,
+      "fallback": "en"
+    },
+    {
+      "code": "it",
+      "label": "Italiano",
+      "strings": "i18n/it.json",
+      "source": "it",
+      "grammar": null,
+      "fallback": "en"
     }
   ]
 }

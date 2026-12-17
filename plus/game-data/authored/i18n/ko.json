@@ -678,5 +678,13 @@
   "friends.approvedTeam": "양쪽 동의 완료 · {count}마리",
   "friends.selectedCount": "추가 선택 {count}/{limit}",
   "friends.current": "（현재 포켓몬）",
-  "friends.counting": "완료까지 {seconds}초"
+  "friends.counting": "완료까지 {seconds}초",
+  "friends.retreatTitle": "후퇴할까요?",
+  "friends.retreatCancel": "대전에 남기",
+  "friends.retreatConfirm": "후퇴 확정",
+  "friends.modePicker": "친구 기능 선택",
+  "friends.teamSizePicker": "출전 수 선택",
+  "friends.teamSizeChoice": "{count}마리",
+  "credits.moveAnimations": "기술 애니메이션 및 효과음",
+  "battle.hpMedicineRemaining": "HP 회복약 {count}회 남음"
 }

@@ -443,7 +443,7 @@ export class Battler {
       context.rect(0, 0, context.canvas.width, this.y);
       context.clip();
     }
-    context.globalAlpha = transform.alpha;
+    context.globalAlpha *= transform.alpha;
     context.translate(this.x + transform.dx * this.facing, this.y + transform.dy);
     if (transform.rotate) {
       context.rotate(transform.rotate * this.facing);

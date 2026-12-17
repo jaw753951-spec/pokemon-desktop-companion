@@ -7,7 +7,10 @@
         "ko": "관동리그",
         "en": "Kanto League",
         "ja": "カントーリーグ",
-        "es": "Liga Kanto"
+        "es": "Liga Kanto",
+        "fr": "Ligue de Kanto",
+        "de": "Kanto-Liga",
+        "it": "Lega di Kanto"
       },
       "eliteFour": [
         {
@@ -16,7 +19,10 @@
             "ko": "칸나",
             "en": "Lorelei",
             "ja": "カンナ",
-            "es": "Lorelei"
+            "es": "Lorelei",
+            "fr": "Olga",
+            "de": "Lorelei",
+            "it": "Lorelei"
           },
           "type": "ice",
           "portrait": "lorelei",
@@ -34,7 +40,10 @@
             "ko": "시바",
             "en": "Bruno",
             "ja": "シバ",
-            "es": "Bruno"
+            "es": "Bruno",
+            "fr": "Aldo",
+            "de": "Bruno",
+            "it": "Bruno"
           },
           "type": "fighting",
           "portrait": "bruno",
@@ -52,7 +61,10 @@
             "ko": "국화",
             "en": "Agatha",
             "ja": "キクコ",
-            "es": "Agatha"
+            "es": "Agatha",
+            "fr": "Agatha",
+            "de": "Agathe",
+            "it": "Agatha"
           },
           "type": "ghost",
           "portrait": "agatha",
@@ -70,7 +82,10 @@
             "ko": "목호",
             "en": "Lance",
             "ja": "ワタル",
-            "es": "Lance"
+            "es": "Lance",
+            "fr": "Peter",
+            "de": "Siegfried",
+            "it": "Lance"
           },
           "type": "dragon",
           "portrait": "lance",
@@ -89,7 +104,10 @@
           "ko": "그린",
           "en": "Blue",
           "ja": "グリーン",
-          "es": "Azul"
+          "es": "Azul",
+          "fr": "Blue",
+          "de": "Blau",
+          "it": "Blu"
         },
         "type": null,
         "portrait": "blue",
@@ -109,7 +127,10 @@
         "ko": "석영리그",
         "en": "Indigo League",
         "ja": "セキエイリーグ",
-        "es": "Liga Añil"
+        "es": "Liga Añil",
+        "fr": "Ligue Indigo",
+        "de": "Indigo-Liga",
+        "it": "Lega Indaco"
       },
       "eliteFour": [
         {
@@ -118,7 +139,10 @@
             "ko": "일목",
             "en": "Will",
             "ja": "イツキ",
-            "es": "Mento"
+            "es": "Mento",
+            "fr": "Clément",
+            "de": "Willi",
+            "it": "Pino"
           },
           "type": "psychic",
           "portrait": "will",
@@ -136,7 +160,10 @@
             "ko": "독수",
             "en": "Koga",
             "ja": "キョウ",
-            "es": "Koga"
+            "es": "Koga",
+            "fr": "Koga",
+            "de": "Koga",
+            "it": "Koga"
           },
           "type": "poison",
           "portrait": "koga",
@@ -154,7 +181,10 @@
             "ko": "시바",
             "en": "Bruno",
             "ja": "シバ",
-            "es": "Bruno"
+            "es": "Bruno",
+            "fr": "Aldo",
+            "de": "Bruno",
+            "it": "Bruno"
           },
           "type": "fighting",
           "portrait": "bruno",
@@ -172,7 +202,10 @@
             "ko": "카렌",
             "en": "Karen",
             "ja": "カリン",
-            "es": "Karen"
+            "es": "Karen",
+            "fr": "Marion",
+            "de": "Melanie",
+            "it": "Karen"
           },
           "type": "dark",
           "portrait": "karen",
@@ -191,7 +224,10 @@
           "ko": "목호",
           "en": "Lance",
           "ja": "ワタル",
-          "es": "Lance"
+          "es": "Lance",
+          "fr": "Peter",
+          "de": "Siegfried",
+          "it": "Lance"
         },
         "type": "dragon",
         "portrait": "lance",
@@ -214,7 +250,10 @@
         "ko": "호연리그",
         "en": "Hoenn League",
         "ja": "ホウエンリーグ",
-        "es": "Liga Hoenn"
+        "es": "Liga Hoenn",
+        "fr": "Ligue de Hoenn",
+        "de": "Hoenn-Liga",
+        "it": "Lega di Hoenn"
       },
       "eliteFour": [
         {
@@ -223,7 +262,10 @@
             "ko": "럭진",
             "en": "Sidney",
             "ja": "カゲツ",
-            "es": "Sixto"
+            "es": "Sixto",
+            "fr": "Damien",
+            "de": "Ulrich",
+            "it": "Fosco"
           },
           "type": "dark",
           "portrait": "elite_four_sidney",
@@ -241,7 +283,10 @@
             "ko": "회연",
             "en": "Phoebe",
             "ja": "フヨウ",
-            "es": "Fátima"
+            "es": "Fátima",
+            "fr": "Spectra",
+            "de": "Antonia",
+            "it": "Ester"
           },
           "type": "ghost",
           "portrait": "elite_four_phoebe",
@@ -259,7 +304,10 @@
             "ko": "미혜",
             "en": "Glacia",
             "ja": "プリム",
-            "es": "Nívea"
+            "es": "Nívea",
+            "fr": "Glacia",
+            "de": "Frosina",
+            "it": "Frida"
           },
           "type": "ice",
           "portrait": "elite_four_glacia",
@@ -277,7 +325,10 @@
             "ko": "권수",
             "en": "Drake",
             "ja": "ゲンジ",
-            "es": "Dracón"
+            "es": "Dracón",
+            "fr": "Aragon",
+            "de": "Dragan",
+            "it": "Drake"
           },
           "type": "dragon",
           "portrait": "elite_four_drake",
@@ -296,7 +347,10 @@
           "ko": "성호",
           "en": "Steven",
           "ja": "ダイゴ",
-          "es": "Máximo"
+          "es": "Máximo",
+          "fr": "Pierre Rochard",
+          "de": "Troy",
+          "it": "Rocco"
         },
         "type": "steel",
         "portrait": "steven",
@@ -316,7 +370,10 @@
         "ko": "신오리그",
         "en": "Sinnoh League",
         "ja": "シンオウリーグ",
-        "es": "Liga Sinnoh"
+        "es": "Liga Sinnoh",
+        "fr": "Ligue de Sinnoh",
+        "de": "Sinnoh-Liga",
+        "it": "Lega di Sinnoh"
       },
       "eliteFour": [
         {
@@ -325,7 +382,10 @@
             "ko": "충호",
             "en": "Aaron",
             "ja": "リョウ",
-            "es": "Alecrán"
+            "es": "Alecrán",
+            "fr": "Aaron",
+            "de": "Herbaro",
+            "it": "Aaron"
           },
           "type": "bug",
           "portrait": "aaron",
@@ -343,7 +403,10 @@
             "ko": "들국화",
             "en": "Bertha",
             "ja": "キクノ",
-            "es": "Gaia"
+            "es": "Gaia",
+            "fr": "Terry",
+            "de": "Teresa",
+            "it": "Terrie"
           },
           "type": "ground",
           "portrait": "bertha",
@@ -361,7 +424,10 @@
             "ko": "대엽",
             "en": "Flint",
             "ja": "オーバ",
-            "es": "Fausto"
+            "es": "Fausto",
+            "fr": "Adrien",
+            "de": "Ignaz",
+            "it": "Vulcano"
           },
           "type": "fire",
           "portrait": "flint",
@@ -379,7 +445,10 @@
             "ko": "오엽",
             "en": "Lucian",
             "ja": "ゴヨウ",
-            "es": "Delos"
+            "es": "Delos",
+            "fr": "Lucio",
+            "de": "Lucian",
+            "it": "Luciano"
           },
           "type": "psychic",
           "portrait": "lucian",
@@ -398,7 +467,10 @@
           "ko": "난천",
           "en": "Cynthia",
           "ja": "シロナ",
-          "es": "Cintia"
+          "es": "Cintia",
+          "fr": "Cynthia",
+          "de": "Cynthia",
+          "it": "Camilla"
         },
         "type": null,
         "portrait": "cynthia",
@@ -418,7 +490,10 @@
         "ko": "하나리그",
         "en": "Unova League",
         "ja": "イッシュリーグ",
-        "es": "Liga Teselia"
+        "es": "Liga Teselia",
+        "fr": "Ligue d’Unys",
+        "de": "Einall-Liga",
+        "it": "Lega di Unima"
       },
       "eliteFour": [
         {
@@ -427,7 +502,10 @@
             "ko": "망초",
             "en": "Shauntal",
             "ja": "シキミ",
-            "es": "Anís"
+            "es": "Anís",
+            "fr": "Anis",
+            "de": "Anissa",
+            "it": "Antemia"
           },
           "type": "ghost",
           "portrait": "shauntal",
@@ -444,7 +522,10 @@
             "ko": "블래리",
             "en": "Grimsley",
             "ja": "ギーマ",
-            "es": "Aza"
+            "es": "Aza",
+            "fr": "Pieris",
+            "de": "Astor",
+            "it": "Mirton"
           },
           "type": "dark",
           "portrait": "grimsley",
@@ -461,7 +542,10 @@
             "ko": "카틀레야",
             "en": "Caitlin",
             "ja": "カトレア",
-            "es": "Catleya"
+            "es": "Catleya",
+            "fr": "Percila",
+            "de": "Kattlea",
+            "it": "Catlina"
           },
           "type": "psychic",
           "portrait": "caitlin",
@@ -478,7 +562,10 @@
             "ko": "연무",
             "en": "Marshal",
             "ja": "レンブ",
-            "es": "Lotto"
+            "es": "Lotto",
+            "fr": "Kunz",
+            "de": "Eugen",
+            "it": "Marzio"
           },
           "type": "fighting",
           "portrait": "marshal",
@@ -496,7 +583,10 @@
           "ko": "아이리스",
           "en": "Iris",
           "ja": "アイリス",
-          "es": "Iris"
+          "es": "Iris",
+          "fr": "Iris",
+          "de": "Lilia",
+          "it": "Iris"
         },
         "type": "dragon",
         "portrait": "iris_champion",
@@ -516,7 +606,10 @@
         "ko": "칼로스리그",
         "en": "Kalos League",
         "ja": "カロスリーグ",
-        "es": "Liga Kalos"
+        "es": "Liga Kalos",
+        "fr": "Ligue de Kalos",
+        "de": "Kalos-Liga",
+        "it": "Lega di Kalos"
       },
       "eliteFour": [
         {
@@ -525,7 +618,10 @@
             "ko": "드라세나",
             "en": "Drasna",
             "ja": "ドラセナ",
-            "es": "Drácena"
+            "es": "Drácena",
+            "fr": "Dracéna",
+            "de": "Dracena",
+            "it": "Lila"
           },
           "type": "dragon",
           "portrait": "drasna",
@@ -542,7 +638,10 @@
             "ko": "갠피",
             "en": "Wikstrom",
             "ja": "ガンピ",
-            "es": "Wikstrom"
+            "es": "Wikstrom",
+            "fr": "Thyméo",
+            "de": "Thymelot",
+            "it": "Timeos"
           },
           "type": "steel",
           "portrait": "wikstrom",
@@ -559,7 +658,10 @@
             "ko": "파키라",
             "en": "Malva",
             "ja": "パキラ",
-            "es": "Malva"
+            "es": "Malva",
+            "fr": "Malva",
+            "de": "Pachira",
+            "it": "Malva"
           },
           "type": "fire",
           "portrait": "malva",
@@ -576,7 +678,10 @@
             "ko": "즈미",
             "en": "Siebold",
             "ja": "ズミ",
-            "es": "Narciso"
+            "es": "Narciso",
+            "fr": "Narcisse",
+            "de": "Narcisse",
+            "it": "Narciso"
           },
           "type": "water",
           "portrait": "siebold",
@@ -594,7 +699,10 @@
           "ko": "카르네",
           "en": "Diantha",
           "ja": "カルネ",
-          "es": "Dianta"
+          "es": "Dianta",
+          "fr": "Dianthéa",
+          "de": "Diantha",
+          "it": "Diantha"
         },
         "type": null,
         "portrait": "diantha",
@@ -614,7 +722,10 @@
         "ko": "알로라리그",
         "en": "Alola League",
         "ja": "アローラリーグ",
-        "es": "Liga Alola"
+        "es": "Liga Alola",
+        "fr": "Ligue d’Alola",
+        "de": "Alola-Liga",
+        "it": "Lega di Alola"
       },
       "eliteFour": [
         {
@@ -623,7 +734,10 @@
             "ko": "라이치",
             "en": "Olivia",
             "ja": "ライチ",
-            "es": "Mayla"
+            "es": "Mayla",
+            "fr": "Alyxia",
+            "de": "Mayla",
+            "it": "Olive"
           },
           "type": "rock",
           "portrait": "olivia",
@@ -641,7 +755,10 @@
             "ko": "아세로라",
             "en": "Acerola",
             "ja": "アセロラ",
-            "es": "Zarala"
+            "es": "Zarala",
+            "fr": "Margie",
+            "de": "Lola",
+            "it": "Malpi"
           },
           "type": "ghost",
           "portrait": "acerola",
@@ -659,7 +776,10 @@
             "ko": "카일리",
             "en": "Kahili",
             "ja": "カヒリ",
-            "es": "Kahili"
+            "es": "Kahili",
+            "fr": "Kahili",
+            "de": "Kahili",
+            "it": "Kahili"
           },
           "type": "flying",
           "portrait": "kahili",
@@ -679,7 +799,10 @@
             "ko": "할라",
             "en": "Hala",
             "ja": "ハラ",
-            "es": "Kaudan"
+            "es": "Kaudan",
+            "fr": "Pectorius",
+            "de": "Hala",
+            "it": "Hala"
           },
           "type": "fighting",
           "portrait": "hala",
@@ -697,7 +820,10 @@
             "ko": "멀레인",
             "en": "Molayne",
             "ja": "マーレイン",
-            "es": "Molayne"
+            "es": "Molayne",
+            "fr": "Molène",
+            "de": "Marlon",
+            "it": "Tapso"
           },
           "type": "steel",
           "portrait": "molayne",
@@ -716,7 +842,10 @@
           "ko": "하우",
           "en": "Hau",
           "ja": "ハウ",
-          "es": "Tilo"
+          "es": "Tilo",
+          "fr": "Tili",
+          "de": "Tali",
+          "it": "Hau"
         },
         "type": null,
         "portrait": "hau",
@@ -736,7 +865,10 @@
         "ko": "팔데아 포켓몬리그",
         "en": "Paldea League",
         "ja": "パルデアリーグ",
-        "es": "Liga Paldea"
+        "es": "Liga Paldea",
+        "fr": "Ligue de Paldea",
+        "de": "Paldea-Liga",
+        "it": "Lega di Paldea"
       },
       "eliteFour": [
         {
@@ -745,7 +877,10 @@
             "ko": "칠리",
             "en": "Rika",
             "ja": "チリ",
-            "es": "Cayena"
+            "es": "Cayena",
+            "fr": "Cayenn",
+            "de": "Cay",
+            "it": "Rika"
           },
           "type": "ground",
           "portrait": "rika",
@@ -763,7 +898,10 @@
             "ko": "뽀삐",
             "en": "Poppy",
             "ja": "ポピー",
-            "es": "Pola"
+            "es": "Pola",
+            "fr": "Popi",
+            "de": "Poppy",
+            "it": "Poppy"
           },
           "type": "steel",
           "portrait": "poppy",
@@ -781,7 +919,10 @@
             "ko": "청목",
             "en": "Larry",
             "ja": "アオキ",
-            "es": "Laureano"
+            "es": "Laureano",
+            "fr": "Okuba",
+            "de": "Aoki",
+            "it": "Ubaldo"
           },
           "type": "flying",
           "portrait": "larry",
@@ -799,7 +940,10 @@
             "ko": "팔자크",
             "en": "Hassel",
             "ja": "ハッサク",
-            "es": "Hassel"
+            "es": "Hassel",
+            "fr": "Hassa",
+            "de": "Sinius",
+            "it": "Oranzio"
           },
           "type": "dragon",
           "portrait": "hassel",
@@ -818,7 +962,10 @@
           "ko": "테사",
           "en": "Geeta",
           "ja": "オモダカ",
-          "es": "Ságita"
+          "es": "Ságita",
+          "fr": "Alisma",
+          "de": "Sagaria",
+          "it": "Alisma"
         },
         "type": null,
         "portrait": "geeta",
@@ -838,7 +985,10 @@
         "ko": "블루베리그",
         "en": "Blueberry League",
         "ja": "ブルベリーグ",
-        "es": "Liga Arándano"
+        "es": "Liga Arándano",
+        "fr": "Ligue Myrtille",
+        "de": "Blaubeer-Liga",
+        "it": "Lega Mirtillo"
       },
       "eliteFour": [
         {
@@ -847,7 +997,10 @@
             "ko": "하솔",
             "en": "Crispin",
             "ja": "アカマツ",
-            "es": "Denis"
+            "es": "Denis",
+            "fr": "Rubépin",
+            "de": "Matt",
+            "it": "Piros"
           },
           "type": "fire",
           "portrait": "crispin",
@@ -865,7 +1018,10 @@
             "ko": "네리네",
             "en": "Amarys",
             "ja": "ネリネ",
-            "es": "Nerina"
+            "es": "Nerina",
+            "fr": "Nérine",
+            "de": "Erin",
+            "it": "Erin"
           },
           "type": "steel",
           "portrait": "amarys",
@@ -883,7 +1039,10 @@
             "ko": "타로",
             "en": "Lacey",
             "ja": "タロ",
-            "es": "Aroa"
+            "es": "Aroa",
+            "fr": "Taro",
+            "de": "Tara",
+            "it": "Rupi"
           },
           "type": "fairy",
           "portrait": "lacey",
@@ -901,7 +1060,10 @@
             "ko": "제빈",
             "en": "Drayton",
             "ja": "カキツバタ",
-            "es": "Levi"
+            "es": "Levi",
+            "fr": "Irido",
+            "de": "Levy",
+            "it": "Aris"
           },
           "type": "dragon",
           "portrait": "drayton",
@@ -920,7 +1082,10 @@
           "ko": "카지",
           "en": "Kieran",
           "ja": "スグリ",
-          "es": "Cass"
+          "es": "Cass",
+          "fr": "Kass",
+          "de": "Jo",
+          "it": "Riben"
         },
         "type": null,
         "portrait": "kieran",

@@ -602,25 +602,24 @@ export class AudioEngine {
    * @param {GainNode|null} [output] the channel to voice it on, effects by default
    * @param {number|null} [level] how loud to make it, in dB (see {@link levelOf}),
    *   or as it was recorded
+   * @param {{volume?:number, rate?:number, active?:()=>boolean}} [options]
    */
-  async playSample(path, output = null, level = null) {
+  async playSample(path, output = null, level = null, options = {}) {
     this.start();
     if (!this.context) return;
     const sink = output ?? this.effectGain;
     if (!sink) return;
     try {
-      let pending = this.buffers.get(path);
-      if (!pending) {
-        pending = loadAudioBuffer(this.context, path);
-        this.buffers.set(path, pending);
-      }
       const source = this.context.createBufferSource();
-      source.buffer = await pending;
-      if (level === null) {
+      source.buffer = await this.preloadSample(path);
+      if (options.active && !options.active()) return;
+      if (options.rate) source.playbackRate.value=Math.max(.25,Math.min(4,options.rate));
+      const volume=Math.max(0,Math.min(1,options.volume??1));
+      if (level === null && volume===1) {
         source.connect(sink);
       } else {
         const trim = this.context.createGain();
-        trim.gain.value = trimTo(source.buffer, level);
+        trim.gain.value = volume*(level===null?1:trimTo(source.buffer, level));
         source.connect(trim);
         trim.connect(sink);
       }
@@ -630,8 +629,24 @@ export class AudioEngine {
     }
   }
 
+  preloadSample(path) {
+    this.start();
+    if (!this.context) return Promise.resolve(null);
+    const pending=this.buffers.get(path);
+    if(pending) return pending;
+    const sample=loadAudioBuffer(this.context,path);
+    // Imported move sounds should not grow the cache for hours of play.
+    if(path.startsWith('move-animations/')) {
+      const moves=[...this.buffers.keys()].filter(key=>key.startsWith('move-animations/'));
+      if(moves.length>=100)this.buffers.delete(moves[0]);
+    }
+    this.buffers.set(path,sample);
+    sample.catch(()=>{if(this.buffers.get(path)===sample)this.buffers.delete(path);});
+    return sample;
+  }
+
   /**
-   * Interface blips, synthesised so the game ships no sound-effect files.
+   * Synthesised interface blips.
    * @param {'select'|'confirm'|'cancel'|'error'|'hit'|'faint'|'catch'|'shiny'} kind
    */
   blip(kind) {
