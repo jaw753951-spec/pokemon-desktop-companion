@@ -1,0 +1,828 @@
+{
+  "_comment": "포켓몬 리그. 뱃지 8개를 모으면 도전할 수 있고, 리그에 들어설 때마다 이 중 한 묶음이 통째로 뽑힌다 — 사천왕 넷과 그 뒤의 챔피언은 한 게임의 사람들이라 따로 섞지 않는다. party 는 원작 게임의 실제 파티(관동리그=파이어레드·리프그린 첫 도전, 석영리그=HGSS, 호연=에메랄드, 신오=플라티나, 하나=B2W2, 칼로스=XY, 알로라=US/UM, 팔데아=SV, 블루베리=제로의 비보)이며 레벨만 도전자에 맞춰 조정된다. type 은 로스터가 비었을 때의 파티 구성 기준. portrait 은 도트가 있는 사람에게만 있다 — 관동·호연·석영·신오·하나는 원작 도트, 칼로스·알로라는 스모곤 커뮤니티가 블랙·화이트 화풍으로 그린 팬 도트(dev/tools/sources.mjs 의 NAMED_PORTRAITS). 카르네와 팔데아·블루베리는 팬 게임 PokéRogue 의 도트다. alternates 는 eliteFour 에서 한 명만 대신 나올 사람들 — 도전이 시작될 때 이 중 하나가 골라진다(알로라는 US/UM 기준 할라와 멀레인이 같은 자리를 번갈아 맡는다). 가라르는 사천왕이 없어 리그가 없다. 관동리그 챔피언 그린은 라이벌이 고른 스타팅에 따라 파티가 셋으로 갈리는데, 그중 거북왕을 데려오는 파티를 쓴다.",
+  "leagues": [
+    {
+      "region": "kanto",
+      "name": {
+        "ko": "관동리그",
+        "en": "Kanto League"
+      },
+      "eliteFour": [
+        {
+          "id": "kanto-lorelei",
+          "name": {
+            "ko": "칸나",
+            "en": "Lorelei"
+          },
+          "type": "ice",
+          "portrait": "lorelei",
+          "party": [
+            87,
+            91,
+            80,
+            124,
+            131
+          ]
+        },
+        {
+          "id": "kanto-bruno",
+          "name": {
+            "ko": "시바",
+            "en": "Bruno"
+          },
+          "type": "fighting",
+          "portrait": "bruno",
+          "party": [
+            95,
+            107,
+            106,
+            95,
+            68
+          ]
+        },
+        {
+          "id": "kanto-agatha",
+          "name": {
+            "ko": "국화",
+            "en": "Agatha"
+          },
+          "type": "ghost",
+          "portrait": "agatha",
+          "party": [
+            94,
+            42,
+            93,
+            24,
+            94
+          ]
+        },
+        {
+          "id": "kanto-lance",
+          "name": {
+            "ko": "목호",
+            "en": "Lance"
+          },
+          "type": "dragon",
+          "portrait": "lance",
+          "party": [
+            130,
+            148,
+            148,
+            142,
+            149
+          ]
+        }
+      ],
+      "champion": {
+        "id": "kanto-blue",
+        "name": {
+          "ko": "그린",
+          "en": "Blue"
+        },
+        "type": null,
+        "portrait": "blue",
+        "party": [
+          18,
+          65,
+          112,
+          59,
+          103,
+          9
+        ]
+      }
+    },
+    {
+      "region": "johto",
+      "name": {
+        "ko": "석영리그",
+        "en": "Indigo League"
+      },
+      "eliteFour": [
+        {
+          "id": "johto-will",
+          "name": {
+            "ko": "일목",
+            "en": "Will"
+          },
+          "type": "psychic",
+          "portrait": "will",
+          "party": [
+            178,
+            124,
+            80,
+            103,
+            178
+          ]
+        },
+        {
+          "id": "johto-koga",
+          "name": {
+            "ko": "독수",
+            "en": "Koga"
+          },
+          "type": "poison",
+          "portrait": "koga",
+          "party": [
+            168,
+            49,
+            205,
+            89,
+            169
+          ]
+        },
+        {
+          "id": "johto-bruno",
+          "name": {
+            "ko": "시바",
+            "en": "Bruno"
+          },
+          "type": "fighting",
+          "portrait": "bruno",
+          "party": [
+            237,
+            106,
+            107,
+            95,
+            68
+          ]
+        },
+        {
+          "id": "johto-karen",
+          "name": {
+            "ko": "카렌",
+            "en": "Karen"
+          },
+          "type": "dark",
+          "portrait": "karen",
+          "party": [
+            197,
+            45,
+            94,
+            198,
+            229
+          ]
+        }
+      ],
+      "champion": {
+        "id": "johto-lance",
+        "name": {
+          "ko": "목호",
+          "en": "Lance"
+        },
+        "type": "dragon",
+        "portrait": "lance",
+        "party": [
+          130,
+          142,
+          6,
+          149,
+          149,
+          149
+        ]
+      },
+      "regions": [
+        "johto"
+      ]
+    },
+    {
+      "region": "hoenn",
+      "name": {
+        "ko": "호연리그",
+        "en": "Hoenn League"
+      },
+      "eliteFour": [
+        {
+          "id": "hoenn-sidney",
+          "name": {
+            "ko": "럭진",
+            "en": "Sidney"
+          },
+          "type": "dark",
+          "portrait": "elite_four_sidney",
+          "party": [
+            262,
+            275,
+            332,
+            342,
+            359
+          ]
+        },
+        {
+          "id": "hoenn-phoebe",
+          "name": {
+            "ko": "회연",
+            "en": "Phoebe"
+          },
+          "type": "ghost",
+          "portrait": "elite_four_phoebe",
+          "party": [
+            356,
+            354,
+            302,
+            354,
+            356
+          ]
+        },
+        {
+          "id": "hoenn-glacia",
+          "name": {
+            "ko": "미혜",
+            "en": "Glacia"
+          },
+          "type": "ice",
+          "portrait": "elite_four_glacia",
+          "party": [
+            364,
+            362,
+            364,
+            362,
+            365
+          ]
+        },
+        {
+          "id": "hoenn-drake",
+          "name": {
+            "ko": "권수",
+            "en": "Drake"
+          },
+          "type": "dragon",
+          "portrait": "elite_four_drake",
+          "party": [
+            372,
+            334,
+            230,
+            330,
+            373
+          ]
+        }
+      ],
+      "champion": {
+        "id": "hoenn-steven",
+        "name": {
+          "ko": "성호",
+          "en": "Steven"
+        },
+        "type": "steel",
+        "portrait": "steven",
+        "party": [
+          227,
+          344,
+          306,
+          346,
+          348,
+          376
+        ]
+      }
+    },
+    {
+      "region": "sinnoh",
+      "name": {
+        "ko": "신오리그",
+        "en": "Sinnoh League"
+      },
+      "eliteFour": [
+        {
+          "id": "sinnoh-aaron",
+          "name": {
+            "ko": "충호",
+            "en": "Aaron"
+          },
+          "type": "bug",
+          "portrait": "aaron",
+          "party": [
+            469,
+            212,
+            416,
+            214,
+            452
+          ]
+        },
+        {
+          "id": "sinnoh-bertha",
+          "name": {
+            "ko": "들국화",
+            "en": "Bertha"
+          },
+          "type": "ground",
+          "portrait": "bertha",
+          "party": [
+            340,
+            472,
+            450,
+            76,
+            464
+          ]
+        },
+        {
+          "id": "sinnoh-flint",
+          "name": {
+            "ko": "대엽",
+            "en": "Flint"
+          },
+          "type": "fire",
+          "portrait": "flint",
+          "party": [
+            229,
+            136,
+            78,
+            392,
+            467
+          ]
+        },
+        {
+          "id": "sinnoh-lucian",
+          "name": {
+            "ko": "오엽",
+            "en": "Lucian"
+          },
+          "type": "psychic",
+          "portrait": "lucian",
+          "party": [
+            122,
+            203,
+            308,
+            65,
+            437
+          ]
+        }
+      ],
+      "champion": {
+        "id": "sinnoh-cynthia",
+        "name": {
+          "ko": "난천",
+          "en": "Cynthia"
+        },
+        "type": null,
+        "portrait": "cynthia",
+        "party": [
+          442,
+          407,
+          468,
+          448,
+          350,
+          445
+        ]
+      }
+    },
+    {
+      "region": "unova",
+      "name": {
+        "ko": "하나리그",
+        "en": "Unova League"
+      },
+      "eliteFour": [
+        {
+          "id": "unova-shauntal",
+          "name": {
+            "ko": "망초",
+            "en": "Shauntal"
+          },
+          "type": "ghost",
+          "portrait": "shauntal",
+          "party": [
+            563,
+            426,
+            623,
+            609
+          ]
+        },
+        {
+          "id": "unova-grimsley",
+          "name": {
+            "ko": "블래리",
+            "en": "Grimsley"
+          },
+          "type": "dark",
+          "portrait": "grimsley",
+          "party": [
+            510,
+            560,
+            553,
+            625
+          ]
+        },
+        {
+          "id": "unova-caitlin",
+          "name": {
+            "ko": "카틀레야",
+            "en": "Caitlin"
+          },
+          "type": "psychic",
+          "portrait": "caitlin",
+          "party": [
+            518,
+            579,
+            561,
+            576
+          ]
+        },
+        {
+          "id": "unova-marshal",
+          "name": {
+            "ko": "연무",
+            "en": "Marshal"
+          },
+          "type": "fighting",
+          "portrait": "marshal",
+          "party": [
+            538,
+            539,
+            620,
+            534
+          ]
+        }
+      ],
+      "champion": {
+        "id": "unova-iris",
+        "name": {
+          "ko": "아이리스",
+          "en": "Iris"
+        },
+        "type": "dragon",
+        "portrait": "iris_champion",
+        "party": [
+          635,
+          621,
+          306,
+          567,
+          131,
+          612
+        ]
+      }
+    },
+    {
+      "region": "kalos",
+      "name": {
+        "ko": "칼로스리그",
+        "en": "Kalos League"
+      },
+      "eliteFour": [
+        {
+          "id": "kalos-drasna",
+          "name": {
+            "ko": "드라세나",
+            "en": "Drasna"
+          },
+          "type": "dragon",
+          "portrait": "drasna",
+          "party": [
+            691,
+            621,
+            334,
+            715
+          ]
+        },
+        {
+          "id": "kalos-wikstrom",
+          "name": {
+            "ko": "갠피",
+            "en": "Wikstrom"
+          },
+          "type": "steel",
+          "portrait": "wikstrom",
+          "party": [
+            707,
+            476,
+            212,
+            681
+          ]
+        },
+        {
+          "id": "kalos-malva",
+          "name": {
+            "ko": "파키라",
+            "en": "Malva"
+          },
+          "type": "fire",
+          "portrait": "malva",
+          "party": [
+            668,
+            324,
+            609,
+            663
+          ]
+        },
+        {
+          "id": "kalos-siebold",
+          "name": {
+            "ko": "즈미",
+            "en": "Siebold"
+          },
+          "type": "water",
+          "portrait": "siebold",
+          "party": [
+            693,
+            130,
+            121,
+            689
+          ]
+        }
+      ],
+      "champion": {
+        "id": "kalos-diantha",
+        "name": {
+          "ko": "카르네",
+          "en": "Diantha"
+        },
+        "type": null,
+        "portrait": "diantha",
+        "party": [
+          701,
+          697,
+          699,
+          711,
+          706,
+          282
+        ]
+      }
+    },
+    {
+      "region": "alola",
+      "name": {
+        "ko": "알로라리그",
+        "en": "Alola League"
+      },
+      "eliteFour": [
+        {
+          "id": "alola-olivia",
+          "name": {
+            "ko": "라이치",
+            "en": "Olivia"
+          },
+          "type": "rock",
+          "portrait": "olivia",
+          "party": [
+            369,
+            703,
+            76,
+            476,
+            745
+          ]
+        },
+        {
+          "id": "alola-acerola",
+          "name": {
+            "ko": "아세로라",
+            "en": "Acerola"
+          },
+          "type": "ghost",
+          "portrait": "acerola",
+          "party": [
+            426,
+            781,
+            478,
+            770,
+            778
+          ]
+        },
+        {
+          "id": "alola-kahili",
+          "name": {
+            "ko": "카일리",
+            "en": "Kahili"
+          },
+          "type": "flying",
+          "portrait": "kahili",
+          "party": [
+            227,
+            169,
+            630,
+            741,
+            733
+          ]
+        }
+      ],
+      "alternates": [
+        {
+          "id": "alola-hala",
+          "name": {
+            "ko": "할라",
+            "en": "Hala"
+          },
+          "type": "fighting",
+          "portrait": "hala",
+          "party": [
+            297,
+            740,
+            57,
+            62,
+            760
+          ]
+        },
+        {
+          "id": "alola-molayne",
+          "name": {
+            "ko": "멀레인",
+            "en": "Molayne"
+          },
+          "type": "steel",
+          "portrait": "molayne",
+          "party": [
+            707,
+            625,
+            376,
+            51,
+            462
+          ]
+        }
+      ],
+      "champion": {
+        "id": "alola-hau",
+        "name": {
+          "ko": "하우",
+          "en": "Hau"
+        },
+        "type": null,
+        "portrait": "hau",
+        "party": [
+          26,
+          128,
+          715,
+          136,
+          740,
+          730
+        ]
+      }
+    },
+    {
+      "region": "paldea",
+      "name": {
+        "ko": "팔데아 포켓몬리그",
+        "en": "Paldea League"
+      },
+      "eliteFour": [
+        {
+          "id": "paldea-rika",
+          "name": {
+            "ko": "칠리",
+            "en": "Rika"
+          },
+          "type": "ground",
+          "portrait": "rika",
+          "party": [
+            340,
+            323,
+            51,
+            232,
+            980
+          ]
+        },
+        {
+          "id": "paldea-poppy",
+          "name": {
+            "ko": "뽀삐",
+            "en": "Poppy"
+          },
+          "type": "steel",
+          "portrait": "poppy",
+          "party": [
+            879,
+            437,
+            823,
+            462,
+            959
+          ]
+        },
+        {
+          "id": "paldea-larry",
+          "name": {
+            "ko": "청목",
+            "en": "Larry"
+          },
+          "type": "flying",
+          "portrait": "larry",
+          "party": [
+            357,
+            398,
+            334,
+            741,
+            973
+          ]
+        },
+        {
+          "id": "paldea-hassel",
+          "name": {
+            "ko": "팔자크",
+            "en": "Hassel"
+          },
+          "type": "dragon",
+          "portrait": "hassel",
+          "party": [
+            715,
+            691,
+            612,
+            841,
+            998
+          ]
+        }
+      ],
+      "champion": {
+        "id": "paldea-geeta",
+        "name": {
+          "ko": "테사",
+          "en": "Geeta"
+        },
+        "type": null,
+        "portrait": "geeta",
+        "party": [
+          956,
+          713,
+          983,
+          976,
+          673,
+          970
+        ]
+      }
+    },
+    {
+      "region": "blueberry",
+      "name": {
+        "ko": "블루베리그",
+        "en": "Blueberry League"
+      },
+      "eliteFour": [
+        {
+          "id": "blueberry-crispin",
+          "name": {
+            "ko": "하솔",
+            "en": "Crispin"
+          },
+          "type": "fire",
+          "portrait": "crispin",
+          "party": [
+            479,
+            663,
+            103,
+            839,
+            257
+          ]
+        },
+        {
+          "id": "blueberry-amarys",
+          "name": {
+            "ko": "네리네",
+            "en": "Amarys"
+          },
+          "type": "steel",
+          "portrait": "amarys",
+          "party": [
+            227,
+            579,
+            212,
+            395,
+            376
+          ]
+        },
+        {
+          "id": "blueberry-lacey",
+          "name": {
+            "ko": "타로",
+            "en": "Lacey"
+          },
+          "type": "fairy",
+          "portrait": "lacey",
+          "party": [
+            547,
+            210,
+            869,
+            530,
+            730
+          ]
+        },
+        {
+          "id": "blueberry-drayton",
+          "name": {
+            "ko": "제빈",
+            "en": "Drayton"
+          },
+          "type": "dragon",
+          "portrait": "drayton",
+          "party": [
+            149,
+            254,
+            612,
+            330,
+            1018
+          ]
+        }
+      ],
+      "champion": {
+        "id": "blueberry-kieran",
+        "name": {
+          "ko": "카지",
+          "en": "Kieran"
+        },
+        "type": null,
+        "portrait": "kieran",
+        "party": [
+          186,
+          474,
+          149,
+          861,
+          1019,
+          1024
+        ]
+      }
+    }
+  ]
+}

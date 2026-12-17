@@ -1,0 +1,2929 @@
+/*
+ * The companion's look: a Gen-3 handheld interface scaled up.
+ *
+ * Every screen lives inside a fixed 480x270 stage which is scaled to the
+ * window, so layout can be written in source pixels and pixel art never lands
+ * on a fractional boundary.
+ */
+
+:root {
+  --ink: #2f3542;
+  --ink-soft: #6b7280;
+  --paper: #f8f8f0;
+  --paper-dim: #e4e4d8;
+  --frame: #384a63;
+  --frame-light: #7d97bd;
+  --accent: #d8443c;
+  --accent-dark: #a32f2a;
+  --shadow: rgba(24, 28, 38, 0.45);
+
+  --type-normal: #9099a1; --type-fire: #ff9d55; --type-water: #4d90d5;
+  --type-electric: #f3d23b; --type-grass: #63bb5b; --type-ice: #74cec0;
+  --type-fighting: #ce4069; --type-poison: #ab6ac8; --type-ground: #d97845;
+  --type-flying: #8fa8dd; --type-psychic: #f97176; --type-bug: #90c12c;
+  --type-rock: #c7b78b; --type-ghost: #5269ac; --type-dragon: #0b6dc3;
+  --type-dark: #5a5465; --type-steel: #5a8ea1; --type-fairy: #ec8fe6;
+  --type-stellar: linear-gradient(90deg, #5ec8e6, #b58ee8, #f28fb8, #f2c96b);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+  color: var(--ink);
+  user-select: none;
+  cursor: default;
+}
+
+img,
+canvas {
+  image-rendering: pixelated;
+}
+
+/* `.btn` and friends set their own display, which would otherwise win. */
+[hidden] {
+  display: none !important;
+}
+
+/* ---------------------------------------------------------------- drag strip */
+
+/*
+ * The strip the window is dragged by: the full width of the window, invisible,
+ * and it does not announce itself.
+ *
+ * It used to darken on hover. At the larger scales the stage is snapped down
+ * to a whole quarter step and the window is a little bigger than the picture
+ * inside it, so that band fell on the transparent margin *outside* the game
+ * and read as a bar stuck to the top of the companion. Nothing is drawn now,
+ * and the pointer keeps its ordinary arrow rather than turning into a move
+ * cursor over what looks like empty desktop.
+ */
+/*
+ * Everything behind the stage. Whatever of the window the picture does not
+ * cover is not the game, so it is a handle — which is what the navy border
+ * around the companion was crying out to be.
+ */
+#dragframe {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: none;
+  -webkit-app-region: no-drag;
+  cursor: default;
+}
+
+#dragbar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 14px;
+  z-index: 40;
+  background: none;
+  /* The strip is dragged in JavaScript — `-webkit-app-region: drag` swallowed
+     the pointer events the drag handler listens for, which is why the window
+     would not move at some scales. It stays clickable, not drag-natively. */
+  -webkit-app-region: no-drag;
+  cursor: default;
+}
+
+/* -------------------------------------------------------------------- stage */
+
+#stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* Over the frame behind it, so a click on the game is a click on the game. */
+  z-index: 1;
+  width: 480px;
+  height: 270px;
+  transform-origin: top left;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #101520;
+  box-shadow: 0 2px 10px var(--shadow);
+}
+
+#scene {
+  position: absolute;
+  inset: 0;
+  width: 480px;
+  height: 270px;
+}
+
+#overlay {
+  position: absolute;
+  inset: 0;
+}
+
+/* The road's layers, under the canvas: moved by the compositor, painted only
+   when what is on them changes (see `render/fieldlayers.mjs`). */
+.field-layers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.field-layers > *,
+.field-sky > *,
+.field-sky-drift > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.field-strip,
+.field-painted,
+.field-sky-marks {
+  will-change: transform;
+}
+
+.field-flash,
+.field-sky,
+.field-sky-wash,
+.field-sky-drift {
+  inset: 0;
+}
+
+.field-flash {
+  background: #fff;
+  opacity: 0;
+}
+
+.field-sky-marks {
+  background-repeat: repeat;
+  image-rendering: pixelated;
+}
+
+.field-shut {
+  width: 100%;
+  height: 0;
+  background: #05070c;
+}
+
+.field-layers > .field-shut-bottom {
+  top: auto;
+  bottom: 0;
+}
+
+/* A screen fills the stage; only one is mounted at a time. */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The field's windows, faded out while the pointer is off the companion.
+   The tray of Pokémon waiting to be caught is not one of them. */
+.hud-fade {
+  transition: opacity 400ms ease-out;
+}
+
+.hud.idle .hud-fade {
+  opacity: 0;
+  transition-duration: 900ms;
+}
+
+/* ------------------------------------------------------------------ controls */
+
+.btn {
+  -webkit-app-region: no-drag;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 3px 12px;
+  border: 2px solid var(--frame);
+  border-radius: 11px;
+  background: linear-gradient(180deg, var(--paper) 0%, var(--paper-dim) 100%);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn.primary {
+  background: linear-gradient(180deg, #ff6b62 0%, var(--accent) 100%);
+  border-color: var(--accent-dark);
+  color: #fff;
+}
+
+.btn.small {
+  min-height: 16px;
+  padding: 1px 8px;
+  border-width: 1px;
+  border-radius: 8px;
+  font-size: 10px;
+}
+
+.btn.ghost {
+  background: rgba(248, 248, 240, 0.86);
+}
+
+/* The Gen-3 dialogue frame, reused for every panel. */
+.panel {
+  border: 2px solid var(--frame);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7), 0 2px 0 rgba(0, 0, 0, 0.18);
+}
+
+/*
+ * The same frame for the overlays that sit directly on the map. The field lost
+ * its apron when the background grew to fill the window, so each overlay now
+ * carries its own window, the way the handheld games' HP and location boxes do.
+ */
+.hud-window {
+  border: 2px solid var(--frame);
+  border-radius: 5px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), 0 1px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* The badge case and purse in the field's top-right corner. */
+.hud-purse {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 3px 6px;
+}
+
+.hud-badges {
+  display: flex;
+  gap: 2px;
+}
+
+.hud-badges .badge-art,
+.hud-badges .badge-slot {
+  width: 11px;
+  height: 11px;
+}
+
+/* A gym not yet beaten: the place its badge will go. */
+.badge-slot {
+  display: block;
+  border-radius: 50%;
+  background: rgba(56, 74, 99, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(56, 74, 99, 0.25);
+}
+
+.hud-money {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--frame-light) transparent;
+}
+
+.scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.scroll::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--frame-light);
+}
+
+/* ------------------------------------------------------------------- title */
+
+#title-screen {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+#title-screen .backdrop {
+  position: absolute;
+  inset: 0;
+  /* The area strips are drawn for the field's doubled framing, so `cover`
+     blows one up until a handful of tiles fill the window. Pinned to its own
+     height instead, the whole strip shows and the title screen looks out over
+     a place rather than at the bark of one tree. */
+  background-size: auto 100%;
+  background-position: center;
+  background-repeat: repeat-x;
+  image-rendering: pixelated;
+  filter: saturate(0.9);
+}
+
+#title-screen .backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(16, 21, 32, 0.15), rgba(16, 21, 32, 0.72));
+}
+
+/* The name over the place, in the top part of the screen; the buttons stand
+   at the foot of it. Three lines — POKÉMON, DESKTOP, COMPANION — with the
+   game's icon behind DESKTOP, under the letters, and DESKTOP in the
+   yellow-on-blue the trailer's captions use. */
+#title-screen .logo {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 24px;
+  padding: 0 14px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 2px 0 var(--frame), 0 0 12px rgba(0, 0, 0, 0.6);
+}
+
+#title-screen .logo .word {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+}
+
+#title-screen .logo .text {
+  position: relative;
+}
+
+#title-screen .logo .w0,
+#title-screen .logo .w2 {
+  font-size: 16px;
+  letter-spacing: 0.18em;
+}
+
+#title-screen .logo .w0 .text,
+#title-screen .logo .w2 .text {
+  -webkit-text-stroke: 3px #0e2350;
+  paint-order: stroke fill;
+}
+
+#title-screen .logo .w1 {
+  margin: 5px 0 6px;
+  font-size: 34px;
+  letter-spacing: 0.06em;
+}
+
+#title-screen .logo .w1 .text {
+  color: #ffcb05;
+  -webkit-text-stroke: 4px #2a5ab0;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 #0e2350, 0 0 14px rgba(0, 0, 0, 0.6);
+}
+
+#title-screen .logo .mark {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 112px;
+  height: 112px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 0 var(--frame)) drop-shadow(0 0 8px rgba(0, 0, 0, 0.45));
+}
+
+/* The build's version, small in the bottom-left corner. */
+#title-screen .build {
+  position: absolute;
+  left: 6px;
+  bottom: 4px;
+  font-size: 8px;
+  color: rgba(255, 255, 255, 0.7);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+#title-screen .menu {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 168px;
+  margin-top: auto;
+  margin-bottom: 20px;
+}
+
+/* -------------------------------------------------------------------- slots */
+
+.slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+}
+
+.slot {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 2px solid var(--frame);
+  border-radius: 6px;
+  background: var(--paper);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.slot:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+/* Shown for what it is, but not to be chosen: a move already in a slot. */
+.slot:disabled {
+  opacity: 0.45;
+  filter: grayscale(1);
+  cursor: default;
+}
+
+.slot.empty {
+  color: var(--ink-soft);
+  border-style: dashed;
+}
+
+.slot img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.slot .lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.slot .headline {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.slot .meta {
+  font-size: 10px;
+  color: var(--ink-soft);
+}
+
+.slot .erase {
+  -webkit-app-region: no-drag;
+  padding: 1px 6px;
+  border: 1px solid var(--frame-light);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.slot .erase:hover {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+
+/* ------------------------------------------------------------------- header */
+
+.screen-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--frame);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.screen-header .spacer {
+  flex: 1;
+}
+
+.screen-body {
+  flex: 1;
+  min-height: 0;
+  background: var(--paper);
+}
+
+/* ----------------------------------------------------------------- settings */
+
+.settings-rows {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.setting {
+  /* Never shrink: in a scrolling column the rows keep their height and the
+     list scrolls, rather than squeezing together until they are unreadable. */
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.setting > .label {
+  width: 68px;
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.setting .options {
+  display: flex;
+  gap: 4px;
+}
+
+.setting input[type='range'] {
+  -webkit-app-region: no-drag;
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+.setting .value {
+  width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip {
+  -webkit-app-region: no-drag;
+  padding: 2px 8px;
+  border: 1px solid var(--frame-light);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--accent-dark);
+  background: var(--accent);
+  color: #fff;
+}
+
+/* A settings choice that is either on or off, one row per option. */
+.setting.checkrow {
+  -webkit-app-region: no-drag;
+  gap: 6px;
+  padding: 3px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.setting.checkrow:hover {
+  border-color: var(--frame-light);
+}
+
+.setting.checkrow:has(.checkbox:checked) .checkrow-label {
+  color: var(--accent-dark);
+  font-weight: 700;
+}
+
+.checkbox {
+  -webkit-app-region: no-drag;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.checkrow-label {
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------------ dialogs */
+
+.modal {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 21, 32, 0.55);
+}
+
+/*
+ * Asked at the bottom, with a scrim that only darkens the lower half — the
+ * starter screen asks which Pokémon you want while you are looking at it, so
+ * the answer must not cover the question.
+ */
+.modal.bottom {
+  align-items: flex-end;
+  padding-bottom: 10px;
+  background: linear-gradient(180deg, rgba(16, 21, 32, 0) 35%, rgba(16, 21, 32, 0.6));
+}
+
+.modal .panel {
+  width: 240px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11px;
+  text-align: center;
+}
+
+.modal .actions {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------------ starter */
+
+.starter-screen {
+  justify-content: flex-end;
+  gap: 8px;
+  padding-bottom: 12px;
+  background: linear-gradient(180deg, #2b3448, #151a26);
+}
+
+/* Holds the tallest starter at twice size, so the balls below never shift as
+   the pointer moves from one to the next. */
+.starter-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-top: 10px;
+}
+
+.starter-sprite {
+  background-repeat: no-repeat;
+  background-position: left top;
+  image-rendering: pixelated;
+}
+
+.starter-caption {
+  margin: 0;
+  color: var(--paper);
+  font-size: 11px;
+  text-align: center;
+}
+
+.starter-balls {
+  display: flex;
+  gap: 26px;
+  justify-content: center;
+}
+
+.starter-pick {
+  -webkit-app-region: no-drag;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.starter-ball {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.starter-pick:hover .starter-ball,
+.starter-pick:focus-visible .starter-ball {
+  transform: translateY(-2px);
+}
+
+.starter-back {
+  display: flex;
+  justify-content: center;
+}
+
+/* -------------------------------------------------------------------- toast */
+
+/* Closing over the picture from top and bottom: see ui/shutter.mjs. */
+.shutter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  height: 0;
+  background: #05070c;
+  pointer-events: none;
+}
+
+.shutter.top {
+  top: 0;
+}
+
+.shutter.bottom {
+  bottom: 0;
+}
+
+#toast {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  z-index: 30;
+  transform: translateX(-50%);
+  max-width: 300px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(16, 21, 32, 0.86);
+  color: var(--paper);
+  font-size: 10px;
+  text-align: center;
+  white-space: pre-line;
+  cursor: pointer;
+}
+
+/* Over a menu the message rides above the bottom row, where the bag's Use and
+   Toss and the shop's Buy are: "cannot learn it" stood over the very Use
+   button the player wanted to press next. */
+#overlay:has(> .screen:not([hidden]) .screen-body) ~ #toast {
+  bottom: 36px;
+}
+
+/* ------------------------------------------------------------------ loading */
+
+#boot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  color: var(--paper);
+  font-size: 11px;
+  text-align: center;
+  white-space: pre-line;
+}
+
+/* ------------------------------------------------------------------ battle */
+
+.battle-screen {
+  pointer-events: none;
+}
+
+.battle-bar {
+  position: absolute;
+  width: 168px;
+  padding: 4px 6px;
+  border: 2px solid var(--frame);
+  border-radius: 6px;
+  background: rgba(248, 248, 240, 0.94);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.battle-bar.foe {
+  left: 8px;
+  top: 22px;
+}
+
+.battle-bar.player {
+  right: 8px;
+  bottom: 54px;
+}
+
+.battle-actions {
+  position: absolute;
+  right: 8px;
+  top: 22px;
+  /* The screen itself takes no pointer events, so the bag and run buttons —
+     the controls on it — have to opt back in. Riding above the click catch, a
+     click that misses them hurries the beat on the catcher beneath. */
+  z-index: 6;
+  pointer-events: auto;
+  /* The foe's balls, the bag, and the way out under it. */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.battle-name {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.battle-track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(56, 74, 99, 0.3);
+  overflow: hidden;
+}
+
+/*
+ * The bar is moved a frame at a time from the scene, at the constant rate the
+ * games drain at, so it carries no transition of its own — a transition would
+ * give every change the same duration whatever distance it had to cover, and
+ * fight the frame-by-frame steps besides.
+ */
+.battle-track > i {
+  display: block;
+  position: relative;
+  height: 100%;
+  width: 100%;
+  background: #63bb5b;
+}
+
+/*
+ * A trainer's remaining party, counted in the balls still on their belt,
+ * shown above the bag button where a nameplate would sit in the games.
+ */
+.battle-balls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  min-height: 12px;
+}
+
+.battle-ball {
+  width: 10px;
+  height: 10px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+/*
+ * The click ripple: a ring where the pointer landed, spreading and fading in
+ * a quarter-second. It lives on the overlay, outside the scaled stage, so it
+ * tracks the cursor rather than the field's own coordinates.
+ */
+.click-ripple {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: ripple 260ms ease-out forwards;
+  z-index: 45;
+}
+
+@keyframes ripple {
+  from {
+    transform: scale(0.35);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.battle-screen .battle-clickcatch {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.battle-hp {
+  position: absolute;
+  right: 0;
+  top: 8px;
+  font-size: 9px;
+  color: var(--ink-soft);
+}
+
+/*
+ * What is over and under the field: a row of chips just above the message
+ * box, so the weather deciding the damage is readable for as long as it
+ * lasts rather than only on the turn it arrived.
+ */
+.battle-field {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 46px;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.field-chip {
+  padding: 1px 7px;
+  border: 1px solid var(--frame);
+  border-radius: 7px;
+  background: rgba(248, 248, 240, 0.9);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.battle-message {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 2px solid var(--frame);
+  border-radius: 6px;
+  background: rgba(248, 248, 240, 0.96);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+/* --------------------------------------------------------------- evolution */
+
+/* The whole screen answers a press: it moves the lines on, and while the
+   Pokémon flashes, asks whether to stop it. */
+.evolution-screen {
+  cursor: pointer;
+}
+
+/* ----------------------------------------------------------- hall of fame */
+
+/* Like the evolution screen, the whole of it answers a press, which moves the
+   ceremony on. The panels are moved a frame at a time from the scene. */
+.fame-screen {
+  align-items: center;
+  cursor: pointer;
+}
+
+.fame-welcome {
+  margin-top: 12px;
+  padding: 4px 14px;
+  border: 2px solid var(--frame);
+  border-radius: 6px;
+  background: rgba(248, 248, 240, 0.96);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.fame-plate {
+  position: absolute;
+  bottom: 10px;
+  min-width: 220px;
+  padding: 6px 14px;
+  border: 2px solid var(--frame);
+  border-radius: 6px;
+  background: rgba(248, 248, 240, 0.96);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7);
+}
+
+.fame-entry {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fame-number,
+.fame-level {
+  color: var(--ink-soft);
+}
+
+.fame-name {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.fame-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* The crown, at twice its pixels, with the light it lands in turning behind. */
+.fame-crown-slot {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+
+.fame-crown {
+  position: relative;
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+
+.fame-rays {
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 228, 120, 0.75) 0 12deg, rgba(255, 228, 120, 0) 12deg 45deg);
+  -webkit-mask-image: radial-gradient(circle, #000 30%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 30%, transparent 70%);
+  opacity: 0;
+}
+
+.fame-lines {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.fame-league {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.fame-congrats {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------------ notice */
+
+/* What the game opens on: that it is a fan game, on a plain dark screen, the
+   way fan games have long put it before their title. */
+#notice-screen {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 28px;
+  background: #11151f;
+  color: #e8e8e0;
+  cursor: pointer;
+}
+
+.notice {
+  max-width: 400px;
+  text-align: center;
+  font-size: 10px;
+  line-height: 1.5;
+  /* A Korean line breaks between words, never inside one. */
+  word-break: keep-all;
+}
+
+.notice p {
+  margin: 0 0 5px;
+  color: rgba(232, 232, 224, 0.85);
+}
+
+.notice-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff;
+}
+
+.notice-continue {
+  font-size: 9px;
+  color: rgba(232, 232, 224, 0.5);
+  animation: notice-blink 1.6s ease-in-out infinite;
+}
+
+@keyframes notice-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ----------------------------------------------------------------- capture */
+
+.capture-screen {
+  pointer-events: none;
+}
+
+.capture-attempts,
+.capture-name,
+.capture-close {
+  pointer-events: auto;
+}
+
+.capture-attempts {
+  position: absolute;
+  left: 8px;
+  top: 22px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: rgba(16, 21, 32, 0.72);
+  color: var(--paper);
+  font-size: 9px;
+}
+
+.capture-name {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 700;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
+}
+
+.capture-close {
+  position: absolute;
+  right: 8px;
+  top: 22px;
+}
+
+/*
+ * The balls, and the catching berries on a row above them when there are any.
+ * The tray grows up from the message box, so it is kept small enough not to
+ * reach the Pokémon being thrown at: the count sits on the ball's corner
+ * rather than on a line of its own, and a bag with more than a row of balls
+ * gets `.dense`.
+ */
+.capture-tray {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.capture-balls {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.capture-berries:empty {
+  display: none;
+}
+
+.capture-balls > .meta {
+  pointer-events: auto;
+}
+
+.capture-ball {
+  -webkit-app-region: no-drag;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 34px;
+  padding: 2px 1px 1px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 5px;
+  background: rgba(16, 21, 32, 0.72);
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.capture-ball:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.capture-ball:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.capture-ball img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.capture-ball .count {
+  position: absolute;
+  top: 0;
+  right: 1px;
+  font-size: 7px;
+  line-height: 1.1;
+  opacity: 0.9;
+  text-shadow: 0 0 2px #000, 0 0 1px #000;
+}
+
+.capture-ball .odds {
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #9fe08f;
+}
+
+.capture-tray.dense,
+.capture-tray.dense .capture-balls {
+  gap: 2px;
+}
+
+.capture-tray.dense .capture-ball {
+  width: 27px;
+  padding: 1px 0 0;
+  border-radius: 4px;
+}
+
+.capture-tray.dense .capture-ball img {
+  width: 14px;
+  height: 14px;
+}
+
+.capture-tray.dense .capture-ball .count {
+  font-size: 6px;
+  right: 0;
+}
+
+.capture-tray.dense .capture-ball .odds {
+  font-size: 7px;
+}
+
+/* --------------------------------------------------------------- inventory */
+
+.screen-body.tabbed {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tab-strip {
+  display: flex;
+  gap: 3px;
+}
+
+.tab {
+  -webkit-app-region: no-drag;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--paper);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.tab[aria-pressed='true'] {
+  background: var(--paper);
+  color: var(--frame);
+  font-weight: 700;
+}
+
+.tab-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+}
+
+.tab-body.empty {
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.section-title {
+  margin: 2px 0 1px;
+  color: var(--ink-soft);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* --------------------------------------------------------- Pokémon tab */
+
+.pokemon-tab {
+  flex-direction: row;
+}
+
+.pokemon-left {
+  width: 150px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+/* One frame of the sprite strip, stepped by background-position. */
+/* Every artist the sprites are credited to, run together as one paragraph. */
+.credits-names {
+  margin: 4px 0 0;
+  font-size: 9px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.credits-url {
+  user-select: text;
+}
+
+/* What a credit is for and whose, over the rows that say where it is from. */
+.credits-entry {
+  margin: 6px 0 0;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.walker-portrait {
+  image-rendering: pixelated;
+}
+
+.stat-hex {
+  margin-top: -6px;
+}
+
+.stat-table {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 8px;
+}
+
+.stat-row {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 9px;
+}
+
+.stat-label {
+  flex: 1;
+  color: var(--ink-soft);
+}
+
+.stat-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* A stat with all the effort it can take: a small star in the hexagon's own
+   pale gold, beside its name. */
+.effort-full {
+  margin-left: 1px;
+  font-style: normal;
+  font-size: 8px;
+  color: #d6a014;
+  text-shadow: 0 0 1px rgba(120, 80, 0, 0.6);
+}
+
+/* The stats a nature moves, coloured as the games colour them since Sun and Moon. */
+.stat-label.raised {
+  color: #d8443c;
+  font-weight: 700;
+}
+
+.stat-label.lowered {
+  color: #3a6fd8;
+  font-weight: 700;
+}
+
+.pokemon-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pokemon-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.pokemon-nickname {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pokemon-level {
+  font-size: 10px;
+  color: var(--ink-soft);
+}
+
+.pokemon-types {
+  display: flex;
+  gap: 3px;
+}
+
+.pokemon-line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+}
+
+.pokemon-line .label {
+  color: var(--ink-soft);
+}
+
+/* How a move is classified: contact, punch, sound, powder and the rest. */
+.move-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.move-flag {
+  padding: 0 4px;
+  border: 1px solid var(--frame-light);
+  border-radius: 6px;
+  font-size: 7px;
+  color: var(--ink-soft);
+}
+
+/*
+ * A shiny Pokémon, wherever one is listed. The cartridges draw a sparkle and
+ * play a chime; a star in the same place says it at the size these screens
+ * work at.
+ */
+/* A shiny: the red star the games' summary screens have put beside it since
+   Diamond and Pearl — red, too, so it is never taken for the box's yellow
+   favourite star. */
+.shiny-mark {
+  color: #e0302c;
+  font-size: 9px;
+  text-shadow: 0 0 1px #fff, 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+/* ♂ and ♀ beside a name, which infatuation and Rivalry both read — blue
+   and red, as the games' nameplates and summary screens colour them. */
+.gender-mark {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.battle-name .gender-mark {
+  font-size: inherit;
+}
+
+.gender-mark.male {
+  color: #3a86f0;
+}
+
+.gender-mark.female {
+  color: #f0506e;
+}
+
+/* A species the Pokédex already has as caught, marked with a small Poké Ball
+   as the games mark the nameplate: red over white, with the black band and
+   the white button across the middle. It sits on the frame's top-left
+   corner, clear of the sprite inside. */
+.caught-mark {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 1px solid #1c1c24;
+  border-radius: 50%;
+  background: linear-gradient(#e8403a 0 40%, #1c1c24 40% 60%, #f6f6f2 60%);
+  pointer-events: none;
+}
+
+.caught-mark::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  box-sizing: border-box;
+  border: 1px solid #1c1c24;
+  border-radius: 50%;
+  background: #f6f6f2;
+  transform: translate(-50%, -50%);
+}
+
+/* A status condition beside a name: the games' small coloured tag, white
+   letters on the condition's colour. */
+.status-mark {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 3px;
+  border-radius: 3px;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  vertical-align: 1px;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+
+.status-mark.par { background: #c8a818; }
+.status-mark.psn { background: #a040a8; }
+.status-mark.brn { background: #e05030; }
+.status-mark.slp { background: #8c8c98; }
+.status-mark.frz { background: #48a8d8; }
+
+/* Something new behind it: a red dot in the corner, as a phone badges an app. */
+.new-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e8403a;
+  box-shadow: 0 0 0 1px #fff;
+  pointer-events: none;
+}
+
+.new-dot.inline {
+  position: static;
+  display: inline-block;
+  margin-left: 4px;
+  vertical-align: 2px;
+}
+
+/* A shiny: the red star on the top-right corner, across from the favourite's
+   yellow one and as high. It hangs out over the edge less than that one
+   does, so a favourite in the next space along never runs into it. The catch
+   tray puts it in the same corner, across from its Poké Ball. */
+.box-space .shiny-mark,
+.tray-slot .shiny-mark {
+  position: absolute;
+  top: -2px;
+  right: -1px;
+  z-index: 1;
+  font-size: 10px;
+  line-height: 1;
+  /* A 1px dark rim, as the star and the crown have, so the mark stands off
+     the sprite under it and off the space's pale ground. */
+  text-shadow: 1px 0 #5b1411, -1px 0 #5b1411, 0 1px #5b1411, 0 -1px #5b1411, 1px 1px #5b1411, -1px 1px #5b1411,
+    1px -1px #5b1411, -1px -1px #5b1411;
+}
+
+/* A favourite: a yellow star on the space's top-left corner, where the catch
+   tray puts its Poké Ball. */
+.favorite-mark {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  z-index: 1;
+  width: 11px;
+  height: 11px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23f6c630' d='M50 0 61 35H98L68 57 79 91 50 70 21 91 32 57 2 35H39z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  /* A 1px dark rim round the star, so it reads over any sprite. A clip-path
+     would cut the rim away with the rest, so the shape is the picture. */
+  filter: drop-shadow(1px 0 0 #5a4000) drop-shadow(-1px 0 0 #5a4000) drop-shadow(0 1px 0 #5a4000)
+    drop-shadow(0 -1px 0 #5a4000);
+  pointer-events: none;
+}
+
+.type-chip {
+  padding: 1px 7px;
+  border-radius: 7px;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+.type-chip.small {
+  padding: 0 5px;
+  font-size: 8px;
+}
+
+.move-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+
+.move-slot {
+  -webkit-app-region: no-drag;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 3px 5px;
+  border: 1px solid var(--frame-light);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.6);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.move-slot:hover {
+  border-color: var(--accent);
+}
+
+/* The slot whose description is open below the grid. */
+.move-slot[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.move-slot.empty {
+  color: var(--ink-soft);
+  border-style: dashed;
+  justify-content: center;
+  align-items: center;
+  min-height: 26px;
+}
+
+.move-name {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.move-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.move-pp {
+  font-size: 8px;
+  color: var(--ink-soft);
+}
+
+/* ------------------------------------------------------------- items tab */
+
+.items-tab {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pocket-tabs {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+/* The search at the end of the pockets, after the purse where there is one:
+   it takes what the row has left, so the bag's seven pockets keep it on
+   their line rather than pushing it onto one of its own. */
+.pocket-tabs .item-search,
+.box-head .item-search {
+  -webkit-app-region: no-drag;
+  flex: 1 1 64px;
+  max-width: 128px;
+  margin-left: auto;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--frame-light);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+}
+
+/* Empty, it shows a magnifier at its right end; with words in it, the clear
+   button the box brings of its own stands there instead. */
+.pocket-tabs .item-search:placeholder-shown,
+.box-head .item-search:placeholder-shown {
+  padding-right: 20px;
+  background: var(--paper) no-repeat right 7px center / 10px 10px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.75' fill='none' stroke='%236b7280' stroke-width='2'/%3E%3Cpath d='M10 10l4.5 4.5' stroke='%236b7280' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+.pocket-tabs .item-search:focus,
+.box-head .item-search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.pocket-tabs .shop-money.inline + .item-search {
+  margin-left: 6px;
+}
+
+.item-row[hidden],
+.pocket-heading[hidden],
+.search-empty[hidden] {
+  display: none;
+}
+
+.pocket-filter {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.item-row.unlearnable {
+  opacity: 0.45;
+}
+
+.items-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 6px;
+}
+
+.item-list {
+  flex: 3;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.item-row {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.5);
+  font: inherit;
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-row:hover {
+  border-color: var(--accent);
+}
+
+/* The item on the panel beside the list. */
+.item-row[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.item-row img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.item-name {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.item-count {
+  color: var(--ink-soft);
+  font-size: 9px;
+}
+
+/* The settings behind the last pocket tab: rows like the settings screen's,
+   scrolling as a column so a long note never squeezes a control off. */
+.item-options {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  overflow-y: auto;
+}
+
+/* The same gap between a heading and its button as between every row's
+   label and its own. */
+.item-options-heading {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.item-options-heading .option-title {
+  margin-top: 0;
+}
+
+.item-options .meta {
+  margin: 0 0 2px;
+  line-height: 1.3;
+}
+
+/* What the bag does by itself, a heading over each kind of it. */
+.item-options .option-title {
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.item-option .label {
+  width: auto;
+  color: var(--ink);
+}
+
+/* After a battle: the health it tops up to, and under it the condition and
+   the PP, each a switch. */
+.after-battle-option {
+  align-items: flex-start;
+}
+
+.after-battle-choices {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.after-battle-extras {
+  display: flex;
+  gap: 3px;
+}
+
+.shop-money {
+  margin-right: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* The purse beside the pockets, where the shop is a tab of the bag. */
+.shop-money.inline {
+  margin-left: auto;
+  align-self: center;
+}
+
+/*
+ * The shop's panel: the description scrolls in the space left over, and the
+ * count and the buy button sit in a footer that never moves.
+ */
+.shop-inspector {
+  min-height: 0;
+}
+
+.inspect-scroll {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.shop-footer {
+  flex: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding-top: 4px;
+  border-top: 1px solid var(--frame-light);
+}
+
+.shop-count-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+/* Held in place, not shown, for what is bought one at a time. */
+.shop-count-row.idle {
+  visibility: hidden;
+}
+
+.shop-footer .primary {
+  width: 100%;
+}
+
+.shop-count {
+  min-width: 26px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.item-inspector {
+  flex: 2;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px;
+  border: 1px solid var(--frame-light);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.55);
+  text-align: center;
+}
+
+.inspect-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.inspect-name {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inspect-inert {
+  color: var(--accent-dark);
+}
+
+.inspect-text {
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+/* What can be done with the item, pinned to the bottom of the panel. */
+.inspect-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.inspect-actions .spacer {
+  flex: 1;
+}
+
+.inspect-hint {
+  margin: auto 0;
+}
+
+/* A machine is described by the move it teaches, not by itself. */
+.inspect-machine {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.inspect-move-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-dark);
+}
+
+/* The two ways out of a run, stacked so the quieter one reads first. */
+.settings-exits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 12px 12px;
+}
+
+/* A card that says what one thing is: an ability, a held item. */
+.panel.describe {
+  width: 240px;
+  align-items: stretch;
+  text-align: left;
+  gap: 3px;
+}
+
+.describe-title {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.describe-body {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+/* ------------------------------------------------------------- move card */
+
+.move-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+
+.move-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--frame-light);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.move-card-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.move-card-name {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.move-card-text {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.empty,
+.meta {
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+/* --------------------------------------------------------------- box tab */
+
+.box-tab {
+  flex-direction: column;
+}
+
+.box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.box-sort {
+  display: flex;
+  gap: 3px;
+}
+
+.box-head [hidden] {
+  display: none;
+}
+
+/* What a search that finds no one says, across the grid's whole width. */
+.box-none {
+  grid-column: 1 / -1;
+  padding: 12px 4px;
+  text-align: center;
+}
+
+.box-sort-way {
+  min-width: 22px;
+  padding: 3px 6px;
+}
+
+.box-hint {
+  padding: 2px 4px;
+  color: var(--accent-dark);
+  font-size: 10px;
+}
+
+.box-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 2px;
+  align-content: start;
+  /* Room round the edge for the favourite star, which sits on the corner. */
+  padding: 4px 4px 2px;
+}
+
+.box-space {
+  -webkit-app-region: no-drag;
+  position: relative;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--frame-light);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+}
+
+.box-space.empty {
+  border-style: dashed;
+  background: transparent;
+  cursor: default;
+}
+
+.box-space.empty.target,
+.box-space:hover {
+  border-color: var(--accent);
+  cursor: pointer;
+}
+
+.box-space.moving {
+  border-color: var(--accent);
+  background: rgba(216, 68, 60, 0.18);
+}
+
+.box-space img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* ------------------------------------------------------------ badges */
+
+/* The key pocket: the charms, then the travelling Pokémon's badges. */
+.pocket-heading {
+  padding: 4px 5px 1px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.item-row.badge-row .badge-art {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* One badge on the panel, large enough to see the medal's shape. */
+.inspect-badge .badge-art {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+/*
+ * The badge sheet on the trainer card is a grey medal — the games colour it
+ * from the card's own palette, and here the type does that. The medal's shape
+ * masks a panel lit from the top left, so it reads as struck metal rather than
+ * as a flat sticker, and each one is the colour of the gym that awarded it.
+ */
+.badge-art {
+  width: 18px;
+  height: 18px;
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--badge-color, var(--ink-soft)) 45%, #fff),
+    var(--badge-color, var(--ink-soft)) 55%,
+    color-mix(in srgb, var(--badge-color, var(--ink-soft)) 75%, #000)
+  );
+  -webkit-mask-image: var(--badge-art);
+  -webkit-mask-size: contain;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-image: var(--badge-art);
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+}
+
+/* The champion's crown, a gold mask of its own rather than a sheet medal. */
+.badge-art.champion-badge {
+  --badge-color: #f6c630;
+  --badge-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 13V4l4 4 3-6 3 6 4-4v9z'/%3E%3C/svg%3E");
+}
+
+/* The crown on a box space's bottom-left corner, clear of the star and the
+   shiny mark. */
+.champion-pin {
+  position: absolute;
+  left: 1px;
+  bottom: 1px;
+  z-index: 1;
+  display: block;
+  /* The crown's rim goes on the pin: the crown is a mask, and a mask cuts
+     away any shadow drawn on the element it masks. */
+  filter: drop-shadow(1px 0 0 #5a4000) drop-shadow(-1px 0 0 #5a4000) drop-shadow(0 1px 0 #5a4000)
+    drop-shadow(0 -1px 0 #5a4000);
+  pointer-events: none;
+}
+
+.champion-pin .badge-art {
+  display: block;
+  width: 11px;
+  height: 11px;
+}
+
+/* ------------------------------------------------------------ auto-battle */
+
+.auto-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+/* The moves and their conditions, on one left edge. */
+.auto-tier {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 8px 6px;
+  border-left: 3px solid var(--frame-light);
+  border-radius: 0 5px 5px 0;
+  background: rgba(56, 74, 99, 0.03);
+}
+
+/* The heading, with the one-press setup at its end. */
+.auto-tier-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.auto-tier-head .spacer {
+  flex: 1;
+}
+
+.auto-moves {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.auto-move-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+}
+
+/* The move is the handle for the order: picked up, it is marked; the others
+   then read as the places it can go. */
+.auto-move {
+  -webkit-app-region: no-drag;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid var(--frame-light);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.auto-move:hover {
+  border-color: var(--accent);
+}
+
+.auto-move.moving {
+  border-color: var(--accent);
+  background: rgba(216, 68, 60, 0.12);
+}
+
+.auto-move.target {
+  border-style: dashed;
+}
+
+.auto-move-order {
+  flex: none;
+  width: 12px;
+  color: var(--ink-soft);
+  font-weight: 700;
+  text-align: center;
+}
+
+.auto-move-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The two conditions sit in fixed columns, so the first and second line up
+   down the list under their headings. */
+.auto-move-row > .chip,
+.auto-move-head-rank {
+  flex: none;
+  width: 124px;
+}
+
+/* A condition chip leads with its group's colour, so a column of them reads
+   at a glance: turns in blue, health in red, and so on. */
+.auto-condition {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+}
+
+.auto-condition-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+/* How the columns are read, under them. */
+.auto-order {
+  flex: none;
+  margin: 0;
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  /* One rule to a line. */
+  white-space: pre-line;
+}
+
+.cond-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-soft);
+}
+
+.cond-dot.cond-basic { background: #9099a1; }
+.cond-dot.cond-turn { background: #4d90d5; }
+.cond-dot.cond-miss { background: #3aa7a0; }
+.cond-dot.cond-matchup { background: #ab6ac8; }
+.cond-dot.cond-battle { background: #5a5465; }
+.cond-dot.cond-status { background: #e0a030; }
+.cond-dot.cond-rank { background: #63bb5b; }
+.cond-dot.cond-hp { background: #d8443c; }
+.cond-dot.cond-foeHp { background: #7a2b2b; }
+
+/* The condition picker: the groups down the left, the open one beside them,
+   and what the condition under the pointer means along the bottom. */
+.modal .panel.cond-picker {
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 12px);
+  padding: 7px 10px;
+  gap: 4px;
+  text-align: left;
+}
+
+.cond-title {
+  font-weight: 700;
+  text-align: center;
+}
+
+.cond-body {
+  display: flex;
+  gap: 6px;
+}
+
+.cond-groups {
+  flex: none;
+  width: 100px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* A little larger than a line of text, now the picker has no explanation
+   under it to leave room for. */
+.cond-group {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 19px;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cond-group:hover {
+  color: var(--ink);
+}
+
+.cond-group.open {
+  border-color: var(--frame-light);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.cond-group > span {
+  flex: 1;
+}
+
+/* The group the current condition is in. */
+.cond-here {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.cond-options {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 3px;
+  padding-left: 6px;
+  border-left: 1px solid var(--paper-dim);
+}
+
+.cond-option {
+  -webkit-app-region: no-drag;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 1px solid var(--frame-light);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cond-option:hover,
+.cond-option:focus-visible {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.95);
+}
+
+.cond-option.current {
+  border-color: var(--accent-dark);
+  border-width: 2px;
+}
+
+.cond-current {
+  font-size: 8px;
+  color: var(--accent-dark);
+}
+
+
+.cond-actions {
+  display: flex;
+  align-items: center;
+}
+
+.cond-actions .spacer {
+  flex: 1;
+}
+
+.auto-move-head-move {
+  flex: 1;
+}
+
+.auto-move-head-rank {
+  color: var(--ink-soft);
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* A move set to never is still listed, greyed rather than hidden, so turning
+   it back on is where turning it off was. */
+.chip.off {
+  border-style: dashed;
+  color: var(--ink-soft);
+}
+
+/* --------------------------------------------------------------- Pokédex */
+
+.dex-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  /* Every other screen body carries the paper; without it the walking field
+     shows straight through the Pokédex and neither is readable. */
+  background: var(--paper);
+}
+
+.dex-grid {
+  flex: 3;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 2px;
+  align-content: start;
+}
+
+.dex-entry {
+  -webkit-app-region: no-drag;
+  position: relative;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--frame-light);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+}
+
+.dex-entry:hover {
+  border-color: var(--accent);
+}
+
+.dex-entry img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* An unmet species shows only its shape. */
+.dex-entry.unseen img {
+  filter: brightness(0) opacity(0.45);
+}
+
+.dex-number {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-size: 6px;
+  color: var(--ink-soft);
+}
+
+/* The box's champion crown, on the entry's top-left corner. */
+.dex-champion {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  display: block;
+  /* The rim goes on the holder, as on the box's: the crown is a mask. */
+  filter: drop-shadow(1px 0 0 #5a4000) drop-shadow(-1px 0 0 #5a4000) drop-shadow(0 1px 0 #5a4000)
+    drop-shadow(0 -1px 0 #5a4000);
+  pointer-events: none;
+}
+
+.dex-champion .badge-art {
+  display: block;
+  width: 10px;
+  height: 10px;
+}
+
+.dex-detail {
+  flex: 2;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--frame-light);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.6);
+  text-align: center;
+  overflow-y: auto;
+}
+
+.dex-detail-sprite {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.dex-detail-number {
+  font-size: 9px;
+  color: var(--ink-soft);
+}
+
+.dex-detail-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dex-detail-form {
+  margin-top: -2px;
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.dex-champion-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 8px;
+}
+
+.dex-champion-mark .badge-art {
+  width: 9px;
+  height: 9px;
+}
+
+.dex-facts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.dex-measures {
+  display: flex;
+  gap: 8px;
+  font-size: 9px;
+  color: var(--ink-soft);
+}
+
+.dex-text {
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.screen-header .meta {
+  color: rgba(248, 248, 240, 0.7);
+  font-size: 9px;
+  font-weight: 400;
+}
+
+/* ---------------------------------------------------------------- league */
+
+.league-screen {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* The portrait's place: its height is the tallest a portrait is drawn (see
+   `PORTRAIT_HEIGHT` in `scenes/league.mjs`), and each stands on its floor. */
+.league-figure {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 172px;
+}
+
+/* The figure and the buttons under it sit above the middle, so the buttons are
+   clear of the bottom edge. Only drawn higher: the plate stays in front of the
+   tallest portraits' heads. The plate and the buttons are each drawn a little
+   further in still, so neither is pressed against its edge of the screen. */
+.league-figure {
+  transform: translateY(-30px);
+}
+
+.league-actions {
+  transform: translateY(-38px);
+}
+
+.league-portrait {
+  image-rendering: pixelated;
+}
+
+/* Somebody nobody drew: a figure to stand where they stand, with no face. */
+.league-portrait.silhouette {
+  filter: brightness(0) opacity(0.7);
+}
+
+/* Who is waiting, on a plate in two parts: what they are on a band in the
+   frame's colour, and their name on paper under it. */
+.league-caption {
+  position: relative;
+  top: 8px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 92px;
+  overflow: hidden;
+  border: 2px solid var(--frame);
+  border-radius: 5px;
+  background: rgba(248, 248, 240, 0.97);
+  text-align: center;
+  line-height: 1.25;
+}
+
+.league-title {
+  padding: 1px 10px 2px;
+  background: var(--frame);
+  color: var(--paper);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.league-name {
+  padding: 2px 12px 3px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.league-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+/* A size under the usual, in keeping with the smaller figure over them. */
+.league-actions .btn {
+  min-height: 19px;
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+/* ---------------------------------------------------------- item picker */
+
+/* Many items at once, and the one being looked at described beside them. */
+.modal .panel.item-picker {
+  width: 440px;
+  max-width: calc(100vw - 32px);
+}
+
+.item-picker-body {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+
+.item-picker-grid {
+  flex: 3;
+  min-width: 0;
+  max-height: 172px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 3px;
+}
+
+.item-picker-tile {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid var(--frame-light);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.6);
+  font: inherit;
+  font-size: 9px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-picker-tile:hover,
+.item-picker-tile:focus-visible {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.95);
+}
+
+/* The one the rank already holds. */
+.item-picker-tile.current {
+  border-color: var(--accent-dark);
+  border-width: 2px;
+}
+
+/* The one clicked, which the panel beside the grid is showing. */
+.item-picker-tile[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.item-picker-tile img {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.item-picker-lines {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.item-picker-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.item-picker-count {
+  font-size: 8px;
+  color: var(--ink-soft);
+}
+
+.item-picker-detail {
+  flex: 2;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px;
+  border: 1px solid var(--frame-light);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.55);
+  text-align: center;
+}
+
+.item-picker-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.item-picker-name {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.item-picker-text {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.item-picker-detail .btn {
+  margin-top: auto;
+}
+
+.item-picker-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.item-picker-actions .spacer {
+  flex: 1;
+}
+
+.box-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 4px;
+}
+.box-content .box-grid { min-width: 0; }
+.box-space.box-selected { outline: 2px solid var(--accent-dark); outline-offset: -2px; }
+.box-detail[hidden] { display: none; }
+.box-detail {
+  -webkit-app-region: no-drag;
+  flex: none;
+  width: clamp(96px, 34%, 155px);
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 6px;
+  border-left: 1px solid var(--frame-light);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.box-detail-title { display: flex; align-items: center; gap: 3px; }
+.box-detail-title .shiny-mark { position: static; }
+.box-preview { display: block; margin: 2px auto; width: 54px; height: 54px; object-fit: contain; }
+.box-detail-stats { display: grid; grid-template-columns: 1fr auto; gap: 1px 6px; margin: 4px 0; }
+.box-detail-stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.box-detail-moves { margin-block: 4px; }
+.box-detail-actions { display: flex; flex-wrap: wrap; gap: 3px; }
+.box-detail-actions .btn { white-space: normal; }

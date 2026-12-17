@@ -1,0 +1,205 @@
+.friend-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+}
+.friend-panel {
+  position: absolute;
+  top: 18px;
+  right: 6px;
+  bottom: 7px;
+  width: 252px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 2px solid var(--frame);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 2px 0 var(--shadow);
+  font-size: 11px;
+  animation: friend-open 140ms ease-out;
+}
+@keyframes friend-open {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.friend-panel h3 {
+  flex: none;
+  padding: 5px 8px;
+  background: var(--frame);
+  color: var(--paper);
+  font-size: 12px;
+  line-height: 16px;
+}
+.friend-panel.friend-box-picker { width: 360px; }
+.friend-panel.friend-turn {
+  z-index: 1100;
+  width: 220px;
+}
+.friend-body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 7px 8px;
+}
+.friend-body > * { flex: none; }
+.friend-body > .box-tab {
+  flex: 1 1 110px;
+  min-height: 100px;
+  min-width: 0;
+}
+.friend-body .box-head input { height: auto; }
+.friend-body p {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.friend-body input, .friend-body select {
+  width: 100%;
+  min-width: 0;
+  height: 23px;
+  border: 1px solid var(--frame-light);
+  border-radius: 4px;
+  padding: 2px 4px;
+  background: white;
+  color: var(--ink);
+  font: 11px 'Malgun Gothic', system-ui, sans-serif;
+  user-select: text;
+}
+.friend-body input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  vertical-align: middle;
+}
+.friend-body .friend-btn {
+  min-height: 21px;
+  padding: 2px 7px;
+  font-size: 11px;
+}
+.friend-msg {
+  flex: none;
+  padding: 0 8px;
+  color: var(--accent-dark);
+  overflow-wrap: anywhere;
+}
+.friend-msg:not(:empty) { padding: 4px 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .friend-panel { animation: none; }
+}
+
+.friend-panel:has(.friend-pokemon-grid) {
+  width: min(360px, 96%);
+}
+.friend-panel.friend-turn:has(.friend-pokemon-grid) {
+  width: min(300px, 96%);
+  max-height: 94%;
+  bottom: auto;
+  overflow: hidden;
+}
+.friend-turn .friend-body {
+  max-height: 340px;
+  overflow: auto;
+}
+.friend-pokemon-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 5px;
+  background: #dcebd8;
+  border: 1px solid var(--frame-light);
+  border-radius: 6px;
+  max-height: 230px;
+  overflow: auto;
+}
+.friend-pokemon-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  min-height: 72px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #f5f5e9;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  overflow: hidden;
+}
+.friend-pokemon-card img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.friend-pokemon-card span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.friend-pokemon-card small { font-size: 10px; }
+.friend-pokemon-card:hover, .friend-pokemon-card:focus-visible {
+  border-color: var(--accent-dark);
+}
+.friend-pokemon-card.selected {
+  border-color: #38834b;
+  background: #d4edcc;
+}
+.friend-action {
+  min-height: 29px;
+  cursor: pointer;
+}
+
+.friend-panel.friend-trade { width: min(420px, calc(100% - 12px)); }
+.trade-offers { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 5px; }
+.trade-offer { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 5px; border: 1px solid var(--frame-light); border-radius: 5px; }
+.trade-offer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; justify-content: space-between; border-top: 1px solid var(--frame-light); padding-top: 3px; overflow-wrap: anywhere; }
+.trade-items { display: grid; grid-template-columns: minmax(0,1fr) 51px auto; gap: 4px; align-items: center; }
+.trade-actions { display: flex; gap: 5px; justify-content: end; }
+.trade-ready { color: #23643c; font-weight: bold; }
+.trade-pending { opacity: .8; }
+.trade-countdown { text-align: center; font-weight: bold; }
+
+.trade-grid-heading { display:flex; align-items:center; justify-content:space-between; gap:4px; }
+.trade-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; }
+.trade-cell { position:relative; display:grid; place-content:center; justify-items:center; min-width:0; height:43px; border:1px dashed var(--frame-light); border-radius:4px; background:#fff5; }
+.trade-cell.filled { border-style:solid; background:#fff9; animation:trade-slot-in 160ms ease-out; }
+.trade-cell img { width:25px; height:25px; object-fit:contain; image-rendering:pixelated; }
+.trade-cell-label { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; width:100%; max-width:100%; padding-inline:2px; font-size:8px; text-align:center; }
+.trade-cell .trade-remove { position:absolute; z-index:1; padding:0; line-height:1; min-height:0; }
+.trade-cell:not(.filled) .trade-add { inset:0; width:100%; height:100%; font-size:22px; border:0; background:none; }
+.trade-cell .trade-remove { right:1px; top:1px; min-width:13px; height:13px; }
+.trade-cell .trade-quantity { position:absolute; right:1px; bottom:1px; width:auto; min-width:18px; max-width:97%; height:13px; padding:0 2px; border-radius:2px; background:var(--paper); color:var(--ink); font:9px/12px system-ui,sans-serif; }
+.trade-cell input.trade-quantity { width:31px; text-align:right; appearance:textfield; }
+.trade-cell input.trade-quantity::-webkit-inner-spin-button { appearance:none; }
+.trade-items { display:flex; gap:4px; align-items:center; }
+.trade-items > select { flex:1; }
+.trade-actions .trade-confirm,.trade-actions .trade-reject { color:#fff; min-width:56px; transition:filter 120ms,transform 120ms; }
+.trade-actions .trade-confirm { background:#218047; border-color:#185d34; }
+.trade-actions .trade-reject { background:#bd303d; border-color:#8a2430; }
+.trade-actions button:not(:disabled):hover { filter:brightness(1.16); }
+.trade-actions button:not(:disabled):active { transform:scale(.94); }
+.trade-complete .trade-ready { animation:trade-slot-in 280ms ease-out; }
+@keyframes trade-slot-in { from{opacity:.65;transform:scale(.94)} to{opacity:1;transform:scale(1)} }
+@media (prefers-reduced-motion: reduce) {
+  .trade-cell.filled,.trade-complete .trade-ready { animation:none; }
+  .trade-actions button { transition:none; }
+}
+
+.trade-add-actions { display:flex; gap:5px; }
+.trade-add-actions > button { flex:1; }
+.trade-inspect-hit { position:absolute; inset:0; width:100%; height:100%; background:transparent !important; border:0 !important; }
+.trade-cell.inspected { outline:2px solid var(--accent-dark); outline-offset:-2px; }
+.trade-inspector { min-width:0; display:grid; gap:3px; padding:5px; border:1px solid var(--frame-light); border-radius:4px; overflow-wrap:anywhere; }
+.trade-inspector .friend-btn { justify-self:start; }
+.trade-confirmed-badge { color:white; background:#218047; border-radius:4px; padding:1px 4px; white-space:nowrap; font-weight:bold; }
+
+.friend-body > .items-tab { flex:1 1 155px; min-height:130px; min-width:0; }
+.friend-body .pocket-tabs .item-search { width:65px; }
+.friend-body .items-tab .item-inspector { overflow:auto; }
