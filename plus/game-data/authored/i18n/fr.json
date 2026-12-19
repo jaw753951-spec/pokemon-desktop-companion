@@ -866,5 +866,10 @@
   "friends.text.177": "Combat",
   "friends.text.178": "Vous avez gagné le combat.",
   "friends.text.179": "Vous avez perdu le combat.",
-  "friends.text.180": "Le combat s’est terminé par un match nul."
+  "friends.text.180": "Le combat s’est terminé par un match nul.",
+  "friends.text.181": "Aller sur le terrain",
+  "friends.text.182": "Retour au salon",
+  "friends.text.183": "Écran de ton ami",
+  "friends.text.184": "Ton ami est sur le terrain.",
+  "friends.text.185": "Tu ne peux aller sur le terrain que si vous êtes connectés au même réseau."
 }

@@ -8,6 +8,8 @@ import { oneAtATime } from './engine/shop.mjs';
 import { artPath, itemOf, speciesOf, moveOf } from './core/data.mjs';
 import { name as localized, language, t } from './core/i18n.mjs';
 import { boxTab } from './ui/boxtab.mjs';
+import { FIELD_ZOOM, VIEW_WIDTH } from '../shared/constants.mjs';
+import { COMPANION_X } from './render/field.mjs';
 import { itemsTab } from './ui/itemstab.mjs';
 import { typeChip } from './ui/typechip.mjs';
 import { moveCard } from './ui/movecard.mjs';
@@ -256,6 +258,11 @@ const ROOM_STRINGS = [
   ['대전에서 승리했습니다.', 'You won the battle.'],
   ['대전에서 패배했습니다.', 'You lost the battle.'],
   ['대전이 무승부로 끝났습니다.', 'The battle ended in a draw.'],
+  ['필드로 나가기', 'Go to Field'],
+  ['방으로 돌아가기', 'Back to Room'],
+  ['친구 화면', "Friend's screen"],
+  ['친구가 필드에 나가 있어요.', 'Your friend is out on the field.'],
+  ['같은 네트워크로 연결된 경우에만 필드로 나갈 수 있습니다.', 'You can go to the field only when connected on the same network.'],
 ];
 ROOM_STRINGS.forEach(([ko, en], index) => {
   translations[ko] = en;
@@ -300,7 +307,7 @@ function underRules(pokemon, rules) {
   return p;
 }
 
-const PROTOCOL = 9;
+const PROTOCOL = 10;
 /** What one side may put up in a trade: two rows of five. */
 const TRADE_SLOTS = 10;
 
@@ -315,6 +322,8 @@ export function installFriends(app) {
   let playing = false, friendlyView = null, battleAbort = null;
   let field = null, payout = null, battleResult = null;
   let openPicker = null, registerQuery = '';
+  // Out on the field with the room left open, and each other's screen meanwhile.
+  let away = false, sharing = false, screenTimer = null, placedKey = '', hudBack = null;
   let ruleDraft = null, ruleDraftRevision = -1, registering = [], entryPick = [], prepClock = null;
   const frameScroll = new Map();
   const scrollRegions = ['.friend-pokemon-grid', '.trade-offers'];
@@ -423,6 +432,8 @@ export function installFriends(app) {
     input.focus({ preventScroll: true });
   }
   function close() {
+    away = false;
+    stopScreens();
     battleAbort?.abort();
     closeBag();
     if (friendlyView && app.scene === friendlyView) {
@@ -452,6 +463,9 @@ export function installFriends(app) {
     panel.className = 'friend-panel friend-room';
     const head = node('div', null, 'friend-room-head');
     head.append(node('h3', tr('멀티플레이어 방')));
+    // Only with a friend on this network or this computer: the screens never go through the relay.
+    const toField = button(head, tr('필드로 나가기'), goField, 'friend-leave friend-to-field');
+    toField.hidden = true;
     button(head, tr('방 나가기'), leave, 'friend-leave');
     const info = node('div', null, 'friend-room-info');
     const top = node('div', null, 'friend-body friend-room-top');
@@ -471,7 +485,7 @@ export function installFriends(app) {
     form.append(input, send);
     chat.append(log, form);
     panel.replaceChildren(head, info, top, chat, node('div', '', 'friend-msg'));
-    room = { info, top, log, input, chat, infoKey: '' };
+    room = { info, top, log, input, chat, toField, infoKey: '' };
     lastChatId = 0;
     topKey = '';
     drawRoom();
@@ -491,6 +505,8 @@ export function installFriends(app) {
   }
   function drawInfo() {
     if (!room) return;
+    room.toField.hidden = !(state.connected && !state.left && state.via === 'direct' && !state.activity
+      && state.protocol === PROTOCOL);
     // Trading has the whole panel to itself: no code, no chat under it.
     // Before a choice is made, and in a trade, the chat has the room below
     // the buttons.
@@ -607,10 +623,17 @@ export function installFriends(app) {
     } else if (state.activity === 'trade') drawTrade(top);
     else if (state.activity === 'battle') drawBattle(top);
     else drawChoices(top);
+    panel.classList.toggle('peer-view', !!top.querySelector('.friend-peer-room'));
     restoreScroll(top);
     refreshCountdown();
   }
   function drawChoices(top) {
+    if (state.connected && state.away?.[1 - state.side]) {
+      top.append(node('p', tr('친구가 필드에 나가 있어요.'), 'friend-room-hint'));
+      // Only the place: the picture itself is laid over it from outside the page.
+      top.append(node('div', null, 'friend-peer-room'));
+      return;
+    }
     top.append(node('p', state.connected ? tr('무엇을 할까요?') : tr('친구가 들어오면 교환이나 배틀을 고를 수 있어요.'), 'friend-room-hint'));
     const choices = node('div', null, 'friend-activity-choices');
     for (const [activity, text, icon] of [['trade', tr('교환'), '⇄'], ['battle', tr('배틀'), '⚔']]) {
@@ -626,6 +649,102 @@ export function installFriends(app) {
       choices.append(b);
     }
     top.append(choices);
+  }
+  // -------------------------------------------------------------------------
+  // Out on the field, the room open behind
+  // -------------------------------------------------------------------------
+  async function goField() {
+    if (!state?.connected || state.via !== 'direct') return;
+    state = await cmd({ type: 'away', on: true });
+    away = true;
+    app.audio.blip('select');
+    if (layer) layer.style.display = 'none';
+    field?.setFriendMenu(false);
+    syncScreens();
+  }
+  async function returnToRoom() {
+    if (!away || !app.scene?.friendField) return;
+    await app.session.save();
+    away = false;
+    field = app.scene;
+    field.setFriendMenu(true);
+    if (layer) layer.style.display = '';
+    app.audio.blip('select');
+    try { state = await cmd({ type: 'away', on: false }); } catch (e) { message(e.message || String(e)); }
+    syncScreens();
+    drawRoom();
+  }
+  /** Trade pictures while either of you is out on the field, and only then. */
+  function syncScreens() {
+    const on = !!(state?.connected && !state.left && state.via === 'direct' && state.away?.some(Boolean));
+    if (on !== sharing) {
+      sharing = on;
+      globalThis.pdc.friends.share(on).catch(() => {});
+    }
+    if (on && !screenTimer) screenTimer = setInterval(placePeer, 200);
+    if (!on && screenTimer) { clearInterval(screenTimer); screenTimer = null; }
+    placePeer();
+  }
+  function stopScreens() {
+    if (sharing) globalThis.pdc.friends.share(false).catch(() => {});
+    sharing = false;
+    clearInterval(screenTimer); screenTimer = null;
+    placedKey = '';
+    globalThis.pdc.friends.place(null).catch(() => {});
+    hudBack?.remove(); hudBack = null;
+  }
+  /**
+   * Where the friend's screen goes: out on the field, against the badge case
+   * in the gap between it and the status window, as large as fits without
+   * reaching the companion's column (its widest sprite, 96 pixels, centred on
+   * it); in the room, where the trade and battle buttons were.
+   */
+  function peerRect() {
+    if (!sharing) return null;
+    if (away) {
+      const hud = app.scene?.friendField ? stage.querySelector('.hud') : null;
+      const status = hud?.querySelector(':scope > .hud-window');
+      const purse = hud?.querySelector('.hud-purse');
+      if (!status || !purse) return null;
+      const a = status.getBoundingClientRect(), b = purse.getBoundingClientRect();
+      const box = stage.getBoundingClientRect();
+      const zoom = box.width / VIEW_WIDTH;
+      const gap = 4 * zoom;
+      const companionEdge = box.left + (COMPANION_X * FIELD_ZOOM + 48 + 6) * zoom;
+      const right = b.left - gap;
+      const left = Math.max(a.right + gap, companionEdge);
+      let width = right - left, height = width * 9 / 16;
+      const tallest = a.height * 1.6;
+      if (height > tallest) { height = tallest; width = height * 16 / 9; }
+      if (width < 40 * zoom) return null;
+      return { x: right - width, y: a.top, width, height };
+    }
+    if (!layer || layer.style.display === 'none') return null;
+    const place = room?.top.querySelector('.friend-peer-room');
+    if (!place) return null;
+    const r = place.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null;
+  }
+  function placePeer() {
+    const rect = peerRect();
+    const key = rect ? [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(',') : '';
+    if (key !== placedKey) {
+      placedKey = key;
+      globalThis.pdc.friends.place(rect).catch(() => {});
+    }
+    placeHudBack();
+  }
+  /** "Back to Room" beside the field's Friends button while out on the field. */
+  function placeHudBack() {
+    const hud = away && app.scene?.friendField ? stage.querySelector('.hud') : null;
+    const friends = hud && [...hud.querySelectorAll('button')].find(b => b.textContent === t('friends.hud'));
+    if (!friends) { hudBack?.remove(); hudBack = null; return; }
+    if (hudBack && hudBack.previousElementSibling === friends) return;
+    hudBack?.remove();
+    hudBack = node('button', tr('방으로 돌아가기'), 'btn small friend-back-hud');
+    hudBack.type = 'button';
+    hudBack.onclick = () => run(returnToRoom);
+    friends.after(hudBack);
   }
   function backToRoomButton(parent) {
     return button(parent, tr('돌아가기'), async () => {
@@ -1613,6 +1732,7 @@ export function installFriends(app) {
         }
         if (next.activity === 'trade' && bag && (next.deadline || next.result || next.confirmed?.[next.side])) closeBag();
         if (next.activity !== 'battle' && !playing) doneBattleId = null;
+        syncScreens();
         drawInfo();
         drawChat();
         const key = keyOf(next);
@@ -1632,6 +1752,7 @@ export function installFriends(app) {
     timer = interval;
   }
   window.addEventListener('pdc-friends', () => run(async () => {
+    if (away) { await returnToRoom(); return; }
     if (panel || !app.scene?.friendField || !app.session) return;
     await app.session.save();
     if (!app.scene?.friendField) return;

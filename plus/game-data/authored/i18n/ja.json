@@ -866,5 +866,10 @@
   "friends.teamSizePicker": "出場するポケモンの数",
   "friends.teamSizeChoice": "{count}匹",
   "credits.moveAnimations": "わざのアニメーションと効果音",
-  "battle.hpMedicineRemaining": "HP回復薬 あと{count}回"
+  "battle.hpMedicineRemaining": "HP回復薬 あと{count}回",
+  "friends.text.181": "フィールドへ出る",
+  "friends.text.182": "部屋に戻る",
+  "friends.text.183": "フレンドの画面",
+  "friends.text.184": "フレンドはフィールドに出ています。",
+  "friends.text.185": "同じネットワークでつながっているときだけフィールドへ出られます。"
 }

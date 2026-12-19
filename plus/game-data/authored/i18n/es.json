@@ -866,5 +866,10 @@
   "friends.teamSizePicker": "Elige el tamaño del equipo",
   "friends.teamSizeChoice": "{count} Pokémon",
   "credits.moveAnimations": "Animaciones y sonidos de movimientos",
-  "battle.hpMedicineRemaining": "Usos restantes de medicina de PS: {count}"
+  "battle.hpMedicineRemaining": "Usos restantes de medicina de PS: {count}",
+  "friends.text.181": "Salir al campo",
+  "friends.text.182": "Volver a la sala",
+  "friends.text.183": "Pantalla de tu amigo",
+  "friends.text.184": "Tu amigo está en el campo.",
+  "friends.text.185": "Solo puedes salir al campo si estáis conectados en la misma red."
 }

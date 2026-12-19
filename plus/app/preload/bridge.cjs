@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('pdc', {
   friends: {
     command: (command) => invoke('friends:command', command),
     copy: (code) => invoke('friends:copy', code),
+    share: (on) => invoke('friends:share', on),
+    place: (rect) => invoke('friends:place', rect),
   },
   settings: {
     get: () => invoke('settings:get'),

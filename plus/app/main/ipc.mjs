@@ -15,7 +15,7 @@ import { ASSET_DIR, AUTHORED_DIR, DATA_DIR } from './paths.mjs';
 import { deleteSlot, listSlots, readSlot, writeSlot } from './save.mjs';
 import { loadSettings, saveSettings, SCALE_STEPS } from './settings.mjs';
 import { applyScale, beginDrag, dragTo, endDrag } from './window.mjs';
-import { friendCommand } from './friends.mjs';
+import { friendCommand, placeFriendScreen, shareScreen } from './friends.mjs';
 
 /** Roots the `pdc://` protocol will serve, by host name. */
 const ROOTS = { assets: ASSET_DIR, data: DATA_DIR, authored: AUTHORED_DIR };
@@ -67,6 +67,12 @@ export function registerProtocolHandler() {
 
 export function registerHandlers() {
   handle('friends:command', (command) => friendCommand(command));
+  // The screen trade needs the window that asked, which the plain handlers drop.
+  ipcMain.handle('friends:share', (event, on) => { shareScreen(event.sender, !!on); });
+  ipcMain.handle('friends:place', (event, rect) => {
+    const ok = rect && ['x', 'y', 'width', 'height'].every(k => Number.isFinite(rect[k])) && rect.width > 0 && rect.height > 0;
+    placeFriendScreen(event.sender, ok ? rect : null);
+  });
   handle('friends:copy', (code) => {
     if (typeof code !== 'string' || code.length > 80) throw new Error('초대 코드 오류');
     clipboard.writeText(code);

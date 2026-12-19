@@ -425,3 +425,10 @@
 .trade-detail-content p { margin: 0; }
 @keyframes friend-dialog-in { from { opacity: 0; transform: translateY(5px) scale(.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .trade-detail-sheet { animation: none; } }
+
+/* The friend's screen is laid over these places from outside the page. */
+.friend-to-field { margin-left: auto; }
+.friend-peer-room { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 300px; }
+.friend-room.peer-view .friend-room-top { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.friend-room.peer-view .friend-chat { flex: none; height: 76px; min-height: 76px; }
+.friend-room.peer-view .friend-peer-room { flex: 1; min-height: 0; max-height: none; aspect-ratio: auto; }

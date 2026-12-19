@@ -866,5 +866,10 @@
   "friends.text.177": "Kampf",
   "friends.text.178": "Du hast den Kampf gewonnen.",
   "friends.text.179": "Du hast den Kampf verloren.",
-  "friends.text.180": "Der Kampf endete unentschieden."
+  "friends.text.180": "Der Kampf endete unentschieden.",
+  "friends.text.181": "Aufs Feld",
+  "friends.text.182": "Zurück zum Raum",
+  "friends.text.183": "Bildschirm deines Freundes",
+  "friends.text.184": "Dein Freund ist auf dem Feld.",
+  "friends.text.185": "Aufs Feld geht es nur, wenn ihr im selben Netzwerk verbunden seid."
 }

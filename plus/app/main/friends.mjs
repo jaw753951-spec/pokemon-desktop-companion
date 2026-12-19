@@ -1,9 +1,10 @@
 import http from 'node:http';
+import { BrowserWindow, WebContentsView } from 'electron';
 import os from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 
 /** Both windows must speak the same version of the room's protocol. */
-const PROTOCOL = 9;
+const PROTOCOL = 10;
 /**
  * The relay that carries a room between two homes (the relay/ folder, on
  * Cloudflare). PDC_RELAY_URL points a test at another one; PDC_RELAY_ONLY
@@ -15,6 +16,8 @@ const RELAY_ONLY = process.env.PDC_RELAY_ONLY === '1';
 const LINK_DROPPED = '연결이 잠시 끊겼습니다. 다시 연결하는 중입니다.';
 /** How long a guest waits for the first answer before giving up on a way in. */
 const JOIN_TIMEOUT_MS = 6000;
+// How long a guest gives the host's own address before also asking the relay.
+const DIRECT_HEAD_START_MS = 900;
 /** A turn's clock starts once both windows show the turn, or after this long. */
 const TURN_READY_GRACE_MS = 15000;
 /** How long a finished trade stays on screen before both go back to the room. */
@@ -61,6 +64,102 @@ function checkTeamMember(pokemon) {
 }
 const secret = () => randomBytes(18).toString('hex');
 let server, room, remote, relay;
+
+// ---------------------------------------------------------------------------
+// Each other's screen, while one of you is out on the field. Only between
+// windows that reach each other straight (this computer, this network): the
+// pictures never go through the relay.
+// ---------------------------------------------------------------------------
+const SCREEN_EVERY_MS = 200;
+const SCREEN_WIDTH = 384;
+let screenSource = null, screenTimer = null, screenBusy = false;
+let ownFrame = null, peerFrame = null, frameSeq = 0;
+// The friend's screen is shown in a view of its own laid over the game, not
+// in the page: the game's own picture, which goes to the friend, never holds
+// it, so neither of you sees the other's screen inside your own.
+let peerView = null, peerShown = -1;
+// The picture is drawn whole, at its own proportions, on black: the bands
+// either side are the letterbox.
+const PEER_PAGE = 'data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html><html><body style="margin:0;overflow:hidden;background:transparent">'
+  + '<canvas id="c" style="box-sizing:border-box;display:block;width:100vw;height:100vh;background:#000;'
+  + 'border:2px solid #2f3d55;border-radius:5px"></canvas><script>'
+  + 'const c=document.getElementById("c"),g=c.getContext("2d"),im=new Image();'
+  + 'function draw(){const d=devicePixelRatio||1,w=Math.max(1,Math.round(c.clientWidth*d)),h=Math.max(1,Math.round(c.clientHeight*d));'
+  + 'if(c.width!==w||c.height!==h){c.width=w;c.height=h;}g.fillStyle="#000";g.fillRect(0,0,w,h);'
+  + 'if(!im.src||!im.naturalWidth)return;const k=Math.min(w/im.naturalWidth,h/im.naturalHeight),iw=im.naturalWidth*k,ih=im.naturalHeight*k;'
+  + 'g.imageSmoothingQuality="high";g.drawImage(im,(w-iw)/2,(h-ih)/2,iw,ih);}'
+  + 'im.onload=draw;addEventListener("resize",draw);'
+  + 'window.show=s=>{if(s)im.src=s;else{im.removeAttribute("src");draw();}};draw();'
+  + '</script></body></html>');
+
+/** Where the friend's screen goes over the window, in the page's pixels; null takes it away. */
+export function placeFriendScreen(sender, rect) {
+  const window = BrowserWindow.fromWebContents(sender);
+  if (!window || window.isDestroyed()) return;
+  if (!rect) { peerView?.setVisible(false); return; }
+  if (!peerView || peerView.webContents.isDestroyed()) {
+    peerView = new WebContentsView();
+    peerView.setBackgroundColor('#00000000');
+    peerView.webContents.loadURL(PEER_PAGE);
+    peerView.webContents.on('did-finish-load', () => { peerShown = -1; showPeerFrame(); });
+    window.on('closed', () => { peerView = null; });
+  }
+  if (!window.contentView.children.includes(peerView)) window.contentView.addChildView(peerView);
+  const zoom = sender.getZoomFactor();
+  peerView.setBounds({ x: Math.round(rect.x * zoom), y: Math.round(rect.y * zoom),
+    width: Math.max(1, Math.round(rect.width * zoom)), height: Math.max(1, Math.round(rect.height * zoom)) });
+  peerView.setVisible(true);
+  showPeerFrame();
+}
+function showPeerFrame() {
+  if (!peerView || peerView.webContents.isDestroyed() || peerView.webContents.isLoading()) return;
+  const src = peerFrame?.data ?? '';
+  const seq = peerFrame?.seq ?? null;
+  if (seq === peerShown) return;
+  peerShown = seq;
+  peerView.webContents.executeJavaScript('show(' + JSON.stringify(src) + ')').catch(() => {});
+}
+
+/** The window to picture, and whether to keep picturing it and trading pictures. */
+export function shareScreen(source, on) {
+  if (source) screenSource = source;
+  if (on && !screenTimer) {
+    screenTimer = setInterval(() => { void screenTick(); }, SCREEN_EVERY_MS);
+    screenTimer.unref?.();
+  } else if (!on && screenTimer) {
+    clearInterval(screenTimer);
+    screenTimer = null;
+    ownFrame = null; peerFrame = null;
+    if (room) room.frames = [null, null];
+    peerView?.setVisible(false);
+    showPeerFrame();
+  }
+}
+async function screenTick() {
+  if (screenBusy || !screenSource || screenSource.isDestroyed()) return;
+  screenBusy = true;
+  try {
+    const shot = await screenSource.capturePage();
+    if (!shot.isEmpty()) {
+      const image = shot.resize({ width: SCREEN_WIDTH, quality: 'good' });
+      ownFrame = { seq: ++frameSeq, data: 'data:image/jpeg;base64,' + image.toJPEG(72).toString('base64') };
+    }
+    if (room && room.via === 'direct') {
+      room.frames ??= [null, null];
+      if (ownFrame) room.frames[0] = ownFrame;
+      if (room.frames[1]) peerFrame = room.frames[1];
+    } else if (remote && !remote.relay && ownFrame) {
+      const theirs = await post(remote, { type: 'frame', frame: ownFrame, seen: peerFrame?.seq ?? null }, 2000);
+      if (theirs) peerFrame = theirs;
+    }
+  } catch { /* a missed picture; the next one follows */ }
+  finally { screenBusy = false; }
+  showPeerFrame();
+}
+function validFrame(frame) {
+  return frame && Number.isSafeInteger(frame.seq) && typeof frame.data === 'string'
+    && frame.data.startsWith('data:image/jpeg;base64,') && frame.data.length < 200000;
+}
 const clone = x => JSON.parse(JSON.stringify(x));
 const fail = msg => { throw new Error(msg); };
 
@@ -232,7 +331,9 @@ function view(side) {
     prepRemainingMs: room.previewDeadline === null ? null : Math.max(0, room.previewDeadline - Date.now()),
     battleDone: room.battleDone, chat: room.chat,
     // Whether a friend outside this network can come in: the host's link to the relay.
-    online: side === 0 ? !!relay?.online : true };
+    online: side === 0 ? !!relay?.online : true, via: room.via ?? null,
+    // Who is out on the field with the room left open behind them.
+    away: room.away ?? [false, false] };
 }
 function finishBattleTurn(lobby, choices) {
   if (!choices.every(choice => choice !== null)) return;
@@ -299,6 +400,22 @@ function dispatch(side, a) {
   advance();
   if (a.type === 'join') return view(side);
   if (a.type === 'state') return view(side);
+  if (a.type === 'away') {
+    room.away ??= [false, false];
+    if (a.on) {
+      if (room.via !== 'direct') fail('같은 네트워크로 연결된 경우에만 필드로 나갈 수 있습니다.');
+      if (room.activity) fail('다른 화면으로 바뀌었습니다. 다시 시도하세요.');
+    }
+    room.away[side] = !!a.on;
+    return view(side);
+  }
+  if (a.type === 'frame') {
+    if (!validFrame(a.frame)) fail('잘못된 요청');
+    room.frames ??= [null, null];
+    room.frames[side] = a.frame;
+    const theirs = room.frames[other];
+    return theirs && theirs.seq !== a.seen ? theirs : null;
+  }
   if (a.type === 'leave') {
     room.deadline = null;
     if (!room.left) system('left', side);
@@ -353,6 +470,7 @@ function dispatch(side, a) {
     const next = a.activity === 'trade' || a.activity === 'battle' ? a.activity : null;
     if (next) {
       if (room.activity === next) return view(side);
+      if (room.away?.some(Boolean)) fail('친구가 필드에 나가 있습니다.');
       if (room.activity) fail('친구가 다른 활동을 열었습니다.');
       room.activity = next;
       if (next === 'trade') freshTrade(room); else freshBattle(room);
@@ -455,6 +573,7 @@ function dispatch(side, a) {
   return view(side);
 }
 function stop() {
+  shareScreen(null, false);
   if (server) server.close();
   relay?.stop();
   remote?.relay?.close();
@@ -462,12 +581,17 @@ function stop() {
 }
 
 /** A guest's request, however it came: who it is, then the room's answer. */
-function serveGuest(msg) {
+function serveGuest(msg, via = 'direct') {
   if (typeof msg?.id !== 'string' || !/^[a-f0-9]{36}$/.test(msg.id)) fail('접속 오류');
   if (!room) fail('방이 없습니다.');
+  if (via !== 'direct' && (msg.action?.type === 'frame' || msg.action?.type === 'away')) fail('잘못된 요청');
   if (!room.guest && msg.action?.type === 'join') {
     room.guest = msg.id;
+    room.via = via;
     system('joined', 1);
+    // A friend on this network (or this computer) talks to the room straight;
+    // the relay line has nothing more to carry for this room.
+    if (via === 'direct') { relay?.stop(); relay = null; }
   }
   if (room.guest !== msg.id) fail('이미 사용 중인 방입니다.');
   return dispatch(1, msg.action);
@@ -505,7 +629,7 @@ function openRelay(token) {
         const msg = JSON.parse(parcel.m);
         rid = typeof msg?.rid === 'string' ? msg.rid : null;
         if (!room || msg.token !== room.token) fail('접속 코드 오류');
-        answer = { rid, ok: true, value: serveGuest(msg) };
+        answer = { rid, ok: true, value: serveGuest(msg, 'relay') };
       } catch (e) { answer = { rid, ok: false, error: e.message }; }
       try { ws.send(JSON.stringify({ g: parcel.g, m: JSON.stringify(answer) })); } catch { /* the line just dropped */ }
     };
@@ -628,21 +752,36 @@ export async function friendCommand(a) {
     const invite = decodeInvite(a.code ?? '');
     if (!invite) fail('초대 코드 형식 오류');
     const id = secret();
-    // The same network first, straight to the host; the relay at the same
-    // time, for a friend somewhere else. Whichever answers first is kept.
+    // The same network first, straight to the host: two windows on one
+    // computer or friends on one network never touch the relay. The relay is
+    // asked only once every direct way has failed, or the host has been
+    // silent for a moment (a friend somewhere else).
     const hosts = RELAY_ONLY ? [] : [...new Set([...invite.hosts, '127.0.0.1'])];
     const online = { relay: relayClient(invite.token), token: invite.token, id };
-    const ways = [
-      ...hosts.map(host => ({ url: `http://${host}:${invite.port}/`, token: invite.token, id })),
-      online,
-    ];
+    const direct = hosts.map(host => ({ url: `http://${host}:${invite.port}/`, token: invite.token, id }));
+    const join = async (target) => ({ target, value: await post(target, { type: 'join' }, target.relay ? JOIN_TIMEOUT_MS : 2500) });
+    const straight = direct.length ? Promise.any(direct.map(join)) : Promise.reject(new AggregateError([]));
+    let wait;
+    const turn = new Promise((resolve) => {
+      wait = setTimeout(resolve, DIRECT_HEAD_START_MS);
+      straight.catch(resolve);
+    });
+    const viaRelay = (async () => {
+      await turn;
+      clearTimeout(wait);
+      if (remote) throw new Error('joined directly');
+      return join(online);
+    })();
     try {
-      const joined = await Promise.any(ways.map(async (target) => (
-        { target, value: await post(target, { type: 'join' }, target.relay ? JOIN_TIMEOUT_MS : 2500) })));
+      const joined = await Promise.any([straight, viaRelay]);
+      clearTimeout(wait);
       remote = joined.target;
       if (remote !== online) online.relay.close();
       return joined.value;
     } catch (error) {
+      clearTimeout(wait);
+      const all = [...(error.errors ?? [])].flatMap(e => e?.errors ?? [e]);
+      error = { errors: all };
       online.relay.close();
       const told = (error.errors ?? []).find(e => e?.fromRoom);
       fail(told?.message ?? '친구 방에 연결할 수 없습니다. 초대 코드와 인터넷 연결을 확인하세요.');
