@@ -51,21 +51,22 @@ export function slotScene({ mode, slots }) {
  * @param {() => Promise<void>} rebuild
  */
 function slotRow(app, slot, mode, rebuild) {
-  const usable = mode === 'new' ? true : !slot.empty;
+  const usable = !slot.blocked && (mode === 'new' || !slot.empty);
   const species = slot.summary?.speciesId ? speciesOf(slot.summary.speciesId) : null;
   const active = species ? { speciesId: species.id, shiny: Boolean(slot.summary.shiny) } : null;
 
   const level = species ? levelForExperience(species.growthRate, slot.summary.experience ?? 0) : 1;
-  const headline = slot.empty
+  const headline = slot.blocked ? t('slot.integrityBlocked') : slot.empty
     ? t('slot.empty')
     : `${slot.summary.nickname || localized(species?.name, '')} ${t('slot.level', { level })}`;
 
-  const meta = slot.empty
+  const meta = slot.empty || slot.blocked
     ? ''
     : [
         t('slot.badges', { count: slot.summary.badges }),
         t('slot.playtime', { time: formatPlaytime(slot.summary.playtime) }),
         slot.summary.champion ? t('slot.champion') : null,
+        slot.recovered ? t('slot.integrityRecovered') : null,
       ]
         .filter(Boolean)
         .join('  ·  ');
@@ -91,7 +92,7 @@ function slotRow(app, slot, mode, rebuild) {
     ],
   );
 
-  if (!slot.empty) {
+  if (!slot.empty && !slot.blocked) {
     row.append(
       el('span.erase', {
         text: '×',

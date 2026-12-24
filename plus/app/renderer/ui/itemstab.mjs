@@ -34,7 +34,7 @@ const HEALING_CONDITIONS = ['never', 'hpTwoThirds', 'hpHalf', 'hpThird', 'hpQuar
  * @param {import('../core/app.mjs').App} app
  * @param {import('../engine/session.mjs').Session} session
  * @param {() => void} refresh
- * @param {{pocket?: string, selected?: string|null, learnableOnly?: boolean, query?: string}} state carried between re-renders
+ * @param {{pocket?: string, selected?: string|null, learnableOnly?: boolean, query?: string, trade?: any}} state carried between re-renders
  * @returns {HTMLElement}
  */
 export function itemsTab(app, session, refresh, state) {
@@ -88,8 +88,18 @@ export function itemsTab(app, session, refresh, state) {
   };
 
   const list = scrollable(el('div.item-list'));
+  const held = session.active.heldItem;
+  const heldStone = pocket === 'misc' && !state.trade
+    && Boolean(itemOf(held)?.megaSpecies);
+  if (heldStone) {
+    list.append(el('div.item-row', {}, [
+      el('img', { src: url('assets', 'items/' + held + '.png'), alt: '' }),
+      el('span.item-name', { text: localized(itemOf(held)?.name, held) }),
+      el('span.item-count', { text: t('pokemon.held') }),
+    ]));
+  }
 
-  if (entries.length === 0 && badges.length === 0) {
+  if (!heldStone && entries.length === 0 && badges.length === 0) {
     list.append(el('div.empty', { text: onlyLearnable ? t('items.noLearnable') : t('items.empty') }));
   } else {
     list.append(

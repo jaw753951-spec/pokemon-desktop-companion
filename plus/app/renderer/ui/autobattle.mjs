@@ -14,10 +14,12 @@
  * Everything here edits the policy the battle engine reads, and the moves'
  * own order, so the effect of a change is immediate.
  */
+import { url } from '../core/bridge.mjs';
 import { moveOf } from '../core/data.mjs';
 import { button, el, scrollable, setChildren } from '../core/dom.mjs';
 import { name as localized, t } from '../core/i18n.mjs';
-import { moveCondition, secondCondition } from '../engine/battle.mjs';
+import { DEFAULT_MEGA_CONDITION, moveCondition, secondCondition } from '../engine/battle.mjs';
+import { megaFormeFor, megaFormOf } from '../engine/forms.mjs';
 import { optimizeMoves } from '../engine/autoplan.mjs';
 import { confirm, mountModal } from './dialog.mjs';
 import { typeChip } from './typechip.mjs';
@@ -74,11 +76,27 @@ const CONDITION_GROUPS = [
 const SECOND_GROUPS = [{ key: 'basic', conditions: ['none'] }, ...CONDITION_GROUPS.slice(1)];
 
 /**
+ * When the companion Mega Evolves: the start of the battle or never, after a
+ * number of turns, and the moves' own conditions that say something about a
+ * Mega Evolution — Speed, how the foe attacks, statuses and the field, ranks
+ * and health. Holding its stone, it never holds nothing, so that one is left
+ * out.
+ */
+const MEGA_GROUPS = [
+  { key: 'basic', conditions: ['battleStart', 'never'] },
+  { key: 'turn', conditions: ['afterTwoTurns', 'afterThreeTurns'] },
+  { key: 'matchup', conditions: ['faster', 'slower'] },
+  { key: 'battle', conditions: ['foePhysical', 'foeSpecial'] },
+  { key: 'status', conditions: ['noStatus', 'foeStatus', 'foeAsleep', 'selfStatus', 'noField', 'hasField'] },
+  ...CONDITION_GROUPS.filter((group) => ['rank', 'hp', 'foeHp'].includes(group.key)),
+];
+
+/**
  * The group a condition belongs to, which also colours its chip.
  * @param {string} condition
  */
 function groupOf(condition) {
-  return [...CONDITION_GROUPS, ...SECOND_GROUPS].find((group) => group.conditions.includes(condition)) ?? CONDITION_GROUPS[0];
+  return [...CONDITION_GROUPS, ...SECOND_GROUPS, ...MEGA_GROUPS].find((group) => group.conditions.includes(condition)) ?? CONDITION_GROUPS[0];
 }
 
 /**
@@ -114,6 +132,7 @@ export function autoBattleScene({ session, onClose }) {
             el('div.auto-moves', {}, session.active.moves.map((_, index) => moveRow(app, session, state, index, rebuild))),
           ]),
           el('p.auto-order', { text: t('auto.order') }),
+          megaTier(app, session, rebuild),
         ]);
       };
       rebuild();
@@ -127,7 +146,7 @@ export function autoBattleScene({ session, onClose }) {
             onClose();
           }, { className: 'small' }),
         ]),
-        el('div.screen-body', {}, [body]),
+        el('div.screen-body.auto-screen-body', {}, [body]),
       ]);
     },
   };
@@ -229,6 +248,48 @@ function moveRow(app, session, state, index, rebuild) {
     handle,
     conditionChip(policy.moves, moveCondition(policy, slug), t('auto.first'), CONDITION_GROUPS),
     conditionChip(policy.second, secondCondition(policy, slug), t('auto.second'), SECOND_GROUPS),
+  ]);
+}
+
+/**
+ * The Mega Evolution setting, at the foot of the screen: there only while the
+ * companion holds its own Mega Stone (or, a Rayquaza, knows Dragon Ascent).
+ *
+ * @param {import('../core/app.mjs').App} app
+ * @param {import('../engine/session.mjs').Session} session
+ * @param {() => void} rebuild
+ */
+function megaTier(app, session, rebuild) {
+  const form = megaFormOf(session.active);
+  if (!form) return null;
+  const policy = session.autoBattle;
+  const condition = policy.mega ?? DEFAULT_MEGA_CONDITION;
+  const ready = Boolean(megaFormeFor(session.active, session.countOf('mega-ring') > 0));
+  const chip = el(`button.chip.auto-condition${condition === 'never' ? '.off' : ''}`, {
+    type: 'button',
+    title: `${t('auto.mega')}: ${t(`auto.condition.${condition}`)}`,
+    onClick: async () => {
+      app.audio.blip('select');
+      const chosen = await chooseCondition(app, `${localized(form.name, form.slug)} · ${t('auto.mega')}`, condition, MEGA_GROUPS);
+      if (chosen === null) return;
+      policy.mega = chosen;
+      rebuild();
+    },
+  }, [
+    el(`i.cond-dot.cond-${groupOf(condition).key}`, { 'aria-hidden': 'true' }),
+    el('span.auto-condition-label', { text: t(`auto.condition.${condition}`) }),
+  ]);
+  return el('div.auto-tier.auto-mega', {}, [
+    el('div.auto-tier-head', {}, [el('div.section-title', { text: t('auto.mega') })]),
+    el('p.auto-order', { text: t('auto.megaHint') }),
+    el('div.auto-move-row', {}, [
+      el('div.auto-move.auto-mega-form', {}, [
+        el('img.auto-mega-stone', { src: url('assets', `items/${form.megaStone ?? 'mega-ring'}.png`), alt: '' }),
+        el('span.auto-move-name', { text: localized(form.name, form.slug) }),
+      ]),
+      chip,
+    ]),
+    ready ? null : el('p.auto-order', { text: t('auto.megaNeedsRing') }),
   ]);
 }
 

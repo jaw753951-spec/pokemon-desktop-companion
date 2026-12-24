@@ -14,7 +14,9 @@
  * anything worth finding. The legendaries' own items are not for sale; a find is the only way
  * to them. The Master Ball is, at 100,000 — the price of an Ability Patch, and
  * of a hundred trainers' worth of prize money early on, so a sure catch is
- * something saved up for rather than stocked by the dozen.
+ * something saved up for rather than stocked by the dozen. The Mega Ring is
+ * the one key item on the shelf, at the same 100,000, and it sits in the
+ * shop's misc pocket since the shop has no key pocket of its own.
  */
 import { gameData, itemOf, moveOf } from '../core/data.mjs';
 import { evolvesSomething } from './bagorder.mjs';
@@ -90,6 +92,20 @@ const NOT_SOLD_CATEGORIES = new Set([
   'tm-materials', 'picnic', 'loot', 'collectibles', 'memories', 'plates',
 ]);
 
+/** Key items the shop sells after all, at these prices. */
+const SOLD_KEY_ITEMS = { 'mega-ring': 100000 };
+
+/**
+ * Which of the shop's pockets an item is on: its own, or the misc pocket for
+ * a key item the shop sells.
+ *
+ * @param {string} slug
+ * @param {any} item
+ */
+export function shopPocketOf(slug, item) {
+  return slug in SOLD_KEY_ITEMS ? 'misc' : item?.pocket;
+}
+
 /** Built once: the items a legendary's shape is keyed to. */
 let unique = /** @type {Set<string>|null} */ (null);
 
@@ -101,6 +117,7 @@ let unique = /** @type {Set<string>|null} */ (null);
  */
 export function priceOf(slug) {
   const item = itemOf(slug);
+  if (item && slug in SOLD_KEY_ITEMS) return SOLD_KEY_ITEMS[/** @type {keyof typeof SOLD_KEY_ITEMS} */ (slug)];
   if (!item || item.works === false || NOT_SOLD_CATEGORIES.has(item.category)) return null;
   unique ??= new Set(signatureItems().keys());
   if (unique.has(slug)) return null;
@@ -155,7 +172,7 @@ export function isConsumable(slug) {
   if (item.pocket === 'machines') return false;
   if (evolvesSomething(slug) || slug === TRADE_ITEM) return false;
   if (['evolution', 'jewels', 'species-candies', 'tm-materials', 'loot', 'dex-completion', 'picnic', 'collectibles'].includes(item.category)) return true;
-  return Boolean(item.held?.consumed || item.use?.consumed);
+  return Boolean(item.held?.consumed);
 }
 
 /**

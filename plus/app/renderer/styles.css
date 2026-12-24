@@ -2239,6 +2239,14 @@ canvas {
   padding: 8px 10px;
 }
 
+/* The screen's body is a block elsewhere; here a column, so the list is held
+   to its height and scrolls inside it rather than running off the foot. */
+.auto-screen-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 /* The moves and their conditions, on one left edge. */
 .auto-tier {
   flex: none;
@@ -2349,6 +2357,23 @@ canvas {
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: center;
+}
+
+/* The Mega Evolution setting: the form it opens, which is not a handle. */
+.auto-mega-form {
+  cursor: default;
+}
+
+.auto-mega-form:hover {
+  border-color: var(--frame-light);
+}
+
+.auto-mega-stone {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 
 /* How the columns are read, under them. */
@@ -2921,7 +2946,6 @@ canvas {
 }
 .box-detail-title { display: flex; align-items: center; gap: 3px; }
 .box-detail-title .shiny-mark { position: static; }
-.box-preview { display: block; margin: 2px auto; width: 54px; height: 54px; object-fit: contain; }
 .box-detail-stats { display: grid; grid-template-columns: 1fr auto; gap: 1px 6px; margin: 4px 0; }
 .box-detail-stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .box-detail-moves { margin-block: 4px; }
@@ -2944,3 +2968,27 @@ canvas {
   overflow-wrap: anywhere;
   
 }
+
+.nickname-edit {
+  flex: 0 0 auto;
+  align-self: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 2px;
+  border: 1px solid var(--frame);
+  border-radius: 4px;
+  background: var(--paper, #f5f4ec);
+  color: #283449;
+  font: 14px/16px system-ui, sans-serif;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.nickname-edit:focus-visible { outline: 2px solid #3569b4; }
+.pokemon-heading .pokemon-nickname, .box-detail-title strong {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.starter-stage .walker-portrait { max-width: 100%; max-height: 120px; height: auto !important; object-fit: contain; }

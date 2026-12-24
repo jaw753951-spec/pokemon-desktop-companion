@@ -1,3 +1,4 @@
+import { articulateSprite, drawMotionBand, spriteFootprint } from './companion-parts.mjs';
 /**
  * Drawing a Pokémon in battle, with the poses its one picture does not have.
  *
@@ -250,10 +251,14 @@ export class Battler {
    *   facing: 1|-1,
    *   scale?: number,
    *   flip?: boolean,
+   *   articulation?: string|null,
+   *   alignGround?: boolean,
    * }} options
    */
-  constructor({ sprite, x, y, facing, scale = 1, flip = false }) {
+  constructor({ sprite, x, y, facing, scale = 1, flip = false, articulation = null, alignGround = false }) {
     this.sprite = sprite;
+    this.articulation = articulation;
+    this.alignGround = alignGround;
     this.x = x;
     this.y = y;
     this.facing = facing;
@@ -423,6 +428,16 @@ export class Battler {
     return this.poseElapsed >= POSE_DURATION[this.pose];
   }
 
+  /** The battler anchor stays on the platform while the visible sprite meets it. */
+  artPosition(scale) {
+    if (!this.alignGround || !this.sprite) return { x: this.x, y: this.y };
+    const feet = spriteFootprint(this.sprite);
+    const limit = this.sprite.width * 0.12;
+    const side = this.flip ? -1 : 1;
+    const centre = Math.max(-limit, Math.min(limit, feet.center));
+    return { x: this.x - side * centre * scale, y: this.y + feet.gap * scale };
+  }
+
   /**
    * @param {CanvasRenderingContext2D} context
    */
@@ -450,11 +465,25 @@ export class Battler {
     }
     context.translate(-this.x, -this.y);
 
-    this.sprite.draw(context, this.x, this.y, {
-      frame: this.sprite.frameAt(this.elapsed),
-      flip: this.flip,
-      scale: this.scale * transform.scale,
-    });
+    const picture = this.articulation && this.pose !== 'lose'
+      ? articulateSprite(this.sprite, this.articulation, Math.floor(this.elapsed / 135)) : this.sprite;
+    const scale = this.scale * transform.scale;
+    const anchor = this.artPosition(scale);
+    if (picture === this.sprite) {
+      this.sprite.draw(context, anchor.x, anchor.y, {
+        frame: this.sprite.frameAt(this.elapsed), flip: this.flip, scale,
+      });
+    } else {
+      const width = picture.width * scale, height = picture.height * scale;
+      const left = Math.round(anchor.x - width / 2), top = Math.round(anchor.y - height);
+      if (this.flip) {
+        context.translate(left + width, top);
+        context.scale(-1,1);
+        drawMotionBand(context,picture,0,0,picture.width,picture.height,0,0,width,height);
+      } else {
+        drawMotionBand(context,picture,0,0,picture.width,picture.height,left,top,width,height);
+      }
+    }
     context.restore();
 
     if (transform.flash > 0) this.drawFlash(context, transform.flash);
@@ -742,37 +771,51 @@ export class Battler {
    */
   drawTint(context, colour, strength) {
     if (!this.sprite || strength <= 0) return;
-    const sprite = this.sprite;
+    const original = this.sprite;
+    const sprite = this.articulation && this.pose !== 'lose'
+      ? articulateSprite(original, this.articulation, Math.floor(this.elapsed / 135)) : original;
+    const pad = sprite.padY ?? 0;
+    const sourceHeight = sprite.height + 2 * pad;
+    const sourceX = sprite === original ? original.frameAt(this.elapsed) * sprite.width : 0;
     const transform = this.transform();
 
     // The silhouette is coloured on a canvas of its own and then laid over
     // the sprite. Colouring it in place, with \`source-atop\` on the battle's
     // canvas, coloured everything already drawn there too — the backdrop
     // included — so every hit washed the whole screen red.
-    const tint = tintCanvas(sprite.width, sprite.height);
+    const tint = tintCanvas(sprite.width, sourceHeight);
     const paint = /** @type {CanvasRenderingContext2D|null} */ (/** @type {any} */ (tint)?.getContext('2d') ?? null);
     if (!tint || !paint) return;
     paint.globalCompositeOperation = 'copy';
-    paint.drawImage(sprite.image, sprite.frameAt(this.elapsed) * sprite.width, 0, sprite.width, sprite.height, 0, 0, sprite.width, sprite.height);
+    paint.drawImage(sprite.image, sourceX, 0, sprite.width, sourceHeight, 0, 0, sprite.width, sourceHeight);
     paint.globalCompositeOperation = 'source-atop';
     paint.fillStyle = colour;
-    paint.fillRect(0, 0, sprite.width, sprite.height);
+    paint.fillRect(0, 0, sprite.width, sourceHeight);
 
     const scale = this.scale * transform.scale;
     const width = sprite.width * scale;
-    const height = sprite.height * scale;
-    const left = Math.round(this.x - width / 2);
-    const top = Math.round(this.y - height);
+    const height = sourceHeight * scale;
+    const anchor = this.artPosition(scale);
+    const left = Math.round(anchor.x - width / 2);
+    const top = Math.round(anchor.y - sprite.height * scale) - pad * scale;
+    const leaving = this.travel();
 
     context.save();
+    if (this.pose === 'lose' || leaving.clip) {
+      context.beginPath();
+      context.rect(0, 0, context.canvas.width, this.y);
+      context.clip();
+    }
     context.globalAlpha = strength;
-    context.translate(transform.dx * this.facing, transform.dy);
+    context.translate(this.x + transform.dx * this.facing, this.y + transform.dy + leaving.dy);
+    if (transform.rotate) context.rotate(transform.rotate * this.facing);
+    context.translate(-this.x, -this.y);
     if (this.flip) {
       context.translate(left + width, top);
       context.scale(-1, 1);
-      context.drawImage(/** @type {any} */ (tint), 0, 0, sprite.width, sprite.height, 0, 0, width, height);
+      context.drawImage(/** @type {any} */ (tint), 0, 0, sprite.width, sourceHeight, 0, 0, width, height);
     } else {
-      context.drawImage(/** @type {any} */ (tint), 0, 0, sprite.width, sprite.height, left, top, width, height);
+      context.drawImage(/** @type {any} */ (tint), 0, 0, sprite.width, sourceHeight, left, top, width, height);
     }
     context.restore();
   }

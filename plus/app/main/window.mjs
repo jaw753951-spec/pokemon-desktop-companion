@@ -82,7 +82,8 @@ export function createWindow(settings) {
       preload: join(RENDERER_DIR, '..', 'preload', 'bridge.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      devTools: false,
       backgroundThrottling: false,
     },
   });
@@ -105,6 +106,8 @@ export function createWindow(settings) {
   // Nor is it ever resized but by the scale setting.
   current.on('resize', holdSize);
 
+  current.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  current.webContents.on('will-navigate',event=>event.preventDefault());
   current.loadFile(join(RENDERER_DIR, 'index.html'));
   current.on('closed', () => {
     current = null;

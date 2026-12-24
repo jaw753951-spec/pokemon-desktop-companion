@@ -506,3 +506,48 @@ const TRAINER_ITEM_CHANCE = 55 / 1487;
 
 /** The level the leaders' berries stop being Orans, roughly where Emerald's do. */
 const SITRUS_LEVEL = 25;
+
+/**
+ * The Mega forms a species can take with a stone held — both of a Charizard's
+ * — and none for one that needs no stone (Mega Rayquaza).
+ *
+ * @param {number} speciesId
+ * @returns {any[]}
+ */
+export function stoneMegaForms(speciesId) {
+  return (speciesOf(speciesId)?.forms ?? []).filter((form) => form.megaStone);
+}
+
+/**
+ * The species of a type that can Mega Evolve with a stone, legends left out:
+ * who a gym leader of that type puts at the head of a strong party.
+ *
+ * @param {string} type
+ * @returns {number[]}
+ */
+export function megaSpeciesOfType(type) {
+  return Object.values(gameData().species)
+    .filter((entry) => entry.types.includes(type) && !entry.isLegendary && !entry.isMythical && stoneMegaForms(entry.id).length)
+    .map((entry) => entry.id);
+}
+
+/**
+ * Hand a strong trainer's party its Mega Stone: the last Pokémon in it that
+ * can Mega Evolve holds the stone for it, in place of whatever it held — the
+ * ace, whose berry it was: the leaders and the League hand over their ace
+ * alone, so nobody else of theirs holds one. The trainer's ring is the
+ * battle's own (`foeMega`).
+ *
+ * @param {import('../core/rng.mjs').Rng} rng
+ * @param {import('./pokemon.mjs').Pokemon[]} party
+ * @returns {import('./pokemon.mjs').Pokemon|null} who holds it
+ */
+export function giveMegaStone(rng, party) {
+  for (let index = party.length - 1; index >= 0; index--) {
+    const forms = stoneMegaForms(party[index].speciesId);
+    if (!forms.length) continue;
+    party[index].heldItem = rng.pick(forms).megaStone;
+    return party[index];
+  }
+  return null;
+}

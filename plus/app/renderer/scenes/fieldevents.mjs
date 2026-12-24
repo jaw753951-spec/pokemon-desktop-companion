@@ -12,7 +12,7 @@ import { artOf, gameData, itemOf, speciesOf } from '../core/data.mjs';
 import { name as localized, t } from '../core/i18n.mjs';
 import { BALL_TIERS } from '../../shared/ball-tiers.mjs';
 import { alreadyOwned, priceOf } from '../engine/shop.mjs';
-import { capRoster, evolveToLevel, giveTrainerItems, LEADER_PARTY_CAP, rollTrainer, rollWildPokemon, wildLevelDrop } from '../engine/encounter.mjs';
+import { capRoster, evolveToLevel, giveMegaStone, giveTrainerItems, LEADER_PARTY_CAP, megaSpeciesOfType, rollTrainer, rollWildPokemon, stoneMegaForms, wildLevelDrop } from '../engine/encounter.mjs';
 import { createPokemon, levelOf } from '../engine/pokemon.mjs';
 import { isEverydayMedicine, pickFind, shortestSupply, signatureFind } from '../engine/items.mjs';
 import { callingFind, rollRare } from '../engine/rare.mjs';
@@ -1138,6 +1138,12 @@ export function pickLeader(session) {
 }
 
 /**
+ * Badges held from which the leader met next carries a Mega Stone and a ring:
+ * the sixth gym on, whose ace stands at level 54 and over.
+ */
+export const MEGA_LEADER_BADGES = 5;
+
+/**
  * A leader's party: the species they are known for, at the levels of the
  * badge they hold (see `leaderLevels`) — whoever challenges them, as the
  * League is. On the save's first run the first three leaders keep under their
@@ -1155,15 +1161,36 @@ export function leaderParty(session, leader) {
     : // No roster on file: fall back to strong members of the leader's type.
       pickTypeRoster(session, leader.type, LEADER_PARTY_CAP, ceiling);
 
-  const levels = leaderLevels(session.badges.length, species.length);
+  // The last gyms' leaders Mega Evolve their ace: the last of theirs that can
+  // is sent out last, and a party without one takes its ace from the type's
+  // Pokémon that can.
+  const mega = session.badges.length >= MEGA_LEADER_BADGES;
+  if (mega && species.length) {
+    const able = species.map((id) => stoneMegaForms(id).length > 0).lastIndexOf(true);
+    if (able >= 0) species.push(...species.splice(able, 1));
+    else {
+      const choices = megaSpeciesOfType(leader.type).filter((id) => !species.includes(id) && totalStats(speciesOf(id)) <= ceiling);
+      if (choices.length) species[species.length - 1] = session.rng.pick(choices);
+    }
+  }
+
+  // From the third journey on the leaders stand stronger: a level above the
+  // badge's for the first three gyms, two above from the fourth, and better
+  // individual values.
+  const badges = session.badges.length;
+  const hard = session.laterRun;
+  const bonus = hard ? (badges < 3 ? 1 : 2) : 0;
+  const levels = leaderLevels(badges, species.length).map((level) => level + bonus);
   const party = species.map((id, index) => {
     // Grown to its level, unless that takes it over the ceiling: a Magikarp
     // drawn for an early gym stays a Magikarp.
     const grown = evolveToLevel(id, levels[index]);
     const kept = totalStats(speciesOf(grown)) <= ceiling ? grown : id;
-    return createPokemon(session.rng, kept, levels[index], { ivFloor: 10 });
+    return createPokemon(session.rng, kept, levels[index], { ivFloor: hard ? 14 : 10 });
   });
-  return giveTrainerItems(session.rng, party, 'leader');
+  giveTrainerItems(session.rng, party, 'leader');
+  if (mega) giveMegaStone(session.rng, party.slice(-1));
+  return party;
 }
 
 /**

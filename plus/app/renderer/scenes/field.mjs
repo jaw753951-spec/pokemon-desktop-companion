@@ -20,6 +20,8 @@ import {
 import { loadImage, loadSprite } from '../core/assets.mjs';
 import { artOf, gameData, speciesOf, spriteKey } from '../core/data.mjs';
 import { nameOf, walkSteps } from '../engine/pokemon.mjs';
+import { megaStage } from '../render/mega-entrance.mjs';
+import { companionMotion, motionFrame, onFoot } from '../render/companion-motion.mjs';
 
 import { name as localized, t } from '../core/i18n.mjs';
 import { eventModifiers, healAfterBattle, restockBerry } from '../engine/items.mjs';
@@ -62,6 +64,24 @@ const CROSSING_AFTER_BATTLE_MS = 1000;
 /** Field pixels to a step: one tile of the map. */
 const STEP_PX = 16;
 
+/** How much faster than its ordinary walk the feet ever go, however hurried the road. */
+const STEP_PACE = 1.12;
+
+/**
+ * What the road needs to know of a Pokémon to move its picture. A copy, since
+ * a Mega Evolution changes the Pokémon itself.
+ *
+ * @param {{speciesId: number, forme?: string|null}|null} pokemon
+ */
+function lookOf(pokemon) {
+  const species = pokemon ? speciesOf(pokemon.speciesId) : null;
+  return {
+    pokemon: pokemon && { speciesId: pokemon.speciesId, forme: pokemon.forme },
+    motion: companionMotion(pokemon, species),
+    bodyShape: species?.bodyShape,
+  };
+}
+
 /**
  * How long the pointer has to be off the companion before the windows over
  * the road fade out, when the setting asks for it. Half a minute: long enough
@@ -96,7 +116,12 @@ export function fieldScene(session) {
   let loadedAreaKey = '';
   /** Which art is on screen: the species, and which of its two palettes. */
   let loadedSpriteId = '';
+  let companionSpriteId = '';
+  /** What the picture on screen is of, which a Mega Evolution changes before its own is loaded. */
+  let companionLook = lookOf(session.active);
   let offset = 0;
+  /** The road walked at a walking pace, which the steps go by: hurrying along it does not hurry the feet. */
+  let stepDistance = 0;
   /**
    * Set while a battle, the capture screen or the league is on top: those
    * replace the view, so the walk and its timers stop with it.
@@ -195,20 +220,33 @@ export function fieldScene(session) {
       resumeMusic(app);
     }
 
-    const speciesId = spriteKey(session.active);
+    const appearance = session.active;
+    const speciesId = spriteKey(appearance);
     if (speciesId !== loadedSpriteId) {
       loadedSpriteId = speciesId;
       // Its battle picture, drawn at half a battle's size on the road and
       // sized to the Pokémon, so a Wurmple stays ankle-high and a Wailord
       // fills the road.
-      const art = artOf(session.active);
+      const art = artOf(appearance);
+      const look = lookOf(appearance);
       if (art) {
         loadSprite(art.path, art.meta)
           .then((sprite) => {
-            if (loadedSpriteId === speciesId) companion = sprite;
+            if (loadedSpriteId !== speciesId) return;
+            companion = sprite;
+            companionSpriteId = speciesId;
+            companionLook = look;
           })
           .catch(() => {
-            companion = null;
+            if (loadedSpriteId !== speciesId || companion) return;
+            const fallback = artOf(session.active);
+            if (!fallback || fallback.path === art.path) return;
+            return loadSprite(fallback.path, fallback.meta).then((sprite) => {
+              if (loadedSpriteId !== speciesId) return;
+              companion = sprite;
+              companionSpriteId = spriteKey(session.active);
+              companionLook = lookOf(session.active);
+            }).catch(() => {});
           });
       }
     }
@@ -322,12 +360,12 @@ export function fieldScene(session) {
   /**
    * @param {import('../core/app.mjs').App} app
    * @param {{foes: any[], trainer: any|null, leader: any|null}} setup
-   * @param {{outcome: 'won'|'lost'|'fled', defeated: any[]}} result
+   * @param {{outcome: 'won'|'lost'|'fled'|'draw', defeated: any[]}} result
    */
   function finishBattle(app, setup, result) {
     crossingWait = CROSSING_AFTER_BATTLE_MS;
     // Sent away, or gone: nothing was won and nothing lost.
-    if (result.outcome === 'fled') {
+    if (result.outcome === 'fled' || result.outcome === 'draw') {
       patchUp(app);
       restock(app);
       refreshArt(app);
@@ -386,8 +424,10 @@ export function fieldScene(session) {
     // keeps everything the win was worth, and the companion is carried to
     // the next Pokémon Center as after a loss, on one hit point, with nothing
     // paid for it.
+    // It is not topped up from the bag on the way: the Center heals it for
+    // nothing, and a potion spent on the one hit point would be thrown away.
     if (session.active.hp <= 0) session.blackOut();
-    patchUp(app);
+    else patchUp(app);
     restock(app);
     refreshArt(app);
   }
@@ -670,6 +710,7 @@ export function fieldScene(session) {
         // it standing at the side of the doorway instead of in it.
         const stop = events?.stopAt;
         if (stop !== null && stop !== undefined && offset > stop) offset = stop;
+        if (offset > from) stepDistance += Math.min(offset - from, (WALK_SPEED * STEP_PACE * deltaMs) / 1000);
         // A tile of road is a step, the way the games count them.
         if (session.active && offset > from) walkSteps(session.active, (offset - from) / STEP_PX);
       }
@@ -793,16 +834,20 @@ export function fieldScene(session) {
 
     const alpha = events?.actorAlpha ?? 1;
     const shown = Boolean(companion && showActor && !events?.hidesActor && alpha > 0);
-    const moving = !paused && (events?.walking ?? true);
+    const stop = events?.stopAt;
+    const moving = !paused && (events?.walking ?? true) && (stop == null || offset < stop);
     const lift = events?.actorLift ?? null;
     const carried = events?.carried ?? null;
     const scale = actorScale(companion, session.active);
     // Walking, it changes as it covers ground — the hop, the dust; standing,
     // as it bobs, or as whatever it is busy with lifts it.
-    const pose = moving ? `walk${scroll}` : lift !== null ? `lift${lift}` : `bob${idleBob(session.playtime)}`;
+    const pose = moving ? `walk${stepDistance}` : lift !== null ? `lift${lift}` : `bob${idleBob(session.playtime)}`;
+    const { motion } = companionLook;
     const actorKey = [
-      shown ? `${loadedSpriteId}|${scale}|${pose}|${lift ?? ''}|${alpha}` : 'none',
+      onFoot(motion) ? '' : motionFrame(session.playtime),
+      shown ? `${companionSpriteId}|${scale}|${pose}|${lift ?? ''}|${alpha}` : 'none',
       carried ? carried.icon : '',
+      megaStage.hidingCompanion ? 'mega' : '',
     ].join('|');
 
     return {
@@ -822,8 +867,9 @@ export function fieldScene(session) {
           const walk = {
             x: COMPANION_X,
             y: groundY(),
-            distance: scroll,
+            distance: stepDistance,
             moving,
+            ...companionLook,
             // Standing still in front of a berry tree for ten seconds reads as
             // a frozen game; the bob says it is picking.
             lift,
@@ -832,8 +878,8 @@ export function fieldScene(session) {
           };
           // Faded as it steps through a doorway, shadow and all.
           context.globalAlpha *= alpha;
-          drawStepDust(context, walk);
-          // A hop while the road moves, and its standing bob while it does not.
+          if (megaStage.hidingCompanion) return;
+          if (onFoot(motion)) drawStepDust(context, walk);
           drawWalker(context, companion, walk);
         },
       },

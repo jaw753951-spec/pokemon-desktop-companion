@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('pdc', {
     list: () => invoke('saves:list'),
     read: (slot) => invoke('saves:read', slot),
     write: (slot, save) => invoke('saves:write', { slot, save }),
+    ownership: (slot, pokemon, origin, tradeId) => invoke('saves:ownership', { slot, pokemon, origin, tradeId }),
     remove: (slot) => invoke('saves:delete', slot),
   },
   window: {

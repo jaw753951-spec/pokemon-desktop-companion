@@ -111,7 +111,8 @@ export function useItem(session, slug, choice = {}) {
     return { used: true, ok: true, message: t('items.taught', { move: localized(moveOf(move)?.name, move) }) };
   }
 
-  // A legendary's key item changes its shape and stays in the bag.
+  // A key item changes its Pokémon's shape and stays in the bag — an
+  // Oricorio's nectar too, which the games have it drink up.
   if (item.use?.forme) {
     const own = speciesOf(pokemon.speciesId)?.slug ?? '';
     const box = session.box ?? [];
@@ -144,8 +145,6 @@ export function useItem(session, slug, choice = {}) {
       pokemon.rider = joined;
       box[took] = null;
     }
-    // A nectar is drunk; a catalog or a meteorite stays in the bag.
-    if (item.use.consumed) session.removeItem(slug);
     const form = speciesOf(pokemon.speciesId)?.forms?.find((entry) => entry.slug === forme);
     const changed = [
       ...(back ? [t('items.formePartnerBack', { partner: nameOf(back) })] : []),
@@ -1332,24 +1331,21 @@ function emptyMove(pokemon) {
  * A Blue Orb is no use to a Pikachu, and a bag that filled up with seventeen
  * memories and four drives for Pokémon the player never met would be clutter.
  * So those items are only ever found by the Pokémon they are for — and rarely,
- * a tenth of the finds, which is something like one an hour of walking.
+ * on the first run as on any other: one find in fifty for the first of them,
+ * and likelier with each it already has, so that an Oricorio's last nectar does
+ * not take as long as its first. The last odds hold from there on. One that
+ * reaches the top level without them all is not left waiting (see
+ * `signatureFind`).
  */
-export const SIGNATURE_FIND_CHANCE = 0.1;
-
-/**
- * The same on the save's first run, before it has a champion: a third as
- * often, so a forme change or an orb is something the first trip earns
- * slowly rather than a few hours' walking.
- */
-export const FIRST_RUN_SIGNATURE_FIND_CHANCE = 0.03;
+export const SIGNATURE_FIND_CHANCES = [0.02, 0.03, 0.04, 0.05];
 
 /**
  * How often a find is one of a set a Pokémon collects a type at a time —
  * Arceus's plates, Silvally's memories, Genesect's drives — once the save has
- * a champion: three times the one-off items' odds. Seventeen plates at the
+ * a champion: several times the one-off items' odds. Seventeen plates at the
  * rate of one orb took the best part of a day's walking to gather, and each is
  * only one type of the many the Pokémon is meant to switch between. The first
- * run keeps the one-off items' slow rate for these too.
+ * run keeps the one-off items' rate for these too.
  */
 export const COLLECTION_FIND_CHANCE = 0.3;
 
@@ -1358,6 +1354,10 @@ let signature = /** @type {Map<string, string[]>|null} */ (null);
 
 /**
  * The legendary's own item an item find turns out to be, if it does.
+ *
+ * At the top level it always does, until there is none left to find: a
+ * Pokémon that has grown all it can is given what it is still missing, one
+ * find at a time, rather than walking on for the sake of the dice.
  *
  * @param {import('./session.mjs').Session} session
  * @returns {string|null}
@@ -1373,14 +1373,16 @@ export function signatureFind(session) {
   const evolvesBy = (species?.evolutions ?? [])
     .flatMap((evolution) => [evolution.item, evolution.heldItem])
     .filter((item) => item && !ordinary.has(item));
-  const wanted = [
+  const own = [
     ...[...signature].filter(([, owners]) => owners.includes(slug)).map(([item]) => item),
     ...evolvesBy,
-  ].filter((item, index, all) => all.indexOf(item) === index && itemOf(item) && !held.has(item) && session.countOf(item) === 0);
-  const chance = session.firstRun
-    ? FIRST_RUN_SIGNATURE_FIND_CHANCE
-    : (wanted.some(collectedByType) ? COLLECTION_FIND_CHANCE : SIGNATURE_FIND_CHANCE);
-  if (!wanted.length || !session.rng.chance(chance)) return null;
+  ].filter((item, index, all) => all.indexOf(item) === index && itemOf(item));
+  const wanted = own.filter((item) => !held.has(item) && session.countOf(item) === 0);
+  if (!wanted.length) return null;
+  const chance = !session.firstRun && wanted.some(collectedByType)
+    ? COLLECTION_FIND_CHANCE
+    : SIGNATURE_FIND_CHANCES[Math.min(own.length - wanted.length, SIGNATURE_FIND_CHANCES.length - 1)];
+  if (levelOf(session.active) < MAX_LEVEL && !session.rng.chance(chance)) return null;
   return session.rng.pick(wanted);
 }
 
@@ -1492,6 +1494,7 @@ export function shedAfterEvolving(session, fromSpeciesId, evolved) {
   shell.ivs = { ...evolved.ivs };
   shell.nature = evolved.nature;
   if (!session.storeInBox(shell)) return null;
+  session.recordAcquisition(shell,'shed');
   session.removeItem('poke-ball');
   return shell;
 }

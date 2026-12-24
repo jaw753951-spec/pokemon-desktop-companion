@@ -70,6 +70,9 @@ import {
  *   whatever the battle has changed it into inside one, let go of after
  * @property {number} [evolutionStopped] the level it was stopped from evolving
  *   at, which it is not asked again until it has left behind
+ * @property {boolean} [megaRing] a friend's Pokémon brought to a battle
+ *   between friends with its trainer's Mega Ring
+ * @property {{id: string}} [ownership] the record of how it was obtained
  */
 
 /**
@@ -542,14 +545,26 @@ export function statsOf(pokemon, forme = pokemon.forme) {
 export const maxHp = (pokemon) => statsOf(pokemon).hp;
 
 /**
- * What a Pokémon is called on screen: the name it was given, or its species'.
+ * A name as it may be given: control and direction characters taken out,
+ * trimmed, and cut at forty characters.
  *
- * @param {Pokemon|null|undefined} pokemon
+ * @param {unknown} value
  * @returns {string}
  */
+export function normalizedNickname(value) {
+  if (typeof value !== 'string') return '';
+  const clean = value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  let result = '';
+  for (const char of clean) {
+    if (result.length + char.length > 40) break;
+    result += char;
+  }
+  return result;
+}
+
 export function nameOf(pokemon) {
   if (!pokemon) return '';
-  return pokemon.nickname || localized(speciesOf(pokemon.speciesId)?.name, '');
+  return normalizedNickname(pokemon.nickname) || localized(speciesOf(pokemon.speciesId)?.name, '');
 }
 
 /**

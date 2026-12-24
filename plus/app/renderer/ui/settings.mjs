@@ -8,7 +8,8 @@
 import { appControl, saves, settings as settingsApi } from '../core/bridge.mjs';
 import { button, el, scrollable, setChildren } from '../core/dom.mjs';
 import { gameData } from '../core/data.mjs';
-import { languages, t } from '../core/i18n.mjs';
+import { languages, name as localized, t } from '../core/i18n.mjs';
+import { megaSpriteCredits, megaSpriteProject } from './mega-sprite-credits.mjs';
 import { confirm } from './dialog.mjs';
 
 /**
@@ -106,7 +107,12 @@ export function settingsScene({ onClose, onSaveAndExit, onSaveAndQuit }) {
 async function leave(app, question, act) {
   app.audio.blip('select');
   if (!(await confirm(app, question, { danger: true }))) return;
-  await act();
+  try {
+    await act();
+  } catch (error) {
+    console.error(error);
+    app.toast(t('save.retry'), 4000);
+  }
 }
 
 /**
@@ -278,12 +284,27 @@ const DATA_CREDITS = [
  */
 function creditRows() {
   const { sprites, custom, trainers } = gameData().credits ?? {};
-  if (!sprites && !custom) return [el('p.meta', { text: t('credits.none') })];
   /** @param {string} label @param {string} value */
   const row = (label, value) => el('p.meta', { text: `${t(label)}: ${value}` });
   /** @param {string} url */
   const link = (url) => el('p.meta.credits-url', { text: `${t('credits.source')}: ${url}` });
+  const selectableSource = (address) => el('p.meta.credits-url', { text: address, style: { userSelect: 'text' } });
+  // The form's own name in the chosen language, from the game's data.
+  const megaForms = new Map(Object.values(gameData().species ?? {}).flatMap((entry) => entry.forms ?? [])
+    .filter((form) => form.megaStone || form.megaMove).map((form) => [form.name?.en, form.name]));
+  const megaFormName = (name) => localized(megaForms.get(name.en) ?? name, name.en);
+  const megaCredits = el('details', {}, [
+    el('summary.section-title', { text: t('mega.credits') }),
+    el('p.credits-entry', { text: megaSpriteProject.name }),
+    selectableSource(megaSpriteProject.url),
+    ...megaSpriteCredits.map((entry) => el('details', {}, [
+      el('summary.credits-entry', { text: megaFormName(entry.name) + ' · ' + entry.artist }),
+      ...entry.variants.map(variant => el('p.meta', { text: localized(variant, variant.en) })),
+      ...entry.urls.map(selectableSource),
+    ])),
+  ]);
   return [
+    megaCredits,
     ...(sprites
       ? [
           el('div.section-title', { text: t('credits.sprites') }),
@@ -347,6 +368,7 @@ export async function saveAndQuit(app) {
     await appControl.quit();
     return;
   }
+  await session.readyOwnership();
   await appControl.quit(session.slot, session.toSave());
 }
 

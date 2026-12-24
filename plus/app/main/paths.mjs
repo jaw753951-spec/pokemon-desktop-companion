@@ -27,15 +27,33 @@ export const DATA_DIR = join(resolve('data'), 'generated');
 export const AUTHORED_DIR = join(resolve('data'), 'authored');
 export const RENDERER_DIR = join(REPO_ROOT, 'app', 'renderer');
 
-// A second process gets its own Electron instance lock and save directory.
-export const TEST_PROFILE = process.argv.includes('--pdc-profile=2');
-if (TEST_PROFILE) {
+// Up to two windows run at once, for playing with a friend on one PC: each is
+// a process of its own, with its own Electron instance lock and save
+// directory. A launch takes the first window's place — the usual save — when
+// it is free, and the second's, a profile of its own, when it is not; with
+// both taken it opens nothing (see main.mjs). `--pdc-profile=2` asks for the
+// second place outright, as the old two-window shortcut did.
+//
+// The lock is keyed on the userData directory, so the second place is tried
+// after moving userData into its folder. A launch that finds the first place
+// taken tells that window it is only passing through (`probe`), so the
+// window does not jump to the front as the second one opens.
+const askedForSecond = process.argv.includes('--pdc-profile=2');
+let slot = 0;
+if (!askedForSecond && app.requestSingleInstanceLock({ pdc: 'probe' })) slot = 1;
+else {
   const directory = join(app.getPath('userData'), 'test-profile-2');
   mkdirSync(directory, { recursive: true });
   app.setPath('userData', directory);
+  if (app.requestSingleInstanceLock({ pdc: 'open' })) slot = 2;
 }
+/** Which window this process is: 1, 2, or 0 when both were already open. */
+export const WINDOW_SLOT = slot;
+/** Whether this is the second window, with the second profile's save. */
+export const TEST_PROFILE = slot === 2;
 
 /** Per-user state: settings and save slots. Never inside the app bundle. */
 export const USER_DIR = app.getPath('userData');
-export const SAVE_DIR = join(USER_DIR, 'saves');
+export const LEGACY_SAVE_DIR = join(USER_DIR, 'saves');
+export const SAVE_DIR = join(USER_DIR, 'saves-plus-2');
 export const SETTINGS_FILE = join(USER_DIR, 'settings.json');

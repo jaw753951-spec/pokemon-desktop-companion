@@ -101,11 +101,12 @@ export function statHexagon({ base, actual, effort = {} }) {
  * all 252 it can take wears a small gold star beside its name.
  *
  * @param {Record<string, number>} actual
- * @param {{hp: number, nature?: {increased?: string|null, decreased?: string|null}|null, evs?: Record<string, number>}} standing
- *   the Pokémon's current HP, its nature and its effort
+ * @param {{hp: number, nature?: {increased?: string|null, decreased?: string|null}|null, evs?: Record<string, number>, before?: Record<string, number>}} standing
+ *   the Pokémon's current HP, its nature and its effort, and `before` the
+ *   stats it had before a transformation, to mark what changed
  * @returns {HTMLElement}
  */
-export function statTable(actual, { hp, nature, evs = {} }) {
+export function statTable(actual, { hp, nature, evs = {}, before = actual }) {
   const table = document.createElement('div');
   table.className = 'stat-table';
   // A neutral nature raises and lowers the same stat, which is no change.
@@ -132,6 +133,16 @@ export function statTable(actual, { hp, nature, evs = {} }) {
     value.className = 'stat-value';
     value.textContent = stat === 'hp' ? `${Math.max(0, Math.round(hp))}/${actual.hp ?? 0}` : String(actual[stat] ?? 0);
 
+    const delta = (actual[stat] ?? 0) - (before[stat] ?? 0);
+    if (stat !== 'hp' && delta > 0) {
+      value.textContent = String(before[stat] ?? 0);
+      const bonus = document.createElement('span');
+      bonus.style.color = '#1764c3';
+      bonus.style.fontWeight = 'bold';
+      bonus.textContent = ' +' + delta;
+      bonus.title = '합계 ' + actual[stat];
+      value.append(bonus);
+    }
     row.append(label, value);
     table.append(row);
   }

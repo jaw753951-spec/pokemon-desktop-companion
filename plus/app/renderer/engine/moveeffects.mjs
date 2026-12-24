@@ -204,7 +204,7 @@ const POWER = {
   'wake-up-slap': (battle, user, target, move) => move.power * (target.pokemon.status === 'slp' ? 2 : 1),
   'smelling-salts': (battle, user, target, move) => move.power * (target.pokemon.status === 'par' ? 2 : 1),
   'knock-off': (battle, user, target, move) => move.power * (removableItem(battle, target) ? 1.5 : 1),
-  'weather-ball': (battle, user, target, move) => move.power * (battle.weatherFor(user) ? 2 : 1),
+  'weather-ball': (battle, user, target, move) => move.power * (battle.moveWeather(user) ? 2 : 1),
   'terrain-pulse': (battle, user, target, move) => move.power * (battle.field.terrain && battle.grounded(user) ? 2 : 1),
   'rising-voltage': (battle, user, target, move) =>
     move.power * (battle.field.terrain === TERRAIN.ELECTRIC && battle.grounded(target) ? 2 : 1),
@@ -214,8 +214,8 @@ const POWER = {
     move.power * (battle.field.terrain === TERRAIN.MISTY && battle.grounded(user) ? 1.5 : 1),
   psyblade: (battle, user, target, move) => move.power * (battle.field.terrain === TERRAIN.ELECTRIC ? 1.5 : 1),
   'grav-apple': (battle, user, target, move) => move.power * (battle.field.gravity > 0 ? 1.5 : 1),
-  'solar-beam': (battle, user, target, move) => move.power * (weakensSolar(battle.weatherFor(user)) ? 0.5 : 1),
-  'solar-blade': (battle, user, target, move) => move.power * (weakensSolar(battle.weatherFor(user)) ? 0.5 : 1),
+  'solar-beam': (battle, user, target, move) => move.power * (weakensSolar(battle.moveWeather(user)) ? 0.5 : 1),
+  'solar-blade': (battle, user, target, move) => move.power * (weakensSolar(battle.moveWeather(user)) ? 0.5 : 1),
   'echoed-voice': (battle, user) => Math.min(200, 40 * (1 + (battle.field.echoes ?? 0))),
   'fury-cutter': (battle, user) => Math.min(160, 40 * 2 ** Math.max(0, user.repeats)),
   rollout: (battle, user) => rolloutPower(user),
@@ -223,7 +223,7 @@ const POWER = {
   'spit-up': (battle, user) => 100 * (user.volatile.stockpile ?? 0),
   'beat-up': (battle, user) => beatUpPower(user.pokemon),
   'last-respects': (battle, user, target, move) => move.power,
-  fling: (battle, user) => itemOf(user.pokemon.heldItem ?? '')?.flingPower ?? 0,
+  fling: (battle, user) => flingPower(itemOf(user.pokemon.heldItem ?? '')),
   'natural-gift': (battle, user) => itemOf(user.pokemon.heldItem ?? '')?.naturalGift?.power ?? 0,
   present: (battle, user) => user.marks.present ?? 40,
 };
@@ -258,8 +258,9 @@ const positiveStages = (combatant) =>
 const weakensSolar = (weather) => weather === WEATHER.RAIN || weather === WEATHER.SANDSTORM || snowing(weather);
 
 /**
- * The item a Knock Off can take: anything but what a Pokémon's shape depends
- * on — a mask, a plate, an orb — and nothing from a Sticky Hold.
+ * The item a Knock Off hits harder for: anything but what a Pokémon's shape
+ * depends on — a mask, a plate, an orb. A Sticky Hold keeps the item from
+ * being taken (`keepsItem`), and the hit is the harder one all the same.
  *
  * @param {any} battle
  * @param {any} target
@@ -284,7 +285,7 @@ export function removableItem(battle, target) {
 export function variableType(battle, user, move) {
   const slug = battle.slugOf(move);
   if (slug === 'weather-ball') {
-    const weather = battle.weatherFor(user);
+    const weather = battle.moveWeather(user);
     return { sun: 'fire', rain: 'water', sandstorm: 'rock', hail: 'ice', snow: 'ice' }[weather ?? ''] ?? null;
   }
   if (slug === 'terrain-pulse' && battle.grounded(user)) {
@@ -434,7 +435,15 @@ function canFling(battle, user, slug) {
   const item = itemOf(user.pokemon.heldItem ?? '');
   if (!item || battle.bindsItem(user, user.pokemon.heldItem)) return false;
   if (battle.abilityOf(user)?.klutz || battle.field.magicRoom > 0) return false;
-  return slug === 'fling' ? (item.flingPower ?? 0) > 0 : Boolean(item.naturalGift);
+  return slug === 'fling' ? flingPower(item) > 0 : Boolean(item.naturalGift);
+}
+
+/** What every Mega Stone hits for when it is thrown; the item data leaves it out. */
+const MEGA_STONE_FLING = 80;
+
+/** @param {any} item */
+function flingPower(item) {
+  return item?.flingPower ?? (item?.megaSpecies ? MEGA_STONE_FLING : 0);
 }
 
 /** The items that hand over a condition of their own when a Fling throws them. */
@@ -914,7 +923,7 @@ export const STATUS_MOVES = {
   // Every held item on the field, eaten away — here, the one across.
   'corrosive-gas': ({ battle, user, target }) => {
     const slug = removableItem(battle, target);
-    if (!slug) return false;
+    if (!slug || battle.abilityOf(target, user)?.keepsItem) return false;
     target.pokemon.heldItem = null;
     battle.say(user, 'move.corrosiveGas', { item: slug });
     battle.settleHeldFormes([]);
@@ -923,7 +932,7 @@ export const STATUS_MOVES = {
   // The user's item, handed across to a target with empty hands.
   bestow: ({ battle, user, target }) => {
     const slug = user.pokemon.heldItem;
-    if (!slug || target.pokemon.heldItem || battle.bindsItem(user, slug)) return false;
+    if (!slug || target.pokemon.heldItem || battle.bindsItem(user, slug) || battle.bindsItem(target, slug)) return false;
     user.pokemon.heldItem = null;
     target.pokemon.heldItem = slug;
     battle.say(target, 'move.bestow', { item: slug });
@@ -1105,7 +1114,9 @@ function swapItems(battle, user, target, log) {
   const mine = user.pokemon.heldItem;
   const theirs = target.pokemon.heldItem;
   if (!mine && !theirs) return false;
-  if ((mine && battle.bindsItem(user, mine)) || (theirs && battle.bindsItem(target, theirs))) return false;
+  // An item bound to either of them neither leaves it nor comes to it: a
+  // Charizardite cannot be swapped off a Charizard, or onto one.
+  for (const slug of [mine, theirs]) if (battle.bindsItem(user, slug) || battle.bindsItem(target, slug)) return false;
   if (battle.abilityOf(target, user)?.keepsItem && theirs) return false;
   user.pokemon.heldItem = theirs ?? null;
   target.pokemon.heldItem = mine ?? null;
@@ -1199,7 +1210,7 @@ export const AFTER_HIT = {
   },
   'knock-off': ({ battle, user, target }) => {
     const slug = removableItem(battle, target);
-    if (!slug) return;
+    if (!slug || battle.abilityOf(target, user)?.keepsItem) return;
     target.pokemon.heldItem = null;
     target.marks.knockedOff = slug;
     battle.say(user, 'move.knockOff', { item: slug });
@@ -1209,10 +1220,10 @@ export const AFTER_HIT = {
   covet: ({ battle, user, target, log }) => battle.stealItem(user, target, log),
   pluck: ({ battle, user, target, log }) => battle.stealBerry(user, target, log),
   'bug-bite': ({ battle, user, target, log }) => battle.stealBerry(user, target, log),
-  incinerate: ({ battle, target }) => {
+  incinerate: ({ battle, user, target }) => {
     const item = itemOf(target.pokemon.heldItem ?? '');
     if (!item || !(item.pocket === 'berries' || item.held?.on === 'gem')) return;
-    if (battle.abilityOf(target)?.keepsItem) return;
+    if (battle.abilityOf(target, user)?.keepsItem) return;
     battle.say(target, 'move.incinerate', { item: target.pokemon.heldItem });
     target.pokemon.heldItem = null;
   },

@@ -1,22 +1,26 @@
 /**
  * Application entry point.
  *
- * A single always-on-top companion window; a second launch focuses the first
- * rather than opening another pet.
+ * An always-on-top companion window. A second launch opens a second window,
+ * with a save of its own, for playing with a friend on one PC; a third opens
+ * nothing and brings the second forward (see `WINDOW_SLOT`).
  */
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, dialog } from 'electron';
 
 import { registerHandlers, registerProtocolHandler, registerProtocolScheme } from './ipc.mjs';
-import { cleanTemporaryFiles } from './save.mjs';
+import { WINDOW_SLOT } from './paths.mjs';
+import { cleanTemporaryFiles, prepareSaveDirectory } from './save.mjs';
 import { loadSettings } from './settings.mjs';
 import { createWindow, getWindow } from './window.mjs';
 
 registerProtocolScheme();
 
-if (!app.requestSingleInstanceLock()) {
+if (!WINDOW_SLOT) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, _argv, _directory, data) => {
+    // A launch passing by on its way to the second window's place.
+    if (/** @type {any} */ (data)?.pdc === 'probe') return;
     const window = getWindow();
     if (window) {
       window.show();
@@ -26,6 +30,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     registerProtocolHandler();
+    await prepareSaveDirectory();
     registerHandlers();
     await cleanTemporaryFiles();
     createWindow(await loadSettings());
@@ -33,6 +38,10 @@ if (!app.requestSingleInstanceLock()) {
     app.on('activate', async () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow(await loadSettings());
     });
+  }).catch(error=>{
+    console.error(error);
+    dialog.showErrorBox('Pokémon Desktop Companion', '저장 폴더를 준비하지 못했습니다. / Could not prepare the save directory.');
+    app.quit();
   });
 
   // The companion is the whole app: closing its window ends the session on

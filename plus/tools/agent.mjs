@@ -1,7 +1,7 @@
 // Scratch Electron entry: boots the "plus" build's main modules with a throwaway
 // userData, opens one game window and a 127.0.0.1 control port for a driver.
 //   electron agent.mjs --app <extracted asar dir> --user <dir> --port 9301 --x 0 --y 0 [--pdc-profile=2]
-import { app } from 'electron';
+import { app , nativeImage } from 'electron';
 import http from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,7 +37,10 @@ app.whenReady().then(async () => {
   screen.getDisplayMatching = () => fake;
   screen.getDisplayNearestPoint = () => fake;
   registerProtocolHandler();
+  const saveModule = await mod('save.mjs');
+  if (saveModule.prepareSaveDirectory) await saveModule.prepareSaveDirectory();
   registerHandlers();
+  if (saveModule.cleanTemporaryFiles) await saveModule.cleanTemporaryFiles();
   // Kept off every display and out of the taskbar: tests never show on the user's screen.
   const win = createWindow({ ...(await loadSettings()), scale: 2, windowX: -6000 + X, windowY: -3000 + Y });
   win.setSkipTaskbar(true);
@@ -55,9 +58,57 @@ app.whenReady().then(async () => {
       if (u.pathname === '/eval') {
         out = await win.webContents.executeJavaScript(`(async () => { ${body} })()`, true);
       } else if (u.pathname === '/shot') {
-        const img = await win.webContents.capturePage();
+        let img = await win.webContents.capturePage();
+        // Views laid over the page (the friend's screen) are not in the page's
+        // picture: put them in, as the player sees them.
+        const views = win.contentView.children.filter(v => v.webContents && v.webContents !== win.webContents && (v.getVisible?.() ?? true));
+        if (views.length) {
+          const { width: W, height: H } = img.getSize();
+          const [cw] = win.getContentSize();
+          const k = W / cw;
+          const base = Buffer.from(img.toBitmap());
+          for (const v of views) {
+            const b = v.getBounds();
+            let vi;
+            try { vi = await v.webContents.capturePage(); if (vi.isEmpty()) throw 0; }
+            catch { vi = nativeImage.createFromDataURL(await v.webContents.executeJavaScript('document.getElementById("c").toDataURL()')); }
+            if (vi.isEmpty()) continue;
+            const { width: vw, height: vh } = vi.getSize();
+            const vb = vi.toBitmap();
+            const dw = Math.round(b.width * k), dh = Math.round(b.height * k);
+            for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
+              const tx = Math.round(b.x * k) + x, ty = Math.round(b.y * k) + y;
+              if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
+              const si = (Math.floor(y * vh / dh) * vw + Math.floor(x * vw / dw)) * 4, di = (ty * W + tx) * 4;
+              const al = vb[si + 3] / 255;
+              for (let c = 0; c < 3; c++) base[di + c] = Math.round(vb[si + c] * al + base[di + c] * (1 - al));
+            }
+          }
+          img = nativeImage.createFromBitmap(base, { width: W, height: H });
+        }
         writeFileSync(u.searchParams.get('file'), img.toPNG());
         out = img.getSize();
+      } else if (u.pathname === '/burst') {
+        // Wait for a battle line, then take n pictures gap ms apart.
+        const until = new RegExp(u.searchParams.get('until') ?? '.');
+        for (let i = 0; i < 1500; i++) {
+          const text = await win.webContents.executeJavaScript('document.querySelector(".battle-message")?.textContent ?? ""');
+          if (until.test(text)) break;
+          await new Promise(r => setTimeout(r, 5));
+        }
+        const n = Number(u.searchParams.get('n') ?? 8), gap = Number(u.searchParams.get('gap') ?? 100);
+        const imgs = [];
+        for (let i = 0; i < n; i++) { const t0 = Date.now(); imgs.push(await win.webContents.capturePage()); await new Promise(r => setTimeout(r, Math.max(0, gap - (Date.now() - t0)))); }
+        imgs.forEach((img, i) => writeFileSync(u.searchParams.get('file') + '-' + i + '.png', img.toPNG()));
+        out = imgs.length;
+      } else if (u.pathname === '/viewshot') {
+        const v = win.contentView.children.find(v => v.webContents && v.webContents !== win.webContents);
+        if (!v) out = 'no view';
+        else {
+          const vi = nativeImage.createFromDataURL(await v.webContents.executeJavaScript('document.getElementById("c").toDataURL()'));
+          writeFileSync(u.searchParams.get('file'), vi.toPNG());
+          out = { size: vi.getSize(), bounds: v.getBounds(), visible: v.getVisible?.() };
+        }
       } else if (u.pathname === '/errors') {
         out = fails;
       } else if (u.pathname === '/bounds') {

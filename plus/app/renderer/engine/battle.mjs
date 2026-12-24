@@ -11,7 +11,7 @@ import { COMPANION_DAMAGE_TAKEN, COMPANION_WEAKNESS, FIRST_RUN_EXPERIENCE_BONUS,
 import { gameData, itemOf, moveHasFlag as hasFlag, moveOf, speciesOf, typeEffectiveness } from '../core/data.mjs';
 import { ABILITIES, abilityName, afterBattle, auraMultiplier, hasSecondary } from './abilities.mjs';
 import { chooseFoeMove } from './foeai.mjs';
-import { formeFor, heldForme, SIGNATURE_MOVES, signatureType, standingForme, START_FORMES } from './forms.mjs';
+import { formeFor, megaFormeFor, megaStoneUsed, heldForme, SIGNATURE_MOVES, signatureType, standingForme, START_FORMES } from './forms.mjs';
 import {
   AFTER_HIT,
   SECONDARY_AFTER_HIT,
@@ -71,10 +71,17 @@ import {
   VOLATILE,
 } from './volatile.mjs';
 import { clearStatus, gainFromDefeat, levelOf, maxHp, statsOf } from './pokemon.mjs';
-import { stageMultiplier } from './stats.mjs';
+import { experienceForLevel, stageMultiplier } from './stats.mjs';
 
 /** In a battle between friends, a turn's choice from here up is a move slot. */
 export const FRIENDLY_MOVE = 100;
+/** From here up, a move slot used after Mega Evolving first. */
+export const FRIENDLY_MEGA = 200;
+/** Mega Evolve, then attack as the auto-battle would. */
+export const FRIENDLY_MEGA_AUTO = 299;
+
+/** What the auto-battle's Mega Evolution waits for when the player has not said. */
+export const DEFAULT_MEGA_CONDITION = 'battleStart';
 
 /**
  * @typedef {Object} Combatant
@@ -339,14 +346,18 @@ export class Battle {
    *     throw: (slug: string, pokemon: import('./pokemon.mjs').Pokemon, choice?: {move?: number}) => boolean,
    *   }|null,
    *   trainerBattle?: boolean,
+   *   leagueRound?: boolean,
    *   weather?: string|null,
    *   environment?: string|null,
    *   firstRun?: boolean,
    *   experienceBonus?: number,
+   *   friendlyMega?: boolean,
+   *   megaRing?: boolean,
+   *   foeMega?: boolean,
    * }} options `experienceBonus` multiplies the experience every knock-out
    *   pays, as a run of losses has it do for a while (see `COMEBACK`)
    */
-  constructor({ rng, player, foes, policy, items = null, trainerBattle = false, weather = null, environment = null, firstRun = false, experienceBonus = 1 }) {
+  constructor({ rng, player, foes, policy, items = null, trainerBattle = false, weather = null, environment = null, firstRun = false, experienceBonus = 1, friendlyMega = false, leagueRound = false, megaRing = false, foeMega = false }) {
     /**
      * What the player's Pokémon came in holding, for the battle to hand back
      * once it is over. Read before anything else here: walking in can spend
@@ -385,11 +396,25 @@ export class Battle {
      */
     this.seenMoves = new Set();
 
+    /** A battle between friends, where each side's Pokémon carry their trainer's Mega Ring. */
+    this.friendlyMega = friendlyMega;
+    this.leagueRound = leagueRound;
+    /** Whether the companion's trainer has a Mega Ring in the bag. */
+    this.megaRing = megaRing;
+    /**
+     * Whether the trainer across the field has one — a gym leader or one of
+     * the League — and Mega Evolves the first of theirs holding a stone.
+     */
+    this.foeMega = foeMega;
+    /** One Mega Evolution a side, a battle. */
+    this.megaUsed = { player: false, foe: false };
     this.player = makeCombatant(player, 'player');
     /** How many the other side brought, for counting the ones that have gone down. */
     this.foeCount = foes.length;
     this.foeQueue = foes.map((foe) => makeCombatant(foe, 'foe'));
     this.foe = this.foeQueue.shift() ?? null;
+    /** The trainer's party in the order it was handed over, which an Illusion reads its disguise off. */
+    this.foeParty = this.foe ? [this.foe, ...this.foeQueue] : [];
 
     this.turn = 0;
     /** Whether a Dancer is dancing along, so it does not answer itself. */
@@ -397,7 +422,7 @@ export class Battle {
     /**
      * `fled` is a wild Pokémon gone before it was beaten; `escaped` the
      * companion gone before it was.
-     * @type {'ongoing'|'won'|'lost'|'fled'|'escaped'}
+     * @type {'ongoing'|'won'|'lost'|'fled'|'escaped'|'draw'}
      */
     this.outcome = 'ongoing';
     /**
@@ -468,6 +493,7 @@ export class Battle {
 
     // Whatever the weather on the field already says about the shape it
     // arrives in — a Forecast walks in as rain or snow made it.
+    const shapeAt = log.length;
     this.applyForme(combatant, {
       ...this.formeState(combatant),
       // A Disguise is whole the moment it walks in: the marks a battle
@@ -476,11 +502,27 @@ export class Battle {
       broken: false,
       usedMove: null,
     }, log);
+    this.wearIllusion(combatant, log);
+    // A Palafin back from the ball as a hero says whose doing it is.
+    if (combatant.marks.hero && log.length > shapeAt) {
+      log.splice(shapeAt, 0, { kind: 'ability', side: combatant.side, data: { ability: 'zero-to-hero' } });
+    }
 
     // An Air Balloon says so as its holder comes out, as the games show it —
     // which is what puts it on the screen rather than up its holder's sleeve.
     if (this.onBalloon(combatant)) log.push({ kind: 'message', side: combatant.side, data: { key: 'item.balloon.float' } });
+    this.startAbility(combatant, log);
+  }
 
+  /**
+   * What an ability does the moment its holder is out — or the moment it has
+   * one: a Mega Evolution brings a new ability straight into play.
+   *
+   * @param {Combatant} combatant
+   * @param {LogEntry[]} log
+   */
+  startAbility(combatant, log) {
+    const other = combatant === this.player ? this.foe : this.player;
     const ability = this.abilityOf(combatant);
     if (!ability?.start || !other) return;
 
@@ -583,6 +625,18 @@ export class Battle {
     }
     if (forCombatant && heldShield(forCombatant.pokemon, 'weatherEffects')) return null;
     return this.field.weather;
+  }
+
+  /**
+   * The weather a combatant's own moves are used under: the field's, or a
+   * harsh sun wherever a Mega Sol is — which no Cloud Nine reaches, since the
+   * sky itself has not changed.
+   *
+   * @param {Combatant} combatant
+   */
+  moveWeather(combatant) {
+    if (combatant && this.abilityOf(combatant)?.megaSol) return WEATHER.SUN;
+    return this.weatherFor(combatant);
   }
 
   /**
@@ -822,8 +876,9 @@ export class Battle {
   }
 
   /**
-   * Whether an item is part of its holder's shape — a mask, a plate, an orb —
-   * and so cannot be knocked off, stolen or swapped.
+   * Whether an item is part of a Pokémon's shape — a mask, a plate, an orb,
+   * the Mega Stone of its species — and so cannot be knocked off, stolen or
+   * swapped away from it, nor handed to it by a move or an ability.
    *
    * @param {Combatant} combatant
    * @param {string|null} slug
@@ -832,6 +887,8 @@ export class Battle {
     if (!slug) return false;
     const holder = { ...combatant.pokemon, heldItem: slug };
     if (heldForme(holder)) return true;
+    // A Mega Stone stays with a Pokémon that can Mega Evolve with it.
+    if ((speciesOf(combatant.pokemon.speciesId)?.forms ?? []).some((form) => form.megaStone === slug)) return true;
     const species = speciesOf(combatant.pokemon.speciesId)?.slug ?? '';
     return Boolean(START_FORMES.get(species)?.has(slug));
   }
@@ -889,7 +946,8 @@ export class Battle {
   }
 
   /**
-   * Take the target's item for the user, as a Thief does.
+   * Take the target's item for the user, as a Thief, a Magician or a
+   * Pickpocket does.
    *
    * @param {Combatant} user
    * @param {Combatant} target
@@ -1043,8 +1101,11 @@ export class Battle {
    * @returns {boolean}
    */
   forceOut(user, target, log) {
-    if (target.pokemon.hp <= 0 || user.pokemon.hp <= 0 || target.side !== 'foe') return false;
+    if (target.pokemon.hp <= 0 || user.pokemon.hp <= 0) return false;
+    // The host's side of a battle between friends has a party to swap in.
+    if (target.side !== 'foe' && !this.friendlyPlayers) return false;
     if (target.volatile.ingrain || this.abilityOf(target, user)?.suctionCups) return false;
+    if (target.side !== 'foe') return this.switchPlayer(log, { random: true, dragged: true });
     if (this.trainerBattle) return this.switchFoe(log, { random: true, dragged: true });
     this.say(target, 'move.blownAway');
     this.finish('fled', log);
@@ -1059,7 +1120,9 @@ export class Battle {
    * @param {LogEntry[]} log
    */
   pivot(user, log) {
-    if (user.side !== 'foe' || !this.trainerBattle || user.pokemon.hp <= 0 || !this.running) return false;
+    if (user.pokemon.hp <= 0 || !this.running) return false;
+    if (user.side !== 'foe') return this.switchPlayer(log);
+    if (!this.trainerBattle) return false;
     return this.switchFoe(log);
   }
 
@@ -1137,6 +1200,51 @@ export class Battle {
   }
 
   /**
+   * The same for the host's side of a battle between friends: the next of
+   * its party still standing, or one at random when it was dragged out. The
+   * companion of any other battle has nobody to swap in.
+   *
+   * @param {LogEntry[]} log
+   * @param {{random?: boolean, dragged?: boolean}} [options]
+   * @returns {boolean}
+   */
+  switchPlayer(log, options = {}) {
+    const waiting = (this.friendlyPlayers ?? []).filter((combatant) => combatant !== this.player && combatant.pokemon.hp > 0);
+    if (!waiting.length || !this.player) return false;
+    const next = options.random ? this.rng.pick(waiting) : waiting[0];
+    this.leaveField(this.player);
+    this.player = next;
+    this.settlePrimal(log);
+    log.push({ kind: 'sendOut', side: 'player', data: { speciesId: next.pokemon.speciesId, pokemon: next.pokemon } });
+    if (options.dragged) this.say(next, 'move.draggedOut');
+    this.walkOntoHazards(next, log);
+    this.enter(next, log);
+    if (this.foe) this.imposeAgain(this.foe, log);
+    return true;
+  }
+
+  /**
+   * Whether a Pokémon may be called back by its trainer: free to leave, as
+   * `canEscape` reads it, except that running away is no help here — and a
+   * Shed Shell slips every hold.
+   *
+   * @param {Combatant} combatant
+   */
+  canSwitch(combatant) {
+    if (combatant.pokemon.heldItem === 'shed-shell' && !itemsSuppressed.has(combatant.pokemon)) return true;
+    if (this.typesOf(combatant).includes('ghost')) return true;
+    if (combatant.volatile.trapped || combatant.volatile.bound || combatant.volatile.ingrain) return false;
+    const other = this.other(combatant);
+    if (!other || other.pokemon.hp <= 0) return true;
+    const own = this.abilityOf(combatant);
+    const trap = this.abilityOf(other, combatant);
+    if (trap?.trapsAll && !own?.trapsAll) return false;
+    if (trap?.trapsGrounded && this.grounded(combatant)) return false;
+    if (trap?.trapsSteel && this.typesOf(combatant).includes('steel')) return false;
+    return true;
+  }
+
+  /**
    * An Imposter taking the shape of the next Pokémon a trainer sends out.
    *
    * On the cartridge it works only as its holder comes out, and a Ditto facing
@@ -1178,7 +1286,11 @@ export class Battle {
     afterBattle(combatant.pokemon, combatant.maxHp);
     combatant.stages = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, acc: 0, eva: 0 };
     combatant.volatile = freshVolatile();
-    combatant.marks = {};
+    // A Mega Evolution lasts the battle, in and out of the ball, and so does
+    // the hero a Zero to Hero comes back as once it has been called back.
+    const mega = combatant.marks.mega;
+    const hero = combatant.marks.hero || (combatant.pokemon.hp > 0 && abilityName(combatant.pokemon) === 'zero-to-hero');
+    combatant.marks = { ...(mega ? { mega } : {}), ...(hero ? { hero: true } : {}) };
     combatant.transform = undefined;
     combatant.charging = null;
     combatant.mustRecharge = false;
@@ -1549,15 +1661,7 @@ export class Battle {
       },
 
       /** Take the other side's held item, if it has one and is not holding on. */
-      steal() {
-        if (self.pokemon.heldItem || !foe.pokemon.heldItem) return false;
-        if (battle.abilityOf(foe, self)?.keepsItem) return false;
-        const slug = foe.pokemon.heldItem;
-        foe.pokemon.heldItem = null;
-        self.pokemon.heldItem = slug;
-        log.push({ kind: 'stole', side: self.side, data: { item: slug } });
-        return true;
-      },
+      steal: () => battle.stealItem(self, foe, log),
     };
   }
 
@@ -1878,9 +1982,8 @@ export class Battle {
     this.field.echoedThisTurn = false;
     this.syncSuppression();
     if (this.turn > TURN_LIMIT) {
-      // A pair that cannot hurt each other would otherwise loop forever; the
-      // wild Pokémon leaving is the least disruptive way out.
-      this.outcome = 'won';
+      // A trainer match has no winner. A wild Pokémon can leave the fight.
+      this.outcome = this.trainerBattle || this.friendlyPlayers || this.leagueRound ? 'draw' : 'fled';
       log.push({ kind: 'end', data: { reason: 'stalemate' } });
       return log;
     }
@@ -1905,11 +2008,14 @@ export class Battle {
       // for the Pokémon already out; a switch is the index of the one to send.
       this.chosenMoves = new Map();
       for (const [combatant, choice] of [[this.player, playerIndex], [this.foe, foeIndex]]) {
-        const slot = choice >= FRIENDLY_MOVE ? this.movesOf(combatant)[choice - FRIENDLY_MOVE] : null;
+        const index = choice >= FRIENDLY_MEGA && choice < FRIENDLY_MEGA + 4 ? choice - FRIENDLY_MEGA
+          : choice >= FRIENDLY_MOVE && choice < FRIENDLY_MOVE + 4 ? choice - FRIENDLY_MOVE : -1;
+        const slot = index >= 0 ? this.movesOf(combatant)[index] : null;
         if (slot?.move) this.chosenMoves.set(combatant, slot.move);
       }
       if (playerIndex >= 0 && this.friendlyPlayers[playerIndex] &&
-          this.friendlyPlayers[playerIndex] !== this.player && this.friendlyPlayers[playerIndex].pokemon.hp > 0) {
+          this.friendlyPlayers[playerIndex] !== this.player && this.friendlyPlayers[playerIndex].pokemon.hp > 0 &&
+          this.canSwitch(this.player)) {
         this.leaveField(this.player);
         this.player = this.friendlyPlayers[playerIndex];
         log.push({kind:'sendOut', side:'player', data:{pokemon:this.player.pokemon, speciesId:this.player.pokemon.speciesId}});
@@ -1918,7 +2024,7 @@ export class Battle {
         this.playerSpent = true;
       }
       const next = this.friendlyFoes[foeIndex];
-      if (foeIndex >= 0 && next && next !== this.foe && next.pokemon.hp > 0 && this.foeQueue.includes(next)) {
+      if (foeIndex >= 0 && next && next !== this.foe && next.pokemon.hp > 0 && this.foeQueue.includes(next) && this.canSwitch(this.foe)) {
         const leaving = this.foe;
         this.foeQueue.splice(this.foeQueue.indexOf(next), 1);
         this.leaveField(leaving);
@@ -1934,6 +2040,8 @@ export class Battle {
       if (this.tryToRun(log)) return log;
       this.playerSpent = true;
     }
+
+    this.megaPhase(friendlyChoices, log);
 
     const first = this.orderOfPlay();
     // A Focus Punch is tightened before anybody moves, so a hit in between
@@ -1991,9 +2099,125 @@ export class Battle {
     return log;
   }
 
+  /**
+   * The Mega form a combatant could take now: its held stone's, while its
+   * side has not Mega Evolved this battle and its trainer has a ring (or it
+   * claimed the form with its victories). Only the companion does, outside a
+   * battle between friends.
+   *
+   * @param {Combatant|null} combatant
+   * @returns {string|null}
+   */
+  megaFormeOf(combatant) {
+    if (!combatant || combatant.pokemon.hp <= 0 || this.megaUsed[combatant.side] || combatant.marks.mega || combatant.transform) return null;
+    if (!this.friendlyMega && combatant.side !== 'player' && !this.foeMega) return null;
+    const forme = megaFormeFor(combatant.pokemon, this.ringOf(combatant));
+    return forme && (speciesOf(combatant.pokemon.speciesId)?.forms ?? []).some((form) => form.slug === forme) ? forme : null;
+  }
+
+  /** @param {Combatant} combatant */
+  ringOf(combatant) {
+    if (this.friendlyMega) return Boolean(combatant.pokemon.megaRing);
+    return combatant.side === 'player' ? this.megaRing : this.foeMega;
+  }
+
+  /**
+   * Turn a combatant into its Mega form, for the rest of the battle: its new
+   * ability comes straight into play, and its new Speed counts this turn.
+   *
+   * @param {Combatant} combatant
+   * @param {LogEntry[]} log
+   * @returns {boolean} whether it did
+   */
+  megaEvolve(combatant, log) {
+    const forme = this.megaFormeOf(combatant);
+    if (!forme) return false;
+    this.megaUsed[combatant.side] = true;
+    combatant.marks.mega = forme;
+    combatant.marks.megaEvolving = { stone: megaStoneUsed(combatant.pokemon, forme), ring: Boolean(this.ringOf(combatant)) };
+    this.applyForme(combatant, this.formeState(combatant), log);
+    delete combatant.marks.megaEvolving;
+    this.startAbility(combatant, log);
+    return true;
+  }
+
+  /**
+   * Mega Evolution, before anyone moves: whoever asked for it — a friend's
+   * pick, or the auto-battle's setting for the companion — the faster first.
+   *
+   * @param {number[]|null} friendlyChoices
+   * @param {LogEntry[]} log
+   */
+  megaPhase(friendlyChoices, log) {
+    const wants = [];
+    if (friendlyChoices) {
+      for (const [combatant, choice] of /** @type {Array<[Combatant, number]>} */ ([[this.player, friendlyChoices[0]], [this.foe, friendlyChoices[1]]])) {
+        if (choice === FRIENDLY_MEGA_AUTO || (choice >= FRIENDLY_MEGA && choice < FRIENDLY_MEGA + 4)) wants.push(combatant);
+      }
+    } else {
+      if (!this.playerSpent && !this.pendingItem && this.megaFormeOf(this.player) &&
+          megaConditionHolds(this.policy?.mega ?? DEFAULT_MEGA_CONDITION, this, this.player, this.foe)) {
+        wants.push(this.player);
+      }
+      // A trainer with a ring Mega Evolves as soon as the Pokémon holding its
+      // stone is out, as the games' trainers do.
+      if (this.foeMega && this.megaFormeOf(this.foe)) wants.push(this.foe);
+    }
+    if (wants.length === 2 && this.outpaces(wants[1], wants[0])) wants.reverse();
+    for (const combatant of wants) {
+      if (this.running && (combatant === this.player || combatant === this.foe)) this.megaEvolve(combatant, log);
+    }
+  }
+
   setFriendlyBench(bench) {
     this.friendlyPlayers = [this.player, ...bench.map(pokemon => makeCombatant(pokemon, 'player'))];
     this.friendlyFoes = [this.foe, ...this.foeQueue];
+    // The host's first Pokémon came out before its party was known.
+    if (!this.player.marks.illusion) this.wearIllusion(this.player, null);
+  }
+
+  /**
+   * The Pokémon an Illusion comes out looking like: the last of its party
+   * still standing — as the games read it, one placed after the Zoroark
+   * itself, so a Zoroark last in line, or the last one left, wears nothing.
+   * The companion of an ordinary battle travels alone and has nobody to look
+   * like.
+   *
+   * @param {Combatant} combatant
+   * @returns {import('./pokemon.mjs').Pokemon|null}
+   */
+  illusionTarget(combatant) {
+    const party = combatant.side === 'foe' ? (this.friendlyFoes ?? this.foeParty ?? []) : (this.friendlyPlayers ?? []);
+    for (let index = party.length - 1; index >= 0; index--) {
+      const other = party[index];
+      if (other === combatant) return null;
+      if (other && other.pokemon.hp > 0) return other.pokemon;
+    }
+    return null;
+  }
+
+  /**
+   * Put an Illusion on as its holder comes out. The line that says so goes in
+   * front of the send-out, so the screen throws the disguise rather than the
+   * Zoroark under it.
+   *
+   * @param {Combatant} combatant
+   * @param {LogEntry[]|null} log
+   */
+  wearIllusion(combatant, log) {
+    delete combatant.marks.illusion;
+    if (combatant.pokemon.hp <= 0 || !this.abilityOf(combatant)?.illusion) return;
+    const as = this.illusionTarget(combatant);
+    if (!as) return;
+    combatant.marks.illusion = as;
+    if (!log) return;
+    for (let index = log.length - 1; index >= 0; index--) {
+      const entry = log[index];
+      if (entry.kind === 'sendOut' && entry.data?.pokemon === combatant.pokemon) {
+        log.splice(index, 0, { kind: 'illusion', side: combatant.side, data: { pokemon: combatant.pokemon, as } });
+        return;
+      }
+    }
   }
 
   replaceFriendlyPlayer(log) {
@@ -2199,7 +2423,7 @@ export class Battle {
    * about it has been broken, and what it last did.
    *
    * @param {Combatant} combatant
-   * @returns {{current: string|null, weather: string|null, weatherTurns: number, overhp: number, maxhp: number, broken: boolean, usedMove: string|null, relicSongs: number, stance: string|null, hangry: boolean, gulp: 'gulping'|'gorging'|null}}
+   * @returns {{current: string|null, weather: string|null, weatherTurns: number, overhp: number, maxhp: number, broken: boolean, usedMove: string|null, relicSongs: number, stance: string|null, hero?: boolean, hangry: boolean, gulp: 'gulping'|'gorging'|null}}
    */
   formeState(combatant) {
     return {
@@ -2214,6 +2438,7 @@ export class Battle {
       stance: combatant.marks.stance ?? null,
       hangry: Boolean(combatant.marks.hangry),
       gulp: combatant.marks.gulp ?? null,
+      hero: Boolean(combatant.marks.hero),
     };
   }
 
@@ -2246,7 +2471,7 @@ export class Battle {
         return true;
       }
     }
-    const found = formeFor(combatant.pokemon, { ...state, current });
+    const found = combatant.marks.mega ?? formeFor(combatant.pokemon, { ...state, current });
     // The species' own slug is its ordinary shape, which the marks write as
     // no forme at all — a Castform walking in under a clear sky has not
     // changed into anything.
@@ -2263,7 +2488,7 @@ export class Battle {
     // is in straight off it, without knowing what a combatant is.
     combatant.pokemon.forme = wanted;
     const after = wanted ? statsOf(combatant.pokemon, wanted).hp : maxHp(combatant.pokemon);
-    combatant.pokemon.hp = Math.max(1, Math.min(after, combatant.pokemon.hp + (after - before)));
+    if (combatant.pokemon.hp > 0) combatant.pokemon.hp = Math.max(1, Math.min(after, combatant.pokemon.hp + (after - before)));
     // The forme replaces the species' types, which is where its resistances
     // live; an explicit rewrite would fight the next forme change.
     combatant.marks.types = null;
@@ -2271,7 +2496,13 @@ export class Battle {
     log.push({
       kind: 'formChanged',
       side: combatant.side,
-      data: { forme: wanted, ability: this.abilitySlugOf(combatant) },
+      data: {
+        forme: wanted,
+        ability: this.abilitySlugOf(combatant),
+        megaEntrance: Boolean(wanted && combatant.marks.megaEvolving),
+        ...(combatant.marks.megaEvolving ? { mega: combatant.marks.megaEvolving } : {}),
+        pokemon: combatant.pokemon,
+      },
     });
     return true;
   }
@@ -3388,7 +3619,7 @@ export class Battle {
    * @param {LogEntry[]} log
    */
   skipsChargeAfterBoost(attacker, moveName, log) {
-    if (moveName === 'electro-shot' && this.weatherFor(attacker) === WEATHER.RAIN) return true;
+    if (moveName === 'electro-shot' && this.moveWeather(attacker) === WEATHER.RAIN) return true;
     const herb = heldPassive(attacker.pokemon, 'charge');
     if (!herb) return false;
     log.push({ kind: 'berry', side: attacker.side, data: { item: attacker.pokemon.heldItem } });
@@ -3408,7 +3639,7 @@ export class Battle {
    * @param {LogEntry[]} log
    */
   skipsCharge(attacker, moveName, log) {
-    if (SUN_CHARGED.has(moveName) && this.weatherFor(attacker) === WEATHER.SUN) return true;
+    if (SUN_CHARGED.has(moveName) && this.moveWeather(attacker) === WEATHER.SUN) return true;
     // A Meteor Beam takes its boost before it decides whether to wait.
     if (chargeOwnsStats(moveName)) return false;
 
@@ -3825,9 +4056,11 @@ export class Battle {
     }
     if (PROTECT_BYPASS.has(moveName) || move.rules?.unprotectable) return false;
 
-    // An Unseen Fist reaches through one as long as it is touching.
+    // An Unseen Fist reaches through one as long as it is touching, and a
+    // Piercing Drill does too, for a quarter of the damage (see `pierced`).
     const ability = this.abilityOf(attacker);
     if (ability?.unseenFist && hasFlag(move, 'contact')) return false;
+    if (this.pierced(attacker, defender, move)) return false;
 
     log.push({ kind: 'protected', side: defender.side });
 
@@ -3844,6 +4077,22 @@ export class Battle {
     if (price.stat) this.applyStage(attacker, price.stat, price.stages ?? -1, log);
     if (price.status) this.inflictStatus(attacker, STATUS_AILMENTS[price.status] ?? price.status, log);
     return true;
+  }
+
+  /**
+   * Whether a Piercing Drill is going through a guard the defender put up
+   * this turn, which costs the move three quarters of its damage.
+   *
+   * @param {Combatant} attacker
+   * @param {Combatant} defender
+   * @param {any} move
+   */
+  pierced(attacker, defender, move) {
+    if (defender.volatile.protectTurn !== this.turn || !hasFlag(move, 'contact') || move.damageClass === 'status') return false;
+    const ability = this.abilityOf(attacker);
+    if (!ability?.piercesGuard || ability.unseenFist) return false;
+    const slug = this.slugOf(move);
+    return !PROTECT_BYPASS.has(slug) && !move.rules?.unprotectable;
   }
 
   /**
@@ -4232,7 +4481,7 @@ export class Battle {
     if (defender.volatile.glaiveRush === this.turn) return true;
 
     // The weather has the last word on a Thunder or a Blizzard.
-    const fromWeather = weatherAccuracy(this.weatherFor(attacker), slug);
+    const fromWeather = weatherAccuracy(this.moveWeather(attacker), slug);
     if (fromWeather === 'always') return true;
 
     const attackerAbility = this.abilityOf(attacker);
@@ -4503,10 +4752,11 @@ export class Battle {
     const half = defender.maxHp / 2;
     if (
       total > 0 && defender.pokemon.hp > 0 && startHp > half && defender.pokemon.hp <= half &&
-      defender.side === 'foe' && this.running && this.abilityOf(defender)?.emergencyExit
+      (defender.side === 'foe' || this.friendlyPlayers) && this.running && this.abilityOf(defender)?.emergencyExit
     ) {
       const mark = log.length;
-      const left = this.trainerBattle ? this.switchFoe(log) : (this.say(defender, 'move.fled'), this.finish('fled', log), true);
+      const left = defender.side !== 'foe' ? this.switchPlayer(log)
+        : this.trainerBattle ? this.switchFoe(log) : (this.say(defender, 'move.fled'), this.finish('fled', log), true);
       if (left) log.splice(mark, 0, { kind: 'ability', side: defender.side, data: { ability: this.abilitySlugOf(defender) } });
     }
 
@@ -4541,7 +4791,7 @@ export class Battle {
   answerWithSwitch(attacker, defender, log) {
     if (!this.running) return;
     const red = heldPassive(defender.pokemon, 'redCard');
-    if (red && attacker.side === 'foe' && attacker.pokemon.hp > 0) {
+    if (red && (attacker.side === 'foe' || this.friendlyPlayers) && attacker.pokemon.hp > 0) {
       const slug = defender.pokemon.heldItem;
       log.push({ kind: 'heldFired', side: defender.side, data: { item: slug } });
       this.consumeItem(defender);
@@ -4688,6 +4938,11 @@ export class Battle {
    * @param {LogEntry[]} log
    */
   answerHit(attacker, defender, move, damage, effectiveness, log) {
+    // An Illusion falls away at the first hit that reaches its holder.
+    if (defender.marks.illusion) {
+      delete defender.marks.illusion;
+      log.push({ kind: 'illusionBroken', side: defender.side, data: { pokemon: defender.pokemon, ability: 'illusion' } });
+    }
     // A balloon pops on the first hit that reaches it, whatever the hit was.
     const balloon = heldPassive(defender.pokemon, 'immune');
     if (balloon?.popped && !defender.marks.popped) {
@@ -4918,8 +5173,8 @@ export class Battle {
     const charged = this.chargeMultiplier(attacker, move, peek);
     const resisted = this.heldResist(defender, move, effectiveness, peek);
     // A Hydro Steam is the one water move the sun makes stronger.
-    let weather = weatherDamage(this.weatherFor(attacker), move.type);
-    if (slug === 'hydro-steam' && this.weatherFor(attacker) === WEATHER.SUN) weather = 1.5;
+    let weather = weatherDamage(this.moveWeather(attacker), move.type);
+    if (slug === 'hydro-steam' && this.moveWeather(attacker) === WEATHER.SUN) weather = 1.5;
     const terrain = terrainDamage(
       this.field.terrain,
       move.type,
@@ -4935,6 +5190,8 @@ export class Battle {
       (move.type === 'fire' && this.field.waterSport > 0) || (move.type === 'electric' && this.field.mudSport > 0) ? 1 / 3 : 1;
     const drive = (slug === 'collision-course' || slug === 'electro-drift') && effectiveness > 1 ? 5461 / 4096 : 1;
     const exposed = defender.volatile.glaiveRush === this.turn ? 2 : 1;
+    // A Piercing Drill through a Protect lands a quarter of the hit.
+    const drilled = this.pierced(attacker, defender, move) ? 0.25 : 1;
     // An Infiltrator is not stopped by anything the other side put up.
     const screen = attackerAbility?.infiltrates ? 1 : this.screenMultiplier(defender, move, critical);
     const formula = Math.floor(
@@ -4956,7 +5213,8 @@ export class Battle {
         charged *
         sport *
         drive *
-        exposed,
+        exposed *
+        drilled,
     );
     // Something that takes nothing — a Wonder Guard, a berry's worth of
     // resistance ripened to nothing — takes nothing, not the one point every
@@ -5255,7 +5513,7 @@ export class Battle {
     if (meta?.healing > 0) {
       // Sunshine makes a Synthesis worth two thirds of a bar and any other
       // weather a quarter; every other healing move takes its own number.
-      const healing = weatherHealing(this.weatherFor(attacker), slug, meta.healing);
+      const healing = weatherHealing(this.moveWeather(attacker), slug, meta.healing);
       if (this.gainHp(attacker, Math.floor((attacker.maxHp * healing) / 100), log) > 0) did = true;
     }
 
@@ -5375,6 +5633,9 @@ export class Battle {
    * @param {LogEntry[]} log
    */
   walkOntoHazards(arriving, log) {
+    if (arriving.marks.mega) {
+      this.applyForme(arriving, this.formeState(arriving), log);
+    }
     const hazards = this.field.hazards[arriving.side];
     if (Object.values(hazards).every((layers) => layers === 0)) return;
 
@@ -5756,7 +6017,9 @@ export class Battle {
     );
     this.rewards.push(reward);
 
-    log.push({ kind: 'experience', side: 'player', data: { amount: reward.experience } });
+    if (reward.experience > 0) {
+      log.push({ kind: 'experience', side: 'player', data: { amount: reward.experience } });
+    }
     if (reward.levelsGained > 0) {
       log.push({ kind: 'levelUp', side: 'player', data: { level: reward.newLevel } });
     }
@@ -6478,6 +6741,32 @@ function conditionHolds(condition, battle, attacker, defender, slug) {
 }
 
 /**
+ * Whether the auto-battle's Mega Evolution setting says now: at the start of
+ * the battle, once two or three turns have gone, or on one of the moves'
+ * conditions — Speed, the foe's way of attacking, a status or the field,
+ * ranks and health.
+ *
+ * @param {string} condition
+ * @param {Battle} battle
+ * @param {Combatant} attacker
+ * @param {Combatant|null} defender
+ */
+export function megaConditionHolds(condition, battle, attacker, defender) {
+  switch (condition) {
+    case 'battleStart':
+      return true;
+    case 'never':
+      return false;
+    case 'afterTwoTurns':
+      return battle.turn > 2;
+    case 'afterThreeTurns':
+      return battle.turn > 3;
+    default:
+      return Boolean(defender) && conditionHolds(condition, battle, attacker, defender, '');
+  }
+}
+
+/**
  * How many of its own turns this one is past the one a move was last used on,
  * this turn included.
  *
@@ -6543,4 +6832,27 @@ export function companionArmour(defender, effectiveness) {
   if (defender?.side !== 'player') return 1;
   const weaknesses = effectiveness > 1 ? Math.log2(effectiveness) : 0;
   return COMPANION_DAMAGE_TAKEN * (COMPANION_WEAKNESS / 2) ** weaknesses;
+}
+
+/**
+ * What a Pokémon wearing an Illusion is seen as: the disguise's species, name,
+ * palette, shape and gender over its own level, health and condition.
+ *
+ * @param {import('./pokemon.mjs').Pokemon} pokemon
+ * @param {import('./pokemon.mjs').Pokemon|null|undefined} as
+ */
+export function illusionLook(pokemon, as) {
+  if (!pokemon || !as) return pokemon;
+  return {
+    ...pokemon,
+    speciesId: as.speciesId,
+    nickname: as.nickname ?? null,
+    gender: as.gender ?? null,
+    shiny: Boolean(as.shiny),
+    forme: as.forme ?? null,
+    look: as.look,
+    // Its own level, read through the disguise's growth rate.
+    experience: experienceForLevel(speciesOf(as.speciesId)?.growthRate, levelOf(pokemon)),
+    illusionOf: pokemon,
+  };
 }

@@ -22,6 +22,7 @@ const BADGE_SLOTS = 8;
  *   onShop: () => void,
  *   onLeague: () => void,
  *   onTraySelect: (index: number) => void,
+ *   onFriends?: () => void,
  * }} handlers
  */
 export function createHud(handlers) {

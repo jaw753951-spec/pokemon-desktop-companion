@@ -410,6 +410,7 @@ export function captureScene({ session, target, onFinish }) {
       // Whatever level it was met at, it goes into the box at level 5.
       resetToLevel(target, CAUGHT_LEVEL);
       fullyHeal(target);
+      session.recordAcquisition(target,'capture');
       const stored = session.storeInBox(target);
 
       app.toast(stored

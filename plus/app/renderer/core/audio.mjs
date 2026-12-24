@@ -647,7 +647,7 @@ export class AudioEngine {
 
   /**
    * Synthesised interface blips.
-   * @param {'select'|'confirm'|'cancel'|'error'|'hit'|'faint'|'catch'|'shiny'} kind
+   * @param {'select'|'confirm'|'cancel'|'error'|'hit'|'faint'|'catch'|'shiny'|'mega-common'|'mega-charizard-x'|'mega-charizard-y'|'mega-rayquaza'} kind
    */
   blip(kind) {
     this.start();
@@ -694,6 +694,22 @@ export class AudioEngine {
  * @type {Record<string, {wave: OscillatorType, gap: number, trim?: number, steps: Array<{frequency: number, length: number, at?: number, gain?: number}>}>}
  */
 const BLIPS = {
+  'mega-common': { wave: 'triangle', gap: 0.09, trim: -4, steps: [
+    { frequency: 392, length: 0.14 }, { frequency: 523, length: 0.14 },
+    { frequency: 659, length: 0.20 }, { frequency: 1047, length: 0.27 },
+  ] },
+  'mega-charizard-x': { wave: 'sawtooth', gap: 0.08, trim: -9, steps: [
+    { frequency: 98, length: 0.24 }, { frequency: 146, length: 0.19 },
+    { frequency: 247, length: 0.20 }, { frequency: 392, length: 0.25 },
+  ] },
+  'mega-charizard-y': { wave: 'triangle', gap: 0.10, trim: -4, steps: [
+    { frequency: 330, length: 0.22 }, { frequency: 494, length: 0.14 },
+    { frequency: 740, length: 0.19 }, { frequency: 988, length: 0.30 },
+  ] },
+  'mega-rayquaza': { wave: 'sine', gap: 0.09, trim: -3, steps: [
+    { frequency: 1047, length: 0.18 }, { frequency: 784, length: 0.17 },
+    { frequency: 587, length: 0.14 }, { frequency: 349, length: 0.36 },
+  ] },
   select: { wave: 'square', gap: 0, trim: 1.7, steps: [{ frequency: 880, length: 0.05 }] },
   confirm: { wave: 'square', gap: 0.06, trim: -2.3, steps: [{ frequency: 660, length: 0.05 }, { frequency: 990, length: 0.09 }] },
   cancel: { wave: 'square', gap: 0.05, trim: -1.6, steps: [{ frequency: 520, length: 0.05 }, { frequency: 340, length: 0.08 }] },

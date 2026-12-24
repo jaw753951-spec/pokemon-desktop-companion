@@ -1,3 +1,6 @@
+import { companionMotion, drawCompanionPose, glideLift, hoverLift, swimLift } from './companion-motion.mjs';
+import { spriteFootprint, walkerShadowWidth } from './companion-parts.mjs';
+
 /**
  * Drawing the travelling view: the map scrolling past and the companion
  * walking across it.
@@ -326,10 +329,9 @@ export function walkFrame(distance) {
 /**
  * Draw a Pokémon on the road, facing the way it is going.
  *
- * It is one still picture, moved rather than animated: it hops a pixel on
- * each step while it walks, by distance, and bobs on the spot by the clock
- * while it stands. A companion lifted by something it is busy with — picking
- * berries, stepping through a door — takes that lift instead of its bob.
+ * Distance drives the steps; whatever flies, swims or slithers keeps to the
+ * clock. One on its feet bobs as it stands, and an explicit lift from an event
+ * overrides that bob.
  *
  * Art facing the other way is mirrored about its own centre column.
  *
@@ -344,6 +346,10 @@ export function walkFrame(distance) {
  *   scale?: number,
  *   lift?: number|null,
  *   time?: number,
+ *   pokemon?: {speciesId: number, forme?: string|null}|null,
+ *   motion?: import('./companion-motion.mjs').Motion,
+ *   bodyShape?: string|null,
+ *   animateParts?: boolean,
  * }} options `lift` raises the sprite off the ground without its shadow, for
  *   a companion busy with something where it stands — taken as it is, nought
  *   included; null (or left out) when it is not busy and bobs on its own.
@@ -352,10 +358,17 @@ export function walkFrame(distance) {
 export function drawWalker(
   context,
   sprite,
-  { x, y, distance, moving, facing = 'right', scale = POKEMON_SCALE, lift = null, time = 0 },
+  { x, y, distance, moving, facing = 'right', scale = POKEMON_SCALE, lift = null, time = 0, pokemon = null, motion = companionMotion(pokemon), bodyShape = null, animateParts = false },
 ) {
   const raised = lift ?? 0;
-  const hop = moving ? walkFrame(distance).lift : lift !== null ? 0 : idleBob(time);
+  const travelling = moving && lift === null;
+  let hop = 0;
+  if (motion === 'hover') hop = hoverLift(time);
+  else if (motion === 'swim') hop = swimLift(time);
+  else if (motion === 'glide') hop = glideLift(time);
+  else if (motion === 'slither' && travelling) hop = glideLift(time) * 0.35;
+  else if (motion !== 'burrow' && travelling) hop = 0.75 * Math.sin((Math.PI * distance) / STRIDE) ** 2;
+  else if (motion !== 'burrow' && lift === null) hop = idleBob(time);
   const flip = (sprite.facing ?? 'left') !== facing;
 
   // On whole screen pixels, which at half scale are half-pixels of the
@@ -369,10 +382,12 @@ export function drawWalker(
   // The shadow stays on the ground whatever the sprite is doing above it,
   // which is what makes a bob read as leaving the ground rather than as the
   // whole thing sliding up the screen.
-  drawShadow(context, x, y, width);
+  const footprint = spriteFootprint(sprite);
+  if (motion !== 'burrow') drawShadow(context, x + (flip ? -1 : 1) * footprint.center * scale, y, walkerShadowWidth(sprite, footprint) * scale);
 
   const left = snap(x - width / 2);
-  const top = snap(y - height - hop - raised);
+  const groundGap = motion === 'hover' ? 0 : footprint.gap * scale;
+  const bottom = snap(y - hop - raised + groundGap);
 
   context.save();
   if (flip) {
@@ -381,7 +396,7 @@ export function drawWalker(
     context.translate(left * 2 + width, 0);
     context.scale(-1, 1);
   }
-  context.drawImage(sprite.image, 0, 0, sprite.width, sprite.height, left, top, width, height);
+  drawCompanionPose(context, sprite, { x: left, top: bottom - height, width, height, pokemon, motion, bodyShape, moving: travelling, animateParts, distance, stride: STRIDE, time, snap });
   context.restore();
 }
 

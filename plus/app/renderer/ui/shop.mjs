@@ -14,7 +14,7 @@ import { moveOf } from '../core/data.mjs';
 import { button, el, scrollable, setChildren } from '../core/dom.mjs';
 import { name as localized, t } from '../core/i18n.mjs';
 import { pocketOrder } from '../engine/bagorder.mjs';
-import { alreadyOwned, buy, formatMoney, oneAtATime, shopStock } from '../engine/shop.mjs';
+import { alreadyOwned, buy, formatMoney, oneAtATime, shopPocketOf, shopStock } from '../engine/shop.mjs';
 import { moveSummary } from './movecard.mjs';
 import { applySearch, searchBox } from './itemsearch.mjs';
 
@@ -119,7 +119,7 @@ export function shopTab(app, session, state, rebuild, options = {}) {
   const list = scrollable(el('div.item-list'));
   // In the order the bag lists the same pocket, so a thing is in the same
   // place on both sides of the counter.
-  const entries = stock.filter((entry) => entry.item.pocket === state.pocket).sort(pocketOrder(state.pocket));
+  const entries = stock.filter((entry) => shopPocketOf(entry.slug, entry.item) === state.pocket).sort(pocketOrder(state.pocket));
   if (state.selected && !entries.some((entry) => entry.slug === state.selected)) state.selected = null;
 
   list.append(...entries.map(({ slug, item, price }) =>

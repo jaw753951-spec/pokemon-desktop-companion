@@ -19,7 +19,7 @@
  * @property {boolean} sprite whether the pipeline carried a picture for it
  */
 
-import { speciesOf } from '../core/data.mjs';
+import { gameData, hasGameData, speciesOf } from '../core/data.mjs';
 // A cycle — `pokemon.mjs` reads the tables here — but only ever called into,
 // never read while the two modules are still loading.
 import { abilityInSameSlot, levelOf, statsOf } from './pokemon.mjs';
@@ -36,6 +36,7 @@ export const FORM_ABILITY = new Map([
   ['cramorant', 'gulp-missile'],
   ['aegislash', 'stance-change'],
   ['morpeko', 'hunger-switch'],
+  ['palafin', 'zero-to-hero'],
 ]);
 
 const TYPES_WITH_PLATES = [
@@ -200,8 +201,9 @@ export function partnerIndex(box, forme) {
 
 /**
  * The items that put a Pokémon in one particular shape rather than stepping
- * it through several: an Oricorio drinks a nectar and dances in that
- * nectar's style. `null` is the species' own shape.
+ * it through several: an Oricorio sips a nectar and dances in that nectar's
+ * style, and the nectar is kept for the next time. `null` is the species' own
+ * shape.
  *
  * @type {Map<string, Map<string, string|null>>}
  */
@@ -289,9 +291,12 @@ export const FORME_MOVES = new Map([...FORME_MOVE_RULES.values()].flatMap((rule)
  * travelling. The plates are among them: the finds never handed them out,
  * and Arceus is who they are for.
  *
+ * @param {Record<string, any>} [speciesTable] the dex, for a caller still loading
+ *   it; without one, the loaded dex's, or none before the data is in (the
+ *   Mega Stones are then left out)
  * @returns {Map<string, string[]>} item slug to the species slugs it is for
  */
-export function signatureItems() {
+export function signatureItems(speciesTable = hasGameData() ? gameData().species : {}) {
   /** @type {Map<string, string[]>} */
   const out = new Map();
   const add = (item, species) => out.set(item, [...(out.get(item) ?? []), species]);
@@ -300,6 +305,10 @@ export function signatureItems() {
   }
   for (const [item, bySpecies] of [...USE_FORMES, ...SET_FORMES]) {
     for (const species of bySpecies.keys()) add(item, species);
+  }
+  // A Mega Stone is for the one species whose Mega form it opens.
+  for (const species of Object.values(speciesTable ?? {})) {
+    for (const form of species?.forms ?? []) if (form.megaStone) add(form.megaStone, species.slug);
   }
   return out;
 }
@@ -523,6 +532,7 @@ export const SCHOOLING_LEVEL = 20;
  *   stance?: string|null,
  *   hangry?: boolean,
  *   gulp?: 'gulping'|'gorging'|null,
+ *   hero?: boolean,
  * }} state
  * @returns {string|null} the forme slug to take, or null to keep the current one
  */
@@ -605,7 +615,57 @@ export function formeFor(pokemon, state) {
     case 'hunger-switch':
       return state.hangry ? find('morpeko-hangry') : plain;
 
+    // Called back once, a hero from then on to the end of the battle.
+    case 'zero-to-hero':
+      return state.hero ? find('palafin-hero') : plain;
+
     default:
       return null;
   }
 }
+
+
+/**
+ * The Mega form a Pokémon may turn into in battle: the one its held Mega
+ * Stone opens — or, for Rayquaza, the move it knows — with a Mega Ring in its
+ * trainer's bag.
+ *
+ * @param {any} pokemon
+ * @param {boolean} ring whether its trainer has a Mega Ring
+ * @returns {string|null} the Mega form's slug
+ */
+export function megaFormeFor(pokemon, ring) {
+  const form = megaFormOf(pokemon);
+  if (!form) return null;
+  return ring ? form.slug : null;
+}
+
+/**
+ * The Mega form a Pokémon has what it takes for, whoever's trainer has a
+ * ring: the one its held item is the stone of, or, as in the games, Mega
+ * Rayquaza while Rayquaza has Dragon Ascent in one of its four slots — it
+ * needs no stone, and holds what it likes.
+ *
+ * @param {any} pokemon
+ * @returns {any|null}
+ */
+export function megaFormOf(pokemon) {
+  if (!pokemon) return null;
+  const forms = speciesOf(pokemon.speciesId)?.forms ?? [];
+  const byStone = pokemon.heldItem ? forms.find((form) => form.megaStone && form.megaStone === pokemon.heldItem) : null;
+  if (byStone) return byStone;
+  return forms.find((form) => form.megaMove && (pokemon.moves ?? []).some((slot) => slot?.move === form.megaMove)) ?? null;
+}
+
+/**
+ * The stone a Pokémon Mega Evolving into `forme` answers to: the one it
+ * holds, or none for a form that needs no stone (Mega Rayquaza).
+ *
+ * @param {any} pokemon
+ * @param {string} forme
+ * @returns {string|null}
+ */
+export function megaStoneUsed(pokemon, forme) {
+  return (speciesOf(pokemon.speciesId)?.forms ?? []).find((form) => form.slug === forme)?.megaStone ? pokemon.heldItem : null;
+}
+

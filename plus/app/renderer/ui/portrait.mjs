@@ -11,19 +11,21 @@
 import { FIELD_ZOOM } from '../../shared/constants.mjs';
 import { loadSprite } from '../core/assets.mjs';
 import { el } from '../core/dom.mjs';
-import { artOf } from '../core/data.mjs';
+import { artOf, speciesOf } from '../core/data.mjs';
 import { actorScale, drawWalker, IDLE_BOB_HEIGHT } from '../render/field.mjs';
+import { companionMotion, LIFT_ROOM } from '../render/companion-motion.mjs';
+import { fieldArticulation, portraitOverhang, spriteFootprint, walkerShadowWidth } from '../render/companion-parts.mjs';
 
 /**
  * @param {{speciesId: number, shiny?: boolean, forme?: string|null}} pokemon
- * @param {{zoom?: number, maxHeight?: number, label?: string}} [options] `zoom`
+ * @param {{zoom?: number, maxHeight?: number, label?: string, animateParts?: boolean}} [options] `zoom`
  *   is screen pixels per field pixel — the field's own two by default, so the
  *   Pokémon is the size it walks at; `maxHeight` brings one too tall for the
  *   space it is given down a whole step of zoom at a time, so it stays made of
  *   whole pixels, and no further than one screen pixel to each of its own
  * @returns {HTMLElement|null} null when the species has no art
  */
-export function walkerPortrait(pokemon, { zoom = FIELD_ZOOM, maxHeight = Infinity, label = '' } = {}) {
+export function walkerPortrait(pokemon, { zoom = FIELD_ZOOM, maxHeight = Infinity, label = '', animateParts = false } = {}) {
   const art = artOf(pokemon);
   if (!art) return null;
 
@@ -35,10 +37,19 @@ export function walkerPortrait(pokemon, { zoom = FIELD_ZOOM, maxHeight = Infinit
       const height = sprite.height * scale;
       // Room under the feet for the shadow, which is as deep as drawShadow
       // makes it for a sprite this wide.
-      const below = Math.ceil(Math.max(2, width * 0.15)) + 1;
-      // And room over the head for the bob to rise into.
-      const above = IDLE_BOB_HEIGHT;
-      const fieldWidth = width + 2;
+      const species = speciesOf(pokemon.speciesId);
+      const motion = companionMotion(pokemon, species);
+      const bodyShape = species?.bodyShape;
+      const overhang = animateParts || motion in LIFT_ROOM
+        ? portraitOverhang(sprite, fieldArticulation(pokemon, bodyShape)) : { above: 0, below: 0 };
+      const footprint = spriteFootprint(sprite);
+      const shadow = walkerShadowWidth(sprite, footprint) * scale;
+      const below = Math.ceil(Math.max(2, shadow * 0.15, (footprint.gap + overhang.below) * scale)) + 1;
+      const above = (LIFT_ROOM[motion] ?? IDLE_BOB_HEIGHT) + Math.ceil(overhang.above * scale);
+      // Correct asymmetric transparent margins and respect the field-facing mirror.
+      const facing = sprite.facing === 'right' ? 1 : -1;
+      const centring = footprint.visualCenter * scale * facing;
+      const fieldWidth = width + 2 + 2 * Math.ceil(Math.abs(centring));
       const fieldHeight = above + height + below;
 
       // A step of zoom is one screen pixel more or less to each art pixel,
@@ -46,10 +57,11 @@ export function walkerPortrait(pokemon, { zoom = FIELD_ZOOM, maxHeight = Infinit
       const step = Math.max(1, 1 / scale);
       let fit = zoom;
       while (fit - step >= step && fieldHeight * fit > maxHeight) fit -= step;
+      const displayedSize = Math.min(1, maxHeight / (fieldHeight * fit));
       canvas.width = Math.ceil(fieldWidth * fit);
       canvas.height = Math.ceil(fieldHeight * fit);
-      canvas.style.width = `${canvas.width}px`;
-      canvas.style.height = `${canvas.height}px`;
+      canvas.style.width = `${Math.round(canvas.width * displayedSize)}px`;
+      canvas.style.height = `${Math.round(canvas.height * displayedSize)}px`;
 
       const context = canvas.getContext('2d');
       if (!context) return;
@@ -57,7 +69,7 @@ export function walkerPortrait(pokemon, { zoom = FIELD_ZOOM, maxHeight = Infinit
       const paint = () => {
         context.setTransform(fit, 0, 0, fit, 0, 0);
         context.clearRect(0, 0, fieldWidth, fieldHeight);
-        drawWalker(context, sprite, { x: fieldWidth / 2, y: above + height, distance: 0, moving: false, scale, time: performance.now() });
+        drawWalker(context, sprite, { x: fieldWidth / 2 - centring, y: above + height, distance: 0, moving: false, scale, pokemon, motion, bodyShape, animateParts, time: performance.now() });
       };
       paint();
 

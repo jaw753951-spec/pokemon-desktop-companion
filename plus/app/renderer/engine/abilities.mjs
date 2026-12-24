@@ -651,6 +651,42 @@ export const ABILITIES = {
   // `applyDamagingMove`).
   'wimp-out': { emergencyExit: true },
   'emergency-exit': { emergencyExit: true },
+  // Called back once, it comes out again a hero (see `leaveField` and the
+  // Hero Form in `formeFor`).
+  'zero-to-hero': {},
+
+  // ---- The abilities only a Mega Evolution brings, from Legends: Z-A's
+  // Megas as Pokémon Champions gave them abilities of their own.
+
+  // Its moves are used as if under harsh sunlight, whatever the sky says
+  // (see `moveWeather`); the field's own weather is left alone.
+  'mega-sol': { megaSol: true },
+  // Normal moves turned Dragon, a fifth stronger for it.
+  dragonize: { moveType: (ctx, move) => (move.type === 'normal' ? 'dragon' : null), power: platePower },
+  // Half again on every Fire move, at any health.
+  'fire-mane': { power: (ctx, move) => (move.type === 'fire' ? 1.5 : 1) },
+  // Half damage from a move that touches it; a Long Reach's never does.
+  'aura-guard': {
+    taken: (ctx, move) => (hasFlag(move, 'contact') && !ctx.battle.abilityOf(ctx.foe)?.noContact ? 0.5 : 1),
+  },
+  // Whatever hurts it with a move is burned.
+  'spicy-spray': { hit: (ctx) => ctx.inflict(ctx.foe, 'brn', 1) },
+  // A contact move goes through a Protect for a quarter of its damage (see
+  // `blockedByGuard` and `pierced`).
+  'piercing-drill': { piercesGuard: true },
+  // Off the ground as a Levitate is, and the knock-outs it lands raise its
+  // best stat as a Beast Boost does.
+  eelevate: {
+    absorb: (ctx, move) => (move.type === 'ground' ? {} : null),
+    floats: true,
+    onKnockOut: (ctx) => {
+      const stats = ctx.statsOf(ctx.self);
+      const best = ['atk', 'def', 'spa', 'spd', 'spe'].reduce((a, b) => (stats[b] > stats[a] ? b : a));
+      ctx.raise(ctx.self, best, 1);
+    },
+  },
+  // A stage of Sp. Atk on the way in.
+  'special-order': { start: (ctx) => ctx.raise(ctx.self, 'spa', 1) },
 
   // ---- The ones that only ever act on a partner, redirect a move between
   // several targets, or wait on a Terastallization — none of which a one-on-
@@ -673,10 +709,9 @@ export const ABILITIES = {
   commander: { inert: true },
   costar: { inert: true },
   hospitality: { inert: true },
-  // A disguise as the last of a party, a change on being called back, and a
-  // shell and a field that wait on the Terastal forme.
-  illusion: { inert: true },
-  'zero-to-hero': { inert: true },
+  // A shell and a field that wait on the Terastal forme.
+  // It comes out looking like the last of its party (see `wearIllusion`).
+  illusion: { illusion: true },
   'tera-shell': { inert: true },
   'teraform-zero': { inert: true },
 };
