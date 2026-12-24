@@ -9,7 +9,6 @@ import { appControl, saves, settings as settingsApi } from '../core/bridge.mjs';
 import { button, el, scrollable, setChildren } from '../core/dom.mjs';
 import { gameData } from '../core/data.mjs';
 import { languages, name as localized, t } from '../core/i18n.mjs';
-import { megaSpriteCredits, megaSpriteProject } from './mega-sprite-credits.mjs';
 import { confirm } from './dialog.mjs';
 
 /**
@@ -273,6 +272,18 @@ const DATA_CREDITS = [
 ];
 
 /**
+ * The Mega forms' pictures and the light they come out of. PokeAPI serves the
+ * pictures; the Smogon community drew them, and asks to be credited as a
+ * project with a link to its threads.
+ */
+const MEGA_CREDITS = [
+  { source: 'PokeAPI Sprites', url: 'https://github.com/PokeAPI/sprites' },
+  { source: 'Smogon X/Y Sprite Project', url: 'https://www.smogon.com/forums/threads/x-y-sprite-project.3486712/' },
+  { source: 'Smogon Sprite Project', url: 'https://www.smogon.com/forums/threads/smogon-sprite-project.3647722/' },
+  { source: 'Pokémon Showdown (megaevo)', url: 'https://github.com/smogon/pokemon-showdown-client' },
+];
+
+/**
  * Who made what the game borrows, a row to a fact — what, whose, where from,
  * under what licence — as credits are set out, rather than in sentences.
  *
@@ -288,20 +299,14 @@ function creditRows() {
   const row = (label, value) => el('p.meta', { text: `${t(label)}: ${value}` });
   /** @param {string} url */
   const link = (url) => el('p.meta.credits-url', { text: `${t('credits.source')}: ${url}` });
-  const selectableSource = (address) => el('p.meta.credits-url', { text: address, style: { userSelect: 'text' } });
-  // The form's own name in the chosen language, from the game's data.
-  const megaForms = new Map(Object.values(gameData().species ?? {}).flatMap((entry) => entry.forms ?? [])
-    .filter((form) => form.megaStone || form.megaMove).map((form) => [form.name?.en, form.name]));
-  const megaFormName = (name) => localized(megaForms.get(name.en) ?? name, name.en);
+  // The Mega forms, named from the game's own data so that the list is always
+  // of the pictures the game has.
+  const megaNames = [...new Set(Object.values(gameData().species ?? {}).flatMap((entry) => entry.forms ?? [])
+    .filter((form) => form.megaStone || form.megaMove).map((form) => localized(form.name, form.slug)))];
   const megaCredits = el('details', {}, [
     el('summary.section-title', { text: t('mega.credits') }),
-    el('p.credits-entry', { text: megaSpriteProject.name }),
-    selectableSource(megaSpriteProject.url),
-    ...megaSpriteCredits.map((entry) => el('details', {}, [
-      el('summary.credits-entry', { text: megaFormName(entry.name) + ' · ' + entry.artist }),
-      ...entry.variants.map(variant => el('p.meta', { text: localized(variant, variant.en) })),
-      ...entry.urls.map(selectableSource),
-    ])),
+    ...MEGA_CREDITS.flatMap((entry) => [el('p.credits-entry', { text: entry.source }), link(entry.url)]),
+    el('p.credits-names', { text: megaNames.join(', ') }),
   ]);
   return [
     megaCredits,
@@ -346,8 +351,10 @@ function creditRows() {
     el('p.credits-entry', { text: 'The Gen 9 Move Animation Project — KRLW890, Nut0066' }),
     el('p.credits-names', { text: 'Toxillian, QuahogTheCreator, Lcorp, Shashu-Greninja' }),
     el('p.credits-entry', { text: 'Gen 8 Animation Project — StCooler, DarrylBD99, WolfPP, ardicoozer, riddlemeree, Drake Baku' }),
-    el('p.credits-names', { text: 'Pokémon Reborn team; BellBlitzKing (sound effects)' }),
+    el('p.credits-names', { text: 'Pokémon Reborn team' }),
     link('https://eeveeexpo.com/resources/1480/'),
+    el('p.credits-entry', { text: `${t('settings.tab.sound')}: pret/pokeemerald` }),
+    link('https://github.com/pret/pokeemerald'),
     // Everything else the game is made from: the data, the cries, the maps and
     // music, the icons and the official Korean text.
     el('div.section-title', { text: t('credits.data') }),

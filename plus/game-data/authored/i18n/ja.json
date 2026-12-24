@@ -861,5 +861,6 @@
   "friends.text.209": "この部屋はすでに使われています。",
   "friends.text.210": "招待コードの形式のエラー",
   "friends.text.211": "先に部屋を作るか、参加してください。",
-  "friends.text.212": "今は入れ替えられません。"
+  "friends.text.212": "今は入れ替えられません。",
+  "menu.secondWindow": "2つ目のウィンドウを開く"
 }

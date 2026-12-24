@@ -861,5 +861,6 @@
   "friends.text.209": "이미 사용 중인 방입니다.",
   "friends.text.210": "초대 코드 형식 오류",
   "friends.text.211": "먼저 방을 만들거나 참가하세요.",
-  "friends.text.212": "지금은 교체할 수 없습니다."
+  "friends.text.212": "지금은 교체할 수 없습니다.",
+  "menu.secondWindow": "두 번째 창 열기"
 }

@@ -31,10 +31,28 @@ async function boundedRead(file) {
     throw error;
   }
 }
-async function atomic(file,body) {
+async function atomic(file,body,options) {
   const temp=file+'.tmp';
-  await writeFile(temp,body);
+  await writeFile(temp,body,options);
   await rename(temp,file);
+}
+/**
+ * The key's file is encrypted by the system's password store. A Linux desktop
+ * may have none (a bare window manager, or GNOME without its keyring), and
+ * Electron then refuses to encrypt at all. The key is kept as it is there, for
+ * the player's own account to read: the saves are no better protected than the
+ * files around them, but the game can be played. It is still read once a store
+ * turns up. Windows and macOS always have one, and take no such file.
+ */
+const PLAIN_KEY='plain:';
+function protectKey(key) {
+  if(process.platform==='linux' && !safeStorage.isEncryptionAvailable())return Buffer.from(PLAIN_KEY+key);
+  return safeStorage.encryptString(key);
+}
+function readKey(stored) {
+  if(process.platform==='linux' && stored.toString('latin1',0,PLAIN_KEY.length)===PLAIN_KEY)
+    return stored.toString('latin1',PLAIN_KEY.length);
+  return safeStorage.decryptString(stored);
 }
 function localKey(allowCreate) {
   if(cachedKey)return cachedKey;
@@ -45,10 +63,10 @@ function localKey(allowCreate) {
       if(error.code!=='ENOENT'||!allowCreate)throw error;
       await mkdir(SAVE_DIR,{recursive:true});
       const key=randomBytes(32).toString('hex');
-      await atomic(keyFile,safeStorage.encryptString(key));
+      await atomic(keyFile,protectKey(key),{mode:0o600});
       return Buffer.from(key,'hex');
     }
-    const key=safeStorage.decryptString(encrypted);
+    const key=readKey(encrypted);
     if(!/^[a-f0-9]{64}$/.test(key))throw Error('Invalid save protection key.');
     return Buffer.from(key,'hex');
   })();

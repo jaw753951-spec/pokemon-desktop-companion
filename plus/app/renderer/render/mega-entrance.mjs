@@ -4,8 +4,9 @@
  * The Pokémon glows white and draws in to a point inside a gathering orb of
  * light; the Mega form grows back out of it as the orb bursts in a ring of
  * rainbow and mist, over a violet wash. The orb, the mist and the rainbow are
- * Pokémon Showdown's (its `megaevo` animation and its `fx/` images, CC0), timed
- * as Showdown has them and stretched by half again. A few forms burst in their
+ * Pokémon Showdown's (the `megaevo` animation of its battle engine, MIT, by
+ * Guangcong Luo, and the client's `fx/` images), timed as Showdown has them and
+ * stretched by half again. A few forms burst in their
  * own colours on top: a blue flame for Mega Charizard X, a sun for Y, a wind
  * for Rayquaza.
  */

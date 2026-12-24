@@ -24,6 +24,8 @@
  * @property {number} [b] pitch bend at the start, in semitones, when there is one
  * @property {Array<[number, number]>} [g] the bend moving while the note is
  *   held: [seconds into the note, semitones]
+ * @property {Array<[number, number]>} [s] the loudness moving while the note
+ *   is held: [seconds into the note, loudness], with `v` the loudest of them
  * @property {number} [m] vibrato depth either side, in semitones
  * @property {number} [r] vibrato speed, in Hz
  */
@@ -44,11 +46,13 @@ const DRIVER_TICKS_PER_BEAT = 24;
 
 /**
  * @param {Buffer} buffer
+ * @param {{swells?: boolean}} [options] `swells` keeps the volume moving under
+ *   a held note, which the battle effects are made of and the songs do without
  * @returns {{duration: number, loop?: number, tracks: Track[]}} `loop` is where
  *   a looping song's intro ends, in seconds, when the file marks one; a song
  *   that loops runs to its loop's end (`duration`) and goes back to `loop`
  */
-export function parseMidi(buffer) {
+export function parseMidi(buffer, { swells = false } = {}) {
   if (buffer.toString('ascii', 0, 4) !== 'MThd') throw new Error('Not a MIDI file');
   const trackCount = buffer.readUInt16BE(10);
   const division = buffer.readUInt16BE(12);
@@ -93,6 +97,13 @@ export function parseMidi(buffer) {
       lastSound = Math.max(lastSound, t + d);
       /** @type {Note} */
       const out = { t: round(t), d: round(d), n: note.n, v: round((note.v / 127) * (note.volume / 127)) };
+      const swell = swells ? raw.volumes.filter((change) => change.tick >= note.tick && change.tick < note.endTick) : [];
+      if (swell.length) {
+        const loudness = (volume) => round((note.v / 127) * (volume / 127));
+        const moves = swell.map((change) => /** @type {[number, number]} */ ([round(toSeconds(change.tick) - t), loudness(change.volume)]));
+        out.s = swell[0].tick > note.tick ? [[0, out.v], ...moves] : moves;
+        out.v = Math.max(...out.s.map(([, level]) => level));
+      }
       if (note.pan !== 64) out.p = round(Math.max(-1, Math.min(1, (note.pan - 64) / 63)));
       const bends = raw.bends;
       const start = bendAt(bends, note.tick);
@@ -128,7 +139,7 @@ const round = (value) => Math.round(value * 1000) / 1000;
 
 /**
  * @typedef {{tick: number, endTick: number, n: number, v: number, volume: number, pan: number, mod: number, lfoSpeed: number}} RawNote
- * @typedef {{channel: number, program: number, notes: RawNote[], bends: Array<{tick: number, semitones: number}>}} RawTrack
+ * @typedef {{channel: number, program: number, notes: RawNote[], bends: Array<{tick: number, semitones: number}>, volumes: Array<{tick: number, volume: number}>}} RawTrack
  */
 
 /** The bend in force at a tick, from a channel's bends in order. */
@@ -151,7 +162,7 @@ function parseTrack(buffer, start, end, tempoMap, rawTracks, markers) {
   const state = (channel) => {
     let entry = channels.get(channel);
     if (!entry) {
-      entry = { program: 0, volume: DEFAULT_VOLUME, pan: 64, bendRange: DEFAULT_BEND_RANGE, bend: 0, mod: 0, lfoSpeed: DEFAULT_LFO_SPEED, bends: [], tracks: new Map() };
+      entry = { program: 0, volume: DEFAULT_VOLUME, pan: 64, bendRange: DEFAULT_BEND_RANGE, bend: 0, mod: 0, lfoSpeed: DEFAULT_LFO_SPEED, bends: [], volumes: [], tracks: new Map() };
       channels.set(channel, entry);
     }
     return entry;
@@ -161,7 +172,7 @@ function parseTrack(buffer, start, end, tempoMap, rawTracks, markers) {
     const entry = state(channel);
     let track = entry.tracks.get(entry.program);
     if (!track) {
-      track = { channel, program: entry.program, notes: [], bends: entry.bends };
+      track = { channel, program: entry.program, notes: [], bends: entry.bends, volumes: entry.volumes };
       entry.tracks.set(entry.program, track);
       rawTracks.push(track);
     }
@@ -224,7 +235,10 @@ function parseTrack(buffer, start, end, tempoMap, rawTracks, markers) {
     if (command === 0xb0) {
       const entry = state(channel);
       // The controllers m4a listens to (mid2agb's VOL, PAN, MOD, BENDR, LFOS).
-      if (data1 === 7) entry.volume = data2;
+      if (data1 === 7) {
+        entry.volume = data2;
+        entry.volumes.push({ tick, volume: data2 });
+      }
       else if (data1 === 10) entry.pan = data2;
       else if (data1 === 1) entry.mod = data2;
       else if (data1 === 20) entry.bendRange = data2;

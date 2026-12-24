@@ -86,6 +86,15 @@ const TAPE_LEAD_S = 0.08;
  */
 const TAPE_STEP_S = 1;
 
+/** How many battle effects' recordings are kept: more than any one battle plays. */
+const EFFECTS_KEPT = 60;
+
+/** How long an effect cut short by the end of its animation takes to go. */
+const EFFECT_FADE_S = 0.35;
+
+/** What rings on after an effect's last note. */
+const EFFECT_TAIL_S = 0.3;
+
 export class AudioEngine {
   constructor() {
     /** @type {AudioContext|null} */
@@ -135,6 +144,11 @@ export class AudioEngine {
     this.songs = new Map();
     /** @type {Map<string, Promise<AudioBuffer>>} */
     this.buffers = new Map();
+    /**
+     * The battle effects recorded, most recently asked for last.
+     * @type {Map<string, Promise<AudioBuffer|null>>}
+     */
+    this.effects = new Map();
 
     this.masterVolume = 1;
     this.musicVolume = 0.6;
@@ -602,24 +616,25 @@ export class AudioEngine {
    * @param {GainNode|null} [output] the channel to voice it on, effects by default
    * @param {number|null} [level] how loud to make it, in dB (see {@link levelOf}),
    *   or as it was recorded
-   * @param {{volume?:number, rate?:number, active?:()=>boolean}} [options]
    */
-  async playSample(path, output = null, level = null, options = {}) {
+  async playSample(path, output = null, level = null) {
     this.start();
     if (!this.context) return;
     const sink = output ?? this.effectGain;
     if (!sink) return;
     try {
+      let pending = this.buffers.get(path);
+      if (!pending) {
+        pending = loadAudioBuffer(this.context, path);
+        this.buffers.set(path, pending);
+      }
       const source = this.context.createBufferSource();
-      source.buffer = await this.preloadSample(path);
-      if (options.active && !options.active()) return;
-      if (options.rate) source.playbackRate.value=Math.max(.25,Math.min(4,options.rate));
-      const volume=Math.max(0,Math.min(1,options.volume??1));
-      if (level === null && volume===1) {
+      source.buffer = await pending;
+      if (level === null) {
         source.connect(sink);
       } else {
         const trim = this.context.createGain();
-        trim.gain.value = volume*(level===null?1:trimTo(source.buffer, level));
+        trim.gain.value = trimTo(source.buffer, level);
         source.connect(trim);
         trim.connect(sink);
       }
@@ -629,20 +644,61 @@ export class AudioEngine {
     }
   }
 
-  preloadSample(path) {
-    this.start();
-    if (!this.context) return Promise.resolve(null);
-    const pending=this.buffers.get(path);
-    if(pending) return pending;
-    const sample=loadAudioBuffer(this.context,path);
-    // Imported move sounds should not grow the cache for hours of play.
-    if(path.startsWith('move-animations/')) {
-      const moves=[...this.buffers.keys()].filter(key=>key.startsWith('move-animations/'));
-      if(moves.length>=100)this.buffers.delete(moves[0]);
+  /**
+   * One of the cartridge's battle effects, a short song beside the music's.
+   * It is recorded the first time it is asked for, as the songs are, and every
+   * effect is brought to the same loudness: they were mixed for a handheld's
+   * speaker, and come out of the synthesiser twenty decibels apart.
+   *
+   * @param {string} name
+   * @param {{volume?: number, rate?: number, seconds?: number, active?: () => boolean}} [options]
+   *   `seconds` is how long it may be heard for, fading out at the end of
+   *   them; `active` is asked once it is ready, in case it no longer matters
+   */
+  async playEffect(name, { volume = 1, rate = 1, seconds = Infinity, active } = {}) {
+    try {
+      const buffer = await this.preloadEffect(name);
+      if (!buffer || !this.context || !this.effectGain || (active && !active())) return;
+      const source = this.context.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = rate;
+      const trim = this.context.createGain();
+      const gain = volume * trimTo(buffer, EFFECT_LEVEL_DB, EFFECT_TRIM_DB);
+      const now = this.context.currentTime;
+      trim.gain.setValueAtTime(gain, now);
+      source.connect(trim);
+      trim.connect(this.effectGain);
+      source.start(now);
+      if (buffer.duration / rate > seconds) {
+        trim.gain.setValueAtTime(gain, now + Math.max(0, seconds - EFFECT_FADE_S));
+        trim.gain.linearRampToValueAtTime(0, now + seconds);
+        source.stop(now + seconds);
+      }
+    } catch {
+      // A missing effect should never interrupt the game.
     }
-    this.buffers.set(path,sample);
-    sample.catch(()=>{if(this.buffers.get(path)===sample)this.buffers.delete(path);});
-    return sample;
+  }
+
+  /**
+   * Record an effect ahead of time. Only the last {@link EFFECTS_KEPT} asked
+   * for are kept, so hours of battles do not keep them all.
+   * @param {string} name
+   * @returns {Promise<AudioBuffer|null>}
+   */
+  preloadEffect(name) {
+    this.start();
+    let pending = this.effects.get(name);
+    if (pending) this.effects.delete(name);
+    else {
+      pending = this.loadSong(name).then(async (song) => {
+        await loadSamples(song);
+        return recordEffect(song);
+      });
+      pending.catch(() => this.effects.delete(name));
+    }
+    this.effects.set(name, pending);
+    while (this.effects.size > EFFECTS_KEPT) this.effects.delete(/** @type {string} */ (this.effects.keys().next().value));
+    return pending;
   }
 
   /**
@@ -739,6 +795,10 @@ const BLIPS = {
  * theme without jumping out of it.
  */
 const CRY_LEVEL_DB = -18.5;
+/** How loud a battle effect is brought to, measured the same way. */
+const EFFECT_LEVEL_DB = -17;
+/** An effect is synthesised, so there is no hiss to bring up with a faint one. */
+const EFFECT_TRIM_DB = 20;
 /** No sample is turned more than this far either way, so a quiet one's hiss stays a hiss. */
 const MAX_TRIM_DB = 12;
 
@@ -787,14 +847,14 @@ function measure(buffer) {
 }
 
 /**
- * The gain that brings a recording to a level, within {@link MAX_TRIM_DB} —
+ * The gain that brings a recording to a level, within `most` dB —
  * and never so far up that its loudest moment goes past full scale: a quiet
  * cry with one sharp crack in it stays a little under the rest instead.
  */
-function trimTo(buffer, level) {
+function trimTo(buffer, level, most = MAX_TRIM_DB) {
   const { level: measured, peak } = measure(buffer);
   if (measured <= -100) return 1;
-  const gain = 10 ** (Math.max(-MAX_TRIM_DB, Math.min(MAX_TRIM_DB, level - measured)) / 20);
+  const gain = 10 ** (Math.max(-most, Math.min(most, level - measured)) / 20);
   return peak > 0 ? Math.min(gain, Math.max(1, 1 / peak)) : gain;
 }
 
@@ -898,6 +958,24 @@ export async function recordSong(song, rate = TAPE_RATE) {
       queue(step + TAPE_STEP_S * 1.5);
       return context.resume();
     });
+  }
+  return context.startRendering();
+}
+
+/**
+ * Record a battle effect: once through, and without the room and the
+ * compressor the music has, which would blunt a blow.
+ *
+ * @param {Parameters<typeof recordSong>[0]} song
+ * @returns {Promise<AudioBuffer|null>} null where there is no way to record
+ */
+export async function recordEffect(song) {
+  if (typeof OfflineAudioContext === 'undefined') return null;
+  const context = new OfflineAudioContext(2, Math.ceil((song.duration + EFFECT_TAIL_S) * TAPE_RATE), TAPE_RATE);
+  for (const track of song.tracks) {
+    for (const note of track.notes) {
+      if (note.t < song.duration) playVoice(context, track, note, note.t, context.destination, song.volume);
+    }
   }
   return context.startRendering();
 }

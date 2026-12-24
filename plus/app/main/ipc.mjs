@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { placeMenu } from './menu.mjs';
 import { ASSET_DIR, AUTHORED_DIR, DATA_DIR, RENDERER_DIR } from './paths.mjs';
 import { deleteSlot, listSlots, readSlot, writeSlot, issueOwnership } from './save.mjs';
 import { loadSettings, saveSettings, SCALE_STEPS } from './settings.mjs';
@@ -87,6 +88,7 @@ export function registerHandlers() {
     const before = await loadSettings();
     const settings = await saveSettings(patch);
     if (settings.scale !== before.scale) applyScale(settings.scale);
+    if (settings.language !== before.language) placeMenu(settings.language).catch(() => {});
     return settings;
   });
 

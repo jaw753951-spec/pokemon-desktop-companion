@@ -3,6 +3,8 @@ import { FIELD_WIDTH, FIELD_HEIGHT } from '../../shared/constants.mjs';
 
 const ROOT='move-animations/';
 const CELL_SIZE=192;
+/** How long a sound may ring past the end of its animation. */
+const RING_S=0.5;
 const X_SCALE=FIELD_WIDTH/512;
 const Y_SCALE=FIELD_HEIGHT/320;
 let catalogue={};
@@ -39,7 +41,7 @@ function warm(clip,audio) {
   if(!clip)return;
   image(clip.sheet);
   for(const event of clip.events) {
-    if(event[1]===0)audio.preloadSample(ROOT+event[2]);
+    if(event[1]===0)audio.preloadEffect(event[2]);
     else image(event[2]);
   }
 }
@@ -151,7 +153,7 @@ export class MoveAnimation {
       if(event[0]!==frame)continue;
       const [,type,file,opacity,x,y,,red,green,blue,alpha]=event;
       if(type===0){
-        this.audio.playSample(ROOT+file,null,null,{volume:opacity/100,rate:x/100,active:()=>this.active});
+        this.audio.playEffect(file,{volume:opacity/100,rate:x/100,seconds:(this.duration-this.elapsed)/1000+RING_S,active:()=>this.active});
         continue;
       }
       const layer=this.layers[type>=3?1:0];

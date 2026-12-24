@@ -861,5 +861,6 @@
   "friends.text.209": "La sala ya está en uso.",
   "friends.text.210": "Formato de código de invitación no válido.",
   "friends.text.211": "Primero crea una sala o únete a una.",
-  "friends.text.212": "Ahora no puedes cambiar de Pokémon."
+  "friends.text.212": "Ahora no puedes cambiar de Pokémon.",
+  "menu.secondWindow": "Abrir una segunda ventana"
 }

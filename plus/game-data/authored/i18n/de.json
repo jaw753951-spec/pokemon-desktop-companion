@@ -861,5 +861,6 @@
   "friends.text.209": "Der Raum wird bereits genutzt.",
   "friends.text.210": "Ungültiges Format des Einladungscodes.",
   "friends.text.211": "Erstelle zuerst einen Raum oder tritt einem bei.",
-  "friends.text.212": "Du kannst gerade nicht wechseln."
+  "friends.text.212": "Du kannst gerade nicht wechseln.",
+  "menu.secondWindow": "Zweites Fenster öffnen"
 }

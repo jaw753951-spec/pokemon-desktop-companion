@@ -38,16 +38,23 @@ export const RENDERER_DIR = join(REPO_ROOT, 'app', 'renderer');
 // after moving userData into its folder. A launch that finds the first place
 // taken tells that window it is only passing through (`probe`), so the
 // window does not jump to the front as the second one opens.
+//
+// On macOS a process that was refused one lock and takes another never gets as
+// far as a window. There the launch starts over instead, asking for the second
+// place from the outset, and this process ends.
 const askedForSecond = process.argv.includes('--pdc-profile=2');
+/** What starts the game in the second place. */
+export const SECOND_WINDOW_ARGS = [...process.argv.slice(1).filter((arg) => arg !== '--pdc-profile=2'), '--pdc-profile=2'];
 let slot = 0;
 if (!askedForSecond && app.requestSingleInstanceLock({ pdc: 'probe' })) slot = 1;
+else if (!askedForSecond && process.platform === 'darwin') app.relaunch({ args: SECOND_WINDOW_ARGS });
 else {
   const directory = join(app.getPath('userData'), 'test-profile-2');
   mkdirSync(directory, { recursive: true });
   app.setPath('userData', directory);
   if (app.requestSingleInstanceLock({ pdc: 'open' })) slot = 2;
 }
-/** Which window this process is: 1, 2, or 0 when both were already open. */
+/** Which window this process is: 1, 2, or 0 when it is to end without one. */
 export const WINDOW_SLOT = slot;
 /** Whether this is the second window, with the second profile's save. */
 export const TEST_PROFILE = slot === 2;

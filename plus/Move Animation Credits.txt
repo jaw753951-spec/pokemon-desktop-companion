@@ -6,7 +6,9 @@ https://eeveeexpo.com/resources/1480/
 Led by KRLW890 and Nut0066, with contributions by Toxillian, QuahogTheCreator, Lcorp, and Shashu-Greninja.
 Gen 8 Animation Project: StCooler, DarrylBD99, WolfPP, ardicoozer, riddlemeree, and Drake Baku.
 Additional assets: the Pokemon Reborn team.
-Attack sound effects: BellBlitzKing (Pokemon Sound Effects Pack: Gen 1 to Gen 7).
 
 The included resources are integrated into this free, non-commercial fan-game build.
 The original resource pack is available from the source page above.
+
+Attack sound effects: Pokemon Emerald, converted from the pret/pokeemerald decompilation.
+https://github.com/pret/pokeemerald

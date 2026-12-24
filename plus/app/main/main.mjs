@@ -8,6 +8,7 @@
 import { app, BrowserWindow, dialog } from 'electron';
 
 import { registerHandlers, registerProtocolHandler, registerProtocolScheme } from './ipc.mjs';
+import { placeMenu } from './menu.mjs';
 import { WINDOW_SLOT } from './paths.mjs';
 import { cleanTemporaryFiles, prepareSaveDirectory } from './save.mjs';
 import { loadSettings } from './settings.mjs';
@@ -33,7 +34,9 @@ if (!WINDOW_SLOT) {
     await prepareSaveDirectory();
     registerHandlers();
     await cleanTemporaryFiles();
-    createWindow(await loadSettings());
+    const settings = await loadSettings();
+    createWindow(settings);
+    await placeMenu(settings.language).catch((error) => console.warn('Could not add to the menu', error));
 
     app.on('activate', async () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow(await loadSettings());

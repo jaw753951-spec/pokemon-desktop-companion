@@ -861,5 +861,6 @@
   "friends.text.209": "Room is already in use.",
   "friends.text.210": "Invalid invite code format.",
   "friends.text.211": "Create or join a room first.",
-  "friends.text.212": "Can't switch out right now."
+  "friends.text.212": "Can't switch out right now.",
+  "menu.secondWindow": "Open Second Window"
 }

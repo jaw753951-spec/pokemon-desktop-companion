@@ -83,7 +83,7 @@ const PAN_WIDTH = 0.7;
 
 /**
  * @typedef {{program?: number, voice?: Voice, split?: Array<{to: number, voice: Voice}>, kit?: Record<number, Voice>}} Track
- * @typedef {{t: number, d: number, n: number, v: number, p?: number, b?: number, g?: Array<[number, number]>, m?: number, r?: number}} Note
+ * @typedef {{t: number, d: number, n: number, v: number, p?: number, b?: number, g?: Array<[number, number]>, s?: Array<[number, number]>, m?: number, r?: number}} Note
  */
 
 /**
@@ -341,6 +341,7 @@ export function playVoice(context, track, note, when, sink, level = 1) {
     panner.connect(sink);
     out = panner;
   }
+  if (note.s && note.v > 0) out = swelling(context, note, when, out);
 
   if (voice.w === 'sample') {
     const sample = recorded.get(voice.s);
@@ -559,6 +560,17 @@ function bufferOf(context, name, sample) {
     buffers.set(name, buffer);
   }
   return buffer;
+}
+
+/**
+ * The volume a battle effect moves under a held note, over the voice's own
+ * envelope: a gain that follows it as a share of the note's loudest.
+ */
+function swelling(context, note, when, out) {
+  const swell = context.createGain();
+  for (const [at, level] of note.s) swell.gain.setValueAtTime(level / note.v, when + at);
+  swell.connect(out);
+  return swell;
 }
 
 /**
