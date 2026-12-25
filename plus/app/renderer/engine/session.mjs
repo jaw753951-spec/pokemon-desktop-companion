@@ -5,7 +5,7 @@
  * Everything the player accumulates lives here, and `toSave` is the single
  * point where it turns back into the JSON written to a slot.
  */
-import { AUTOSAVE_INTERVAL_MS, BADGES_FOR_LEAGUE, COMEBACK, EVENT_INTERVAL_MS, EVENTS_PER_AREA, TRAY_LIMIT } from '../../shared/constants.mjs';
+import { AUTOSAVE_INTERVAL_MS, BADGES_FOR_LEAGUE, COMEBACK, EVENT_INTERVAL_MS, EVENTS_PER_AREA, LEVEL_MOVES, TRAY_LIMIT } from '../../shared/constants.mjs';
 import { saves } from '../core/bridge.mjs';
 import { ALCREMIE_LOOKS, randomLook } from '../../shared/alcremie.mjs';
 import { gameData, itemOf, speciesOf } from '../core/data.mjs';
@@ -56,10 +56,12 @@ export class Session {
       if (pokemon && pokemon !== this.active) refreshCaughtMoves(pokemon);
       // A Rayquaza has Dragon Ascent from level 100 and no sooner; one from
       // before that was so may have it early.
-      if (pokemon?.speciesId === 384 && levelOf(pokemon) < 100) {
-        pokemon.moves = (pokemon.moves ?? []).filter((slot) => slot?.move !== 'dragon-ascent');
-        if (pokemon.learned) pokemon.learned = pokemon.learned.filter((move) => move !== 'dragon-ascent');
-        if (pokemon.newMoves) pokemon.newMoves = pokemon.newMoves.filter((move) => move !== 'dragon-ascent');
+      for (const [level, early] of LEVEL_MOVES[speciesOf(pokemon?.speciesId)?.slug] ?? []) {
+        if (levelOf(pokemon) >= level) continue;
+        pokemon.moves = (pokemon.moves ?? []).filter((slot) => slot?.move !== early);
+        for (const list of ['learned', 'newMoves']) {
+          if (pokemon[list]) pokemon[list] = pokemon[list].filter((move) => move !== early);
+        }
       }
       if (pokemon) ensureAttack(pokemon);
       // And in the shape it stands in: a battle forme a save caught mid-way
@@ -376,11 +378,12 @@ export class Session {
   }
 
   /**
-   * Put a Pokémon in the first free box space.
+   * Have the main process write down where a Pokémon came from: a save, a
+   * trade and a battle between friends take only the ones with a record.
    * @param {import('./pokemon.mjs').Pokemon} pokemon
-   * @returns {boolean} whether the box had room
+   * @param {string} origin
    */
-  recordAcquisition(pokemon,origin) {
+  recordAcquisition(pokemon, origin) {
     if (this.pendingOwnership.has(pokemon)) return;
     const request = { snapshot: structuredClone(pokemon), origin, pending: null };
     this.pendingOwnership.set(pokemon, request);
@@ -404,6 +407,11 @@ export class Session {
     }
   }
 
+  /**
+   * Put a Pokémon in the first free box space.
+   * @param {import('./pokemon.mjs').Pokemon} pokemon
+   * @returns {boolean} whether the box had room
+   */
   storeInBox(pokemon) {
     // The first free space after the favourites, which keep the top rows.
     const favourites = this.box.findIndex((entry) => !entry?.favorite);

@@ -1,12 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { experienceForLevel } from '../renderer/engine/stats.mjs';
+import { LEVEL_MOVES } from '../shared/constants.mjs';
+import { TRADE_POCKETS, TRADE_SLOTS } from '../shared/friendly.mjs';
 import { DATA_DIR } from './paths.mjs';
 
 const STATS = ['hp','atk','def','spa','spd','spe'];
-const TRADE_POCKETS = new Set(['pokeballs','medicine','misc','berries','machines']);
-/** A trade has ten places, Pokémon and items together. */
-export const TRADE_SLOTS = 10;
 /** A friend battle registers at most six. */
 export const BATTLE_TEAM_MAX = 6;
 const safeCount = x => Number.isSafeInteger(x) && x >= 0;
@@ -55,9 +54,8 @@ function familyRules(id) {
     visit(entry.dex);
   }
   visit(id);
-  // Learned at level 100, by the renderer's own patch to the dex (`LEVEL_MOVES`)
-  // and not this file's copy of it; the level is checked in remotePokemon.
-  if(id===384)moves.add('dragon-ascent');
+  // The renderer patches these onto the dex; this file reads it unpatched.
+  for(const [,move] of LEVEL_MOVES[species[id].slug]??[])moves.add(move);
   return {moves,abilities};
 }
 function rosterIdentity(pokemon) {
@@ -68,7 +66,7 @@ function rosterIdentity(pokemon) {
     pokemon.ability,pokemon.gender,pokemon.shiny,pokemon.nickname,
     ...STATS.map(stat=>pokemon.ivs[stat]),pokemon.moves.map(slot=>slot.move)]);
 }
-function remotePokemon(pokemon, allowRider) {
+function remotePokemon(pokemon) {
   if (!record(pokemon) || !speciesId(pokemon.speciesId) || JSON.stringify(pokemon).length>12000) return false;
   const {species,items,natures,abilities}=data();
   const base=species[pokemon.speciesId];
@@ -77,9 +75,8 @@ function remotePokemon(pokemon, allowRider) {
   if (!statBlock(pokemon.ivs,31,186) || (pokemon.evs!=null && !statBlock(pokemon.evs,252,510))) return false;
   if (!Array.isArray(pokemon.moves) || pokemon.moves.length>4 || !pokemon.moves.every(validMove)) return false;
   if (new Set(pokemon.moves.map(slot=>slot.move)).size!==pokemon.moves.length) return false;
-  // Rayquaza only learns Dragon Ascent at level 100.
-  if (pokemon.speciesId===384 && pokemon.experience<experienceForLevel(base.growthRate,100)
-      && pokemon.moves.some(slot=>slot.move==='dragon-ascent')) return false;
+  if ((LEVEL_MOVES[base.slug]??[]).some(([level,move])=>pokemon.experience<experienceForLevel(base.growthRate,level)
+      && pokemon.moves.some(slot=>slot.move===move))) return false;
   if (pokemon.heldItem!=null && !inTable(items,pokemon.heldItem)) return false;
   if (pokemon.nature!=null && !inTable(natures,pokemon.nature)) return false;
   const rules=familyRules(pokemon.speciesId);
@@ -88,11 +85,11 @@ function remotePokemon(pokemon, allowRider) {
   if (pokemon.shiny!=null && typeof pokemon.shiny!=='boolean') return false;
   if (pokemon.megaRing!=null && typeof pokemon.megaRing!=='boolean') return false;
   if (pokemon.nickname!=null && (typeof pokemon.nickname!=='string' || pokemon.nickname.length>48)) return false;
-  if (pokemon.rider && (!allowRider || !remotePokemon(pokemon.rider,false))) return false;
-  return true;
+  // One with a rider is two Pokémon in one: neither traded nor sent to battle.
+  return !pokemon.rider;
 }
-export function validTeam(team,max,allowRider=false) {
-  if (!Array.isArray(team) || team.length>max || !team.every(pokemon=>remotePokemon(pokemon,allowRider))) return false;
+export function validTeam(team,max) {
+  if (!Array.isArray(team) || team.length>max || !team.every(remotePokemon)) return false;
   // Exact copies of the same record should not occupy multiple team slots.
   return new Set(team.map(rosterIdentity)).size===team.length;
 }
@@ -100,7 +97,7 @@ export function validTradeItems(items,pokemonCount) {
   if (!Array.isArray(items) || items.length+pokemonCount>TRADE_SLOTS) return false;
   const names=new Set();
   for(const entry of items) {
-    if(!record(entry)||!inTable(data().items,entry.slug)||!TRADE_POCKETS.has(data().items[entry.slug].pocket)
+    if(!record(entry)||!inTable(data().items,entry.slug)||!TRADE_POCKETS.includes(data().items[entry.slug].pocket)
       || !safeCount(entry.count)||entry.count<1||entry.count>999999||names.has(entry.slug))return false;
     const pocket=data().items[entry.slug].pocket;
     if ((pocket==='misc'||pocket==='machines')&&entry.count>1)return false;
@@ -140,10 +137,9 @@ export function validSave(save) {
   return true;
 }
 
-
 export function validAcquisition(pokemon,origin) {
   if(!storedPokemon(pokemon))return false;
-  if(origin==='trade')return remotePokemon(pokemon,false);
+  if(origin==='trade')return remotePokemon(pokemon);
   const {species,items}=data();
   const base=species[pokemon.speciesId];
   if(origin==='shed')return base.slug==='shedinja' && pokemon.ball==='poke-ball';

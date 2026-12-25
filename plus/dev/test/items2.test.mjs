@@ -7,8 +7,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { bagOf, settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
-import { gameData, speciesIdBySlug, speciesOf } from '../../app/renderer/core/data.mjs';
+import { gameData, speciesOf } from '../../app/renderer/core/data.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { ballBonus, catchValue } from '../../app/renderer/engine/capture.mjs';
 import { EventScheduler } from '../../app/renderer/engine/events.mjs';
@@ -27,7 +28,7 @@ import {
   stockWeight,
   useItem,
 } from '../../app/renderer/engine/items.mjs';
-import { createPokemon, gainFromDefeat, maxHp, maxPp, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { gainFromDefeat, maxHp, maxPp, setMove } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle } from '../../app/renderer/engine/session.mjs';
 import { isConsumable } from '../../app/renderer/engine/shop.mjs';
 import { experienceForLevel } from '../../app/renderer/engine/stats.mjs';
@@ -36,49 +37,15 @@ import { VOLATILE } from '../../app/renderer/engine/volatile.mjs';
 const ready = await useRealGameData();
 const options = { skip: ready ? false : NEEDS_ASSETS };
 
-/** @param {string} slug @param {number} level @param {string[]} [moves] */
-function make(slug, level, moves = []) {
-  const pokemon = createPokemon(new Rng(1), /** @type {number} */ (speciesIdBySlug(slug)), level, { ivFloor: 31, shiny: false });
-  pokemon.nature = 'hardy';
-  pokemon.heldItem = null;
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
-
-/** A session with just a bag and a companion, which is all an item needs. */
-function bag(contents, pokemon) {
-  return /** @type {any} */ ({
-    bag: { ...contents },
-    active: pokemon,
-    machines: [],
-    events: new EventScheduler(),
-    countOf(slug) {
-      return this.bag[slug] ?? 0;
-    },
-    addItem(slug, count = 1) {
-      this.bag[slug] = (this.bag[slug] ?? 0) + count;
-    },
-    removeItem(slug, count = 1) {
-      const held = this.bag[slug] ?? 0;
-      if (held < count) return false;
-      if (held === count) delete this.bag[slug];
-      else this.bag[slug] = held - count;
-      return true;
-    },
-  });
-}
+const bag = (contents, pokemon) => bagOf(contents, pokemon, { events: new EventScheduler() });
 
 test('a gem hits harder once with its own type, is used up, and is handed back after the battle', options, () => {
   /** How much of the foe the first hit takes, holding a given item. */
   const firstHit = (/** @type {string|null} */ held) => {
-    const player = make('snorlax', 50, ['body-slam']);
+    const player = settled('snorlax', 50, ['body-slam']);
     player.ability = 'no-ability';
     player.heldItem = held;
-    const foe = make('blissey', 50, ['splash']);
+    const foe = settled('blissey', 50, ['splash']);
     const battle = new Battle({ rng: new Rng(3), player, foes: [foe], policy: defaultAutoBattle() });
     const log = battle.takeTurn();
     return { lost: maxHp(foe) - foe.hp, player, log };
@@ -103,8 +70,8 @@ test('a gem hits harder once with its own type, is used up, and is handed back a
 });
 
 test('each ball earns its bonus only where it should', options, () => {
-  const magikarp = make('magikarp', 5);
-  const onix = make('onix', 40);
+  const magikarp = settled('magikarp', 5);
+  const onix = settled('onix', 40);
   // A special ball is worse than a Poké Ball out of its element (0.6) and
   // half again better than the games make it in it.
   // A Net Ball wants the type in its element: a Water type on or by the
@@ -112,8 +79,8 @@ test('each ball earns its bonus only where it should', options, () => {
   assert.equal(ballBonus('net-ball', magikarp, { areaTags: ['beach'] }), 5.25);
   assert.equal(ballBonus('net-ball', { ...magikarp, fromWater: true }, { areaTags: ['cave'] }), 5.25);
   assert.equal(ballBonus('net-ball', magikarp, { areaTags: ['mountain'] }), 0.6);
-  assert.equal(ballBonus('net-ball', make('caterpie', 5), { areaTags: ['forest'] }), 5.25);
-  assert.equal(ballBonus('net-ball', make('caterpie', 5), { areaTags: ['cave'] }), 0.6);
+  assert.equal(ballBonus('net-ball', settled('caterpie', 5), { areaTags: ['forest'] }), 5.25);
+  assert.equal(ballBonus('net-ball', settled('caterpie', 5), { areaTags: ['cave'] }), 0.6);
   assert.equal(ballBonus('net-ball', onix, { areaTags: ['water'] }), 0.6);
   assert.equal(ballBonus('quick-ball', onix, { throws: 0 }), 7.5);
   assert.equal(ballBonus('quick-ball', onix, { throws: 1 }), 0.6);
@@ -136,14 +103,14 @@ test('each ball earns its bonus only where it should', options, () => {
   assert.equal(ballBonus('timer-ball', onix, { throws: 0 }), 1);
   assert.equal(ballBonus('timer-ball', onix, { throws: 1 }), 3.5);
   assert.equal(ballBonus('timer-ball', onix, { throws: 2 }), 6);
-  assert.equal(ballBonus('level-ball', magikarp, { active: make('pikachu', 25) }), 12);
-  assert.equal(ballBonus('level-ball', onix, { active: make('pikachu', 25) }), 0.6);
-  assert.equal(ballBonus('moon-ball', make('clefairy', 20)), 6);
-  assert.equal(ballBonus('fast-ball', make('jolteon', 30)), 6);
+  assert.equal(ballBonus('level-ball', magikarp, { active: settled('pikachu', 25) }), 12);
+  assert.equal(ballBonus('level-ball', onix, { active: settled('pikachu', 25) }), 0.6);
+  assert.equal(ballBonus('moon-ball', settled('clefairy', 20)), 6);
+  assert.equal(ballBonus('fast-ball', settled('jolteon', 30)), 6);
   assert.equal(ballBonus('fast-ball', onix), 0.6);
   assert.equal(ballBonus('beast-ball', onix), 0.1);
-  assert.equal(ballBonus('beast-ball', make('nihilego', 50)), 7.5);
-  assert.equal(ballBonus('ultra-ball', make('nihilego', 50)), 0.1);
+  assert.equal(ballBonus('beast-ball', settled('nihilego', 50)), 7.5);
+  assert.equal(ballBonus('ultra-ball', settled('nihilego', 50)), 0.1);
   // The plain balls are untouched.
   assert.equal(ballBonus('poke-ball', onix), 1);
   assert.equal(ballBonus('great-ball', onix), 1.5);
@@ -153,18 +120,18 @@ test('each ball earns its bonus only where it should', options, () => {
 });
 
 test('a Lucky Egg’s share is in the experience reported', options, () => {
-  const plain = make('pikachu', 20);
-  const egged = make('pikachu', 20);
+  const plain = settled('pikachu', 20);
+  const egged = settled('pikachu', 20);
   const defeated = { baseStats: { hp: 20, atk: 10, def: 55, spa: 15, spd: 20, spe: 80 }, baseExp: 40, level: 20 };
   const base = gainFromDefeat(plain, defeated).experience;
   assert.equal(gainFromDefeat(egged, defeated, { experienceMultiplier: 1.5 }).experience, Math.round(base * 1.5));
 });
 
 test('a Destiny Knot ties the one who infatuated its holder', options, () => {
-  const holder = make('pikachu', 30);
+  const holder = settled('pikachu', 30);
   holder.gender = 'female';
   holder.heldItem = 'destiny-knot';
-  const suitor = make('pikachu', 30);
+  const suitor = settled('pikachu', 30);
   suitor.gender = 'male';
   const battle = new Battle({ rng: new Rng(3), player: holder, foes: [suitor], policy: defaultAutoBattle() });
   assert.ok(battle.infatuate(battle.foe, battle.player, []));
@@ -172,7 +139,7 @@ test('a Destiny Knot ties the one who infatuated its holder', options, () => {
 });
 
 test('a Cleanse Tag keeps a third of the wild Pokémon away, and Honey calls one', options, () => {
-  const pokemon = make('pikachu', 20);
+  const pokemon = settled('pikachu', 20);
   pokemon.heldItem = 'cleanse-tag';
   const session = bag({ honey: 1 }, pokemon);
   assert.deepEqual(eventModifiers(session), { wild: 2 / 3 });
@@ -184,7 +151,7 @@ test('a Cleanse Tag keeps a third of the wild Pokémon away, and Honey calls one
 });
 
 test('a nectar sets an Oricorio’s style and is kept; a catalog turns Rotom and swaps its move', options, () => {
-  const oricorio = make('oricorio', 30);
+  const oricorio = settled('oricorio', 30);
   const session = bag({ 'yellow-nectar': 1, 'rotom-catalog': 1 }, oricorio);
   assert.equal(useItem(session, 'yellow-nectar').ok, true);
   assert.equal(oricorio.forme, 'oricorio-pom-pom');
@@ -200,7 +167,7 @@ test('a nectar sets an Oricorio’s style and is kept; a catalog turns Rotom and
 
   // Out of its own shape, a Rotom keeps its Thunder Shock and learns the
   // appliance's move beside it.
-  const rotom = make('rotom', 30, ['thunder-shock', 'thunderbolt']);
+  const rotom = settled('rotom', 30, ['thunder-shock', 'thunderbolt']);
   session.active = rotom;
   assert.equal(useItem(session, 'rotom-catalog').ok, true);
   assert.equal(rotom.forme, 'rotom-heat');
@@ -209,7 +176,7 @@ test('a nectar sets an Oricorio’s style and is kept; a catalog turns Rotom and
 });
 
 test('a Keldeo that learns Secret Sword stands Resolute', options, () => {
-  const keldeo = make('keldeo', 60, ['surf']);
+  const keldeo = settled('keldeo', 60, ['surf']);
   assert.equal(keldeo.forme ?? null, null);
   setMove(keldeo, 1, 'secret-sword');
   assert.equal(keldeo.forme, 'keldeo-resolute');
@@ -218,10 +185,10 @@ test('a Keldeo that learns Secret Sword stands Resolute', options, () => {
 });
 
 test('a regional form swings its species’ item', options, () => {
-  const alolan = make('marowak-alola', 40);
+  const alolan = settled('marowak-alola', 40);
   alolan.heldItem = 'thick-club';
   assert.ok(itemSuits(heldPassive(alolan, 'stat'), alolan));
-  const galarian = make('farfetchd-galar', 40);
+  const galarian = settled('farfetchd-galar', 40);
   galarian.heldItem = 'stick';
   assert.ok(itemSuits(heldPassive(galarian, 'crit'), galarian));
 });
@@ -232,7 +199,7 @@ test('an Ether and a Bottle Cap go where the player points them', options, () =>
   assert.equal(itemNeedsChoice('bottle-cap'), 'stat');
   assert.equal(itemNeedsChoice('elixir'), null);
 
-  const pokemon = make('pikachu', 30, ['thunderbolt', 'quick-attack']);
+  const pokemon = settled('pikachu', 30, ['thunderbolt', 'quick-attack']);
   pokemon.moves[0].pp = 1;
   pokemon.moves[1].pp = 1;
   const session = bag({ ether: 1, 'bottle-cap': 1 }, pokemon);
@@ -248,10 +215,10 @@ test('an Ether and a Bottle Cap go where the player points them', options, () =>
 
 test('a Life Orb still costs a Rock Head, and not a Magic Guard', options, () => {
   const run = (ability) => {
-    const attacker = make('aerodactyl', 50, ['wing-attack']);
+    const attacker = settled('aerodactyl', 50, ['wing-attack']);
     attacker.ability = ability;
     attacker.heldItem = 'life-orb';
-    const battle = new Battle({ rng: new Rng(3), player: attacker, foes: [make('snorlax', 80, ['defense-curl'])], policy: defaultAutoBattle() });
+    const battle = new Battle({ rng: new Rng(3), player: attacker, foes: [settled('snorlax', 80, ['defense-curl'])], policy: defaultAutoBattle() });
     battle.player.stages.acc = 6;
     battle.takeTurn();
     return maxHp(attacker) - attacker.hp;
@@ -261,7 +228,7 @@ test('a Life Orb still costs a Rock Head, and not a Magic Guard', options, () =>
 });
 
 test('a Razz Berry makes the catch easier, and a catching berry is not held', options, () => {
-  const onix = make('onix', 40);
+  const onix = settled('onix', 40);
   assert.ok(catchValue(onix, 'poke-ball', { berry: 'golden-razz-berry' }) > catchValue(onix, 'poke-ball', { berry: 'silver-razz-berry' }));
   assert.ok(catchValue(onix, 'poke-ball', { berry: 'silver-razz-berry' }) > catchValue(onix, 'poke-ball'));
   // The ones that meant nothing without Let's Go's systems are not in the game.
@@ -272,7 +239,7 @@ test('a Razz Berry makes the catch easier, and a catching berry is not held', op
 });
 
 test('a candy that lifts the level says so, and one that does not stays quiet', options, () => {
-  const pokemon = make('pikachu', 10);
+  const pokemon = settled('pikachu', 10);
   const session = bag({ 'rare-candy': 1, 'exp-candy-xs': 1 }, pokemon);
 
   const candy = useItem(session, 'rare-candy');
@@ -298,7 +265,7 @@ test('a candy level does what a battle level does: moves, friendship, evolution'
   };
 
   // A move of the level crossed goes straight into a free slot.
-  const charmander = make('charmander', 5, ['scratch']);
+  const charmander = settled('charmander', 5, ['scratch']);
   const at = speciesOf(charmander.speciesId).learnset.level.find(([level, move]) => level > 5 && level < 16 && move !== 'scratch');
   assert.ok(at, 'Charmander learns something before it evolves');
   charmander.experience = experienceForLevel(speciesOf(charmander.speciesId).growthRate, at[0] - 1);
@@ -323,7 +290,7 @@ test('a candy level does what a battle level does: moves, friendship, evolution'
 });
 
 test('the battle bag lists every medicine, greying out what would do nothing', options, () => {
-  const pokemon = make('pikachu', 20, ['thunder-shock']);
+  const pokemon = settled('pikachu', 20, ['thunder-shock']);
   const session = bag({ potion: 1, antidote: 2, 'full-heal': 1, ether: 1, elixir: 1, 'rare-candy': 1 }, pokemon);
   session.pocket = (pocket) =>
     Object.entries(session.bag)
@@ -344,9 +311,8 @@ test('the battle bag lists every medicine, greying out what would do nothing', o
   assert.equal(usable().antidote, true);
 });
 
-
 test('on the first run a TM found leans to one the companion can learn, and nothing else changes', options, () => {
-  const pikachu = make('pikachu', 20);
+  const pikachu = settled('pikachu', 20);
   const machines = Object.keys(gameData().items).filter((slug) => gameData().items[slug].pocket === 'machines');
   const pool = [...machines, 'potion', 'poke-ball', 'leftovers'];
   const natural = machines.filter((slug) => learnsMachine(pikachu, slug)).length / machines.length;
@@ -371,7 +337,7 @@ test('on the first run a TM found leans to one the companion can learn, and noth
 });
 
 test("a potion, a cure or an Ether found leans to the one the bag is shortest of, and nothing else does", options, () => {
-  const pikachu = make('pikachu', 20);
+  const pikachu = settled('pikachu', 20);
   const pool = ['potion', 'super-potion', 'antidote', 'ether', 'protein', 'timid-mint', 'poke-ball', 'great-ball', 'leftovers'];
   /** @param {Record<string, number>} contents */
   const finds = (contents) => {
@@ -395,4 +361,14 @@ test("a potion, a cure or an Ether found leans to the one the bag is shortest of
 
   assert.equal(stockWeight(0), 1);
   assert.ok(stockWeight(5) === 0.5 && stockWeight(15) === 0.25);
+});
+
+test('a Recycle brings back whatever was used up, a Power Herb as well as a berry', options, () => {
+  const player = settled('cacturne', 50, ['solar-beam'], { item: 'power-herb' });
+  const battle = new Battle({ rng: new Rng(3), player, foes: [settled('chansey', 60, ['splash'])], policy: defaultAutoBattle() });
+  battle.takeTurn();
+  assert.equal(player.heldItem, null, 'spent on the charge');
+  setMove(player, 0, 'recycle');
+  battle.takeTurn();
+  assert.equal(player.heldItem, 'power-herb');
 });

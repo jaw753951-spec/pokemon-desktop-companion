@@ -1,4 +1,3 @@
-import { fieldArticulation } from '../render/companion-parts.mjs';
 /**
  * The battle scene.
  *
@@ -14,7 +13,7 @@ import { abilityOf, gameData, moveOf, speciesOf, spriteKey } from '../core/data.
 import { button, el, setChildren, shinyMark, statusMark } from '../core/dom.mjs';
 import { name as localized, t } from '../core/i18n.mjs';
 import { advanceMegaEntrance, createMegaEntrance, drawMegaActor, drawMegaBackdrop, drawMegaEntrance, megaStage } from '../render/mega-entrance.mjs';
-import { chooseFromList, mountModal } from '../ui/dialog.mjs';
+import { chooseFromList } from '../ui/dialog.mjs';
 import { evolutionScene } from './evolution.mjs';
 import { Battle, illusionLook } from '../engine/battle.mjs';
 import { battleMedicine, healingItemFor, pickFind, restoreHeldItem, throwItem } from '../engine/items.mjs';
@@ -31,16 +30,16 @@ import {
 } from '../engine/pokemon.mjs';
 import { megaStoneUsed, settleForme } from '../engine/forms.mjs';
 import { abilityName, afterBattle } from '../engine/abilities.mjs';
-
-/** How often a Pickup finds something after a win, as Emerald's one in ten does. */
-const PICKUP_CHANCE = 0.1;
-
 import { BATTLE_SCALE, Battler, battlerArt, EMERGE_MS, mirrorFor, SHINY_MS } from '../render/battler.mjs';
 import { drawBackdrop, loadBackdrop } from '../render/backdrop.mjs';
+import { fieldArticulation } from '../render/companion-parts.mjs';
 import { alreadyOwned } from '../engine/shop.mjs';
 import { inFieldSpace } from '../render/field.mjs';
 import { MoveAnimation, preloadMoveAnimations } from '../render/move-animation.mjs';
 import { drawWeather } from '../render/weather.mjs';
+
+/** How often a Pickup finds something after a win, as Emerald's one in ten does. */
+const PICKUP_CHANCE = 0.1;
 
 /**
  * How long each log entry holds the screen.
@@ -164,7 +163,7 @@ const PLAYER_SPOT = { x: Math.round(FIELD_WIDTH * 0.26), y: MESSAGE_TOP - 3 };
  *   friendlySide?: number,
  *   friendlyTeams?: import('../engine/pokemon.mjs').Pokemon[][]|null,
  *   chooseFriendlyTurn?: ((turn: number, roster: import('../engine/pokemon.mjs').Pokemon[], options: any) => Promise<number[]>)|null,
- *   onFinish: (result: {outcome: 'won'|'lost'|'fled'|'draw', defeated: import('../engine/pokemon.mjs').Pokemon[], participants?: string[], friendlyKnockout?: boolean}) => void,
+ *   onFinish: (result: {outcome: 'won'|'lost'|'fled'|'draw', defeated: import('../engine/pokemon.mjs').Pokemon[]}) => void,
  * }} options `presented` stands the trainer on the field before their first
  *   ball, as a gym leader is — a gym leader always, and the League's rounds,
  *   whose people are met the same way; `fanfare` is the cue a win is met with,
@@ -179,7 +178,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
   const engine = new Battle({
     rng: session.rng,
     player: friendly ? friendlyTeams[0][0] : session.active,
-    friendlyMega: friendly,
+    friendlyBench: friendly ? friendlyTeams[0].slice(1) : null,
     // In a battle between friends each Pokémon carries its trainer's ring.
     megaRing: !friendly && (session.countOf?.('mega-ring') ?? 0) > 0,
     // Gym leaders and the League carry a ring of their own (see `giveMegaStone`).
@@ -195,14 +194,14 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
     leagueRound,
     firstRun: session.firstRun,
     experienceBonus: session.comebackExperience,
-    // A gym leader or a League round.
     // The sky the place is under, unless the caller names one of its own.
     weather: weather === undefined ? weatherForArea(session.area) : weather,
     // And the ground, for a Camouflage.
     environment: environmentType(session.area?.tags ?? []),
   });
-  if (friendly) engine.setFriendlyBench(friendlyTeams[0].slice(1));
   const battle = friendly ? friendlyView(engine, friendlySide === 1) : engine;
+  /** Which of the engine's sides this window plays, in a battle between friends. */
+  const own = friendlySide === 0 ? 'player' : 'foe';
   /**
    * Who each Pokémon wearing an Illusion is being shown as, as far as the
    * playback has got: put on by an `illusion` line, taken off by the hit that
@@ -557,10 +556,10 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
   /** The move being played out on the field, if it has an animation. */
   let moveAnimation = null;
-  /** What was playing before the fight, for an evolution after it to go back to. */
   /** A Mega Evolution being shown, which holds the fight until it is over. */
   let megaEntrance=null;
   const megaShown = new Set();
+  /** What was playing before the fight, for an evolution after it to go back to. */
   let musicBefore = /** @type {string|null} */ (null);
 
   return {
@@ -580,14 +579,12 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       // trainer's calls when its ball opens (see `updateTosses`).
       if (!trainer && battle.foe) app.audio.playCry(battle.foe.pokemon.speciesId);
 
-      // The engine's own opening, taken before any mirror: the guest's
-      // window turns the Mega Evolutions round to its side below.
-      const openingMega = engine.opening.filter(entry => entry.data?.megaEntrance);
+      const openingMega = battle.opening.filter(entry => entry.data?.megaEntrance);
       engine.opening = engine.opening.filter(entry => !entry.data?.megaEntrance);
       queue = [
         { kind: 'intro', data: {} },
         { kind: 'go', data: {} },
-        ...(friendly ? battle.mirrorLog(openingMega) : openingMega),
+        ...openingMega,
       ];
       updateBars();
       updateField();
@@ -677,14 +674,14 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         if (chooseFriendlyTurn && !turnChoices) {
           if (!waitingForChoice) {
             waitingForChoice = true;
-            const roster = friendlySide === 0 ? engine.friendlyPlayers : engine.friendlyFoes;
+            const roster = engine.parties[own];
             // Its own Pokémon out now, and the moves it may pick from.
-            const out = friendlySide === 0 ? engine.player : engine.foe;
+            const out = engine[own];
             const moves = engine.movesOf(out).map((slot) => ({ move: slot.move, pp: slot.pp, ppUp: slot.ppUp ?? 0 }));
             const locked = Boolean(out.charging || out.volatile?.locked);
             const megaForme = engine.megaFormeOf(out);
             const mega = megaForme ? { forme: megaForme, stone: megaStoneUsed(out.pokemon, megaForme) ?? 'mega-ring' } : null;
-            chooseFriendlyTurn(friendlyTurn, roster.map(c=>c.pokemon), { pokemon: out.pokemon, moves, locked, mega, trapped: !engine.canSwitch(out), status: friendlyStatus(engine, friendlySide) }).then(choices=>{
+            chooseFriendlyTurn(friendlyTurn, roster.map(c=>c.pokemon), { pokemon: out.pokemon, moves, locked, mega, trapped: !engine.canSwitch(out), status: friendlyStatus(engine, own) }).then(choices=>{
               turnChoices=choices;
               waitingForChoice=false;
             }).catch(error=>{
@@ -892,6 +889,9 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
     if (entry.field) updateField();
     const player = look(session.active);
     const foe = look(shownFoe ?? battle.foe?.pokemon);
+    // Whoever the line is about.
+    const actor = entry.side === 'player' ? player : foe;
+    const actorName = nameOf(actor);
 
     switch (entry.kind) {
       case 'intro':
@@ -927,18 +927,18 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         return holdForShiny(player, BEAT_MS.go);
 
       case 'move': {
-        const attacker = entry.side === 'player' ? player : foe;
+        const attacker = actor;
         const move = moveOf(entry.data?.move);
         say(t('battle.usedMove', {
           name: nameOf(attacker),
           move: move ? localized(move.name, entry.data?.move) : t('battle.struggle'),
         }));
-        if (entry.data?.reveal) battlerFor(entry.side)?.comeBack();
         if (move) {
           moveAnimation = MoveAnimation.start(entry.data.move, entry.side, Boolean(entry.data.charging),
             playerBattler, foeBattler, PLAYER_SPOT, FOE_SPOT, app.audio, move.target === 'user');
-          if (moveAnimation) return Math.max(BEAT_MS.default, moveAnimation.duration);
         }
+        if (entry.data?.reveal) battlerFor(entry.side)?.comeBack(Boolean(moveAnimation?.bringsBack));
+        if (moveAnimation) return Math.max(BEAT_MS.default, moveAnimation.duration);
         // A move with no animation keeps the attack pose; named on the turn
         // it charges too, but nothing is thrown yet.
         if (!entry.data?.charging) battlerFor(entry.side)?.setPose('attack');
@@ -958,7 +958,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'effectiveness': {
         const value = entry.data?.effectiveness ?? 1;
-        const name = nameOf(entry.side === 'player' ? player : foe);
+        const name = actorName;
         if (value === 0) say(t('battle.noEffect', { name }));
         else if (value > 1) say(t('battle.superEffective'));
         else say(t('battle.notVeryEffective'));
@@ -966,11 +966,11 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       }
 
       case 'miss':
-        say(t('battle.missed', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.missed', { name: actorName }));
         break;
 
       case 'status': {
-        const name = nameOf(entry.side === 'player' ? player : foe);
+        const name = actorName;
         const status = entry.data?.status;
         // A null status is one that has just lifted: woken, thawed, or cured
         // by an ability. Each says so in its own words rather than leaving
@@ -987,7 +987,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'statusBlocked':
         say(t(STATUS_BLOCKED[entry.data?.status] ?? 'battle.cannotMove', {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
         }));
         // And again whenever it stops the Pokémon moving, as the games play it.
         if (entry.data?.status) battlerFor(entry.side)?.showStatus(entry.data.status);
@@ -995,7 +995,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'statusDamage':
         say(t(STATUS_HURT[entry.data?.status] ?? 'battle.statusHurt', {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
         }));
         if (entry.data?.status) battlerFor(entry.side)?.showStatus(entry.data.status);
         battlerFor(entry.side)?.setPose('hit');
@@ -1008,7 +1008,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         const change = entry.data?.change ?? 0;
         const steps = Math.min(3, Math.max(1, Math.abs(change)));
         say(t(`battle.stat.${change < 0 ? 'fell' : 'rose'}${steps}`, {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           stat: t(`stat.${entry.data?.stat}`),
         }));
         battlerFor(entry.side)?.showStatChange(change > 0 ? 1 : -1);
@@ -1020,7 +1020,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         // Already as high or as low as the stage goes.
         const change = entry.data?.change ?? 0;
         say(t(`battle.stat.${change < 0 ? 'bottomed' : 'maxed'}`, {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           stat: t(`stat.${entry.data?.stat}`),
         }));
         break;
@@ -1029,14 +1029,14 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       case 'heal':
         // A heal a move line has already announced moves the bar and nothing
         // else.
-        if (!entry.data?.quiet) say(t('battle.healed', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        if (!entry.data?.quiet) say(t('battle.healed', { name: actorName }));
         updateBars();
         break;
 
       // One of the move lines: who it is about is the entry's side, and the
       // rest is what the line names.
       case 'message': {
-        const self = entry.side === 'player' ? player : foe;
+        const self = actor;
         const other = entry.side === 'player' ? foe : player;
         const data = entry.data ?? {};
         say(t(data.key, {
@@ -1059,7 +1059,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'volatile':
         say(t(entry.data?.fatigue ? 'move.fatigue' : `volatile.${entry.data?.state}.start`, {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           move: localized(moveOf(entry.data?.move)?.name, entry.data?.move ?? ''),
         }));
         // Confusion and infatuation play their own effect as they take hold,
@@ -1074,7 +1074,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'volatileActive':
         say(t(`volatile.${entry.data?.state}.active`, {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           // Infatuation names the one it is for.
           target: nameOf(entry.side === 'player' ? foe : player),
         }));
@@ -1087,7 +1087,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'volatileBlocked':
         say(t(`volatile.${entry.data?.state}.blocked`, {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           // A Taunt names the move it stopped.
           move: entry.data?.move ? localized(moveOf(entry.data.move)?.name, entry.data.move) : '',
         }));
@@ -1095,44 +1095,44 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'volatileEnded':
         say(t(`volatile.${entry.data?.state}.end`, {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
         }));
         updateBars();
         break;
 
       case 'confusionDamage':
-        say(t('battle.confusionDamage', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.confusionDamage', { name: actorName }));
         battlerFor(entry.side)?.setPose('hit');
         app.audio.blip('hit');
         updateBars();
         return BEAT_MS.damage;
 
       case 'perished':
-        say(t('battle.perished', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.perished', { name: actorName }));
         updateBars();
         break;
 
       case 'protect':
-        say(t('battle.protecting', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.protecting', { name: actorName }));
         break;
 
       case 'protected':
-        say(t('battle.protected', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.protected', { name: actorName }));
         break;
 
       case 'bounced':
-        say(t('battle.bounced', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.bounced', { name: actorName }));
         break;
 
       case 'loafing':
-        say(t('battle.loafing', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.loafing', { name: actorName }));
         break;
 
       case 'stole':
       case 'regrew': {
         const slug = entry.data?.item ?? '';
         say(t(entry.kind === 'stole' ? 'battle.stole' : 'battle.regrew', {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           item: localized(gameData().items[slug]?.name, slug),
         }));
         break;
@@ -1142,7 +1142,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         // The shape a Pokémon now wears: the sprite is reloaded by the key
         // change, the way a sent-out one is. A forme of null means back to
         // the ordinary shape, which is the usual thing a message names.
-        const shifter = entry.data?.pokemon ?? (entry.side === 'player' ? player : foe);
+        const shifter = entry.data?.pokemon ?? actor;
         const forme = entry.data?.forme;
         // The shape it had, drawn until a Mega Evolution's light swallows it.
         const before = battlerFor(entry.side);
@@ -1210,9 +1210,9 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       case 'formBroken':
         // The disguise shattering is its own moment: the ability line already
         // played, and the shape swap rides the same key change as above.
-        loadBattler(entry.side, entry.side === 'player' ? player : foe);
+        loadBattler(entry.side, actor);
         say(t('battle.formBroken', {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           ability: localized(abilityOf(entry.data?.ability)?.name, entry.data?.ability ?? ''),
         }));
         battlerFor(entry.side)?.setPose('hit');
@@ -1222,7 +1222,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'typeChanged':
         say(t('battle.typeChanged', {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           types: (entry.data?.types ?? [])
             .map((type) => localized(gameData().types[type]?.name, type))
             .join('·'),
@@ -1238,13 +1238,13 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         break;
 
       case 'hazardDamage':
-        say(t('battle.hazardDamage', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.hazardDamage', { name: actorName }));
         battlerFor(entry.side)?.setPose('hit');
         updateBars();
         return BEAT_MS.damage;
 
       case 'noEffect':
-        say(t('battle.noEffect', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.noEffect', { name: actorName }));
         break;
 
       // A move that went off and achieved nothing — not one the target was
@@ -1254,12 +1254,12 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         break;
 
       case 'flinch':
-        say(t('battle.flinched', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.flinched', { name: actorName }));
         break;
 
       case 'ability':
         say(t('battle.ability', {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           ability: localized(abilityOf(entry.data?.ability)?.name, entry.data?.ability ?? ''),
         }));
         break;
@@ -1267,7 +1267,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       case 'transformed': {
         // It looks like what it copied from here on; the nameplate keeps its
         // own name, as the games' does.
-        const self = entry.side === 'player' ? player : foe;
+        const self = actor;
         if (self) {
           const look = /** @type {any} */ ({ ...self, speciesId: entry.data?.speciesId, forme: entry.data?.forme ?? undefined });
           if (entry.side === 'player') playerLook = look;
@@ -1281,7 +1281,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       }
 
       case 'frisked': {
-        const self = entry.side === 'player' ? player : foe;
+        const self = actor;
         const other = entry.side === 'player' ? foe : player;
         const slug = entry.data?.item ?? '';
         say(t('battle.frisked', {
@@ -1294,14 +1294,14 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'abilityChanged':
         say(t('battle.abilityChanged', {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           ability: localized(abilityOf(entry.data?.ability)?.name, entry.data?.ability ?? ''),
         }));
         break;
 
       case 'abilityTraced':
         say(t('battle.abilityTraced', {
-          name: nameOf(player),
+          name: actorName,
           ability: localized(abilityOf(entry.data?.ability)?.name, entry.data?.ability ?? ''),
         }));
         break;
@@ -1321,7 +1321,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         break;
 
       case 'weatherDamage':
-        say(t(`weather.${entry.data?.weather}.hurt`, { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t(`weather.${entry.data?.weather}.hurt`, { name: actorName }));
         battlerFor(entry.side)?.setPose('hit');
         updateBars();
         break;
@@ -1344,7 +1344,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'trickRoom':
         say(t(entry.data?.state === 'ended' ? 'field.trickRoomEnded' : 'field.trickRoom', {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
         }));
         break;
 
@@ -1362,18 +1362,18 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       case 'charging':
         say(t('battle.charging', {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           move: localized(moveOf(entry.data?.move)?.name, entry.data?.move ?? ''),
         }));
         break;
 
       case 'recharge':
-        say(t('battle.recharge', { name: nameOf(entry.side === 'player' ? player : foe) }));
+        say(t('battle.recharge', { name: actorName }));
         break;
 
       case 'restored':
         say(t('battle.restored', {
-          name: nameOf(entry.side === 'player' ? player : foe),
+          name: actorName,
           item: localized(gameData().items[entry.data?.item]?.name, entry.data?.item ?? ''),
         }));
         break;
@@ -1406,7 +1406,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       }
 
       case 'endure': {
-        const holder = entry.side === 'player' ? player : foe;
+        const holder = actor;
         // A Sturdy holds on where a Focus Sash would have been spent, so the
         // line names whichever of the two did it.
         const name = entry.data?.ability
@@ -1423,7 +1423,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         // played back the engine has already moved on, and the last foe to
         // fall leaves `battle.foe` empty — which is why the line read
         // "은(는) 쓰러졌다!" with no name, and why nothing reached the tray.
-        const fainter = entry.data?.pokemon ?? (entry.side === 'player' ? player : foe);
+        const fainter = entry.data?.pokemon ?? actor;
         if (entry.side === 'foe' && fainter) foeFallen.add(fainter);
         say(t('battle.fainted', { name: nameOf(fainter) }));
         battlerFor(entry.side)?.setPose('lose');
@@ -1550,12 +1550,8 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
     if (finished) return;
     finished = true;
     if (friendly) {
-      // The host's view of it, which both windows agree on; the Pokémon this
-      // window sent in, for the wins they earn after level 100.
-      const roster = friendlySide === 0 ? engine.friendlyPlayers : engine.friendlyFoes;
-      const participants = (roster ?? []).filter(c => c && Number.isInteger(c.enteredTurn))
-        .map(c => c.pokemon.ownership?.id).filter(Boolean);
-      onFinish({ outcome: /** @type {'won'|'lost'|'fled'|'draw'} */ (engine.outcome), defeated, participants, friendlyKnockout });
+      // The host's view of it, which both windows agree on.
+      onFinish({ outcome: /** @type {'won'|'lost'|'fled'|'draw'} */ (engine.outcome), defeated });
       return;
     }
 
@@ -1825,20 +1821,8 @@ export function autoHeal(session, pokemon) {
   return healingItemFor(session, pokemon, policy.item);
 }
 
-/** What a friend battle's log has no use for: nobody's save gains from it. */
-const FRIENDLY_SKIPPED = new Set(['experience', 'levelUp', 'canLearn', 'learned']);
 const MIRRORED_OUTCOME = { won: 'lost', lost: 'won', escaped: 'fled', fled: 'escaped' };
 
-/**
- * The engine as one window of a friend battle sees it. The host's window gets
- * it as it is, less the experience lines; the guest's gets it turned round —
- * `player` and `foe` swapped, every log entry's side swapped, and the outcome
- * read from the guest's side — while the engine underneath still plays the
- * host's side, so both windows stay on the same battle.
- *
- * @param {Battle} engine
- * @param {boolean} mirrored
- */
 /**
  * What the field and the two sides stand at, for a friend battle's status
  * check: the weather and the terrain, what covers the whole field, and for
@@ -1846,16 +1830,15 @@ const MIRRORED_OUTCOME = { won: 'lost', lost: 'won', escaped: 'fled', fled: 'esc
  * Read from this window's side, so "mine" is always its own.
  *
  * @param {any} engine
- * @param {number} friendlySide
+ * @param {'player'|'foe'} own the engine's side this window plays
  */
-function friendlyStatus(engine, friendlySide) {
+function friendlyStatus(engine, own) {
   const field = engine.field;
   const sideOf = (key) => {
     const out = engine[key];
     // The other side is read as it is shown: in its Illusion, while it holds.
-    const theirs = key !== (friendlySide === 0 ? 'player' : 'foe');
     return {
-      pokemon: out ? (theirs && out.marks?.illusion ? illusionLook(out.pokemon, out.marks.illusion) : out.pokemon) : null,
+      pokemon: out ? (key !== own && out.marks?.illusion ? illusionLook(out.pokemon, out.marks.illusion) : out.pokemon) : null,
       stages: { ...(out?.stages ?? {}) },
       screens: { ...field.screens[key] },
       tailwind: field.tailwind[key],
@@ -1863,39 +1846,55 @@ function friendlyStatus(engine, friendlySide) {
       guards: { ...field.sides[key] },
     };
   };
-  const [mine, theirs] = friendlySide === 0 ? ['player', 'foe'] : ['foe', 'player'];
   return {
     weather: field.weather, primal: field.primal, weatherTurns: field.weatherTurns,
     terrain: field.terrain, terrainTurns: field.terrainTurns,
     trickRoom: field.trickRoom, gravity: field.gravity, magicRoom: field.magicRoom, wonderRoom: field.wonderRoom,
-    mine: sideOf(mine), theirs: sideOf(theirs),
+    mine: sideOf(own), theirs: sideOf(own === 'player' ? 'foe' : 'player'),
   };
 }
 
-function friendlyView(engine, mirrored) {
-  const turn = (entry) => {
-    if (!mirrored || !entry || (entry.side !== 'player' && entry.side !== 'foe')) return entry;
-    const side = entry.side === 'player' ? 'foe' : 'player';
-    let data = entry.data;
-    // The few lines whose key itself says whose side it was.
-    if (typeof data?.key === 'string' && data.key.startsWith('move.hazardGone.')) {
-      data = { ...data, key: data.key.endsWith('Foe') ? data.key.slice(0, -3) : data.key + 'Foe' };
-    }
-    return { ...entry, side, data };
-  };
-  const shown = (log) => log.filter((entry) => !FRIENDLY_SKIPPED.has(entry?.kind)).map(turn);
+/** A log entry as the guest's window reads it: whatever it says of one side, said of the other. */
+function mirrored(entry) {
+  const turned = { ...entry };
+  if (entry.side) turned.side = entry.side === 'player' ? 'foe' : 'player';
+  // What the bars and the plates stood at.
+  for (const pair of ['hp', 'statuses']) {
+    if (entry[pair]) turned[pair] = { player: entry[pair].foe, foe: entry[pair].player };
+  }
+  // The few lines whose key itself says whose side it was.
+  const key = entry.data?.key;
+  if (typeof key === 'string' && key.startsWith('move.hazardGone.')) {
+    turned.data = { ...entry.data, key: key.endsWith('Foe') ? key.slice(0, -3) : key + 'Foe' };
+  }
+  return turned;
+}
+
+/**
+ * The engine as one window of a friend battle sees it. The host's window gets
+ * it as it is; the guest's gets it turned round — `player` and `foe` swapped,
+ * every log entry with them, and the outcome read from the guest's side —
+ * while the engine underneath still plays the host's side, so both windows
+ * stay on the same battle.
+ *
+ * @param {Battle} engine
+ * @param {boolean} guest
+ * @returns {any}
+ */
+export function friendlyView(engine, guest) {
+  if (!guest) return engine;
   return new Proxy(engine, {
     get(target, prop) {
-      if (prop === 'takeTurn') return (...args) => shown(target.takeTurn(...args));
-      if (prop === 'mirrorLog') return shown;
-      if (mirrored && prop === 'player') return target.foe;
-      if (mirrored && prop === 'foe') return target.player;
-      if (mirrored && prop === 'outcome') return MIRRORED_OUTCOME[target.outcome] ?? target.outcome;
+      if (prop === 'takeTurn') return (...args) => target.takeTurn(...args).map(mirrored);
+      if (prop === 'opening') return target.opening.map(mirrored);
+      if (prop === 'player') return target.foe;
+      if (prop === 'foe') return target.player;
+      if (prop === 'outcome') return MIRRORED_OUTCOME[target.outcome] ?? target.outcome;
       const value = Reflect.get(target, prop, target);
       return typeof value === 'function' ? value.bind(target) : value;
     },
     set(target, prop, value) {
-      target[prop] = mirrored && prop === 'outcome' ? (MIRRORED_OUTCOME[value] ?? value) : value;
+      target[prop] = prop === 'outcome' ? (MIRRORED_OUTCOME[value] ?? value) : value;
       return true;
     },
   });

@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { LEGACY_SAVE_DIR, SAVE_DIR } from './paths.mjs';
 import { validSave, validAcquisition, validLineage } from './validation.mjs';
 
-export const SLOT_COUNT=3;
-export const SAVE_VERSION=1;
+const SLOT_COUNT=3;
+const SAVE_VERSION=1;
 const MAX_SAVE_BYTES=24*1024*1024;
 const keyFile=join(SAVE_DIR,'.protection.key');
 const slotFile=slot=>join(SAVE_DIR,`slot${slot}.json`);
@@ -123,7 +123,7 @@ function registerLegacy(slot,key,save) {
   return save;
 }
 export async function issueOwnership(slot,pokemon,origin,reference) {
-  if(!isValidSlot(slot) || !validAcquisition(pokemon,origin))throw Error('획득 기록을 확인할 수 없습니다.');
+  if(!isValidSlot(slot) || !validAcquisition(pokemon,origin))throw Error('획득 기록을 확인할 수 없는 포켓몬이 있습니다.');
   const key=await localKey(true);
   if(origin==='capture')reference=String(pokemon.caughtAt)+':'+pokemon.ball;
   return receipt(slot,key,pokemon,origin,reference);
@@ -247,11 +247,11 @@ export async function writeSlot(slot,save) {
     const key=await localKey(true);
     const payload={...save,version:SAVE_VERSION,ownershipVersion:1,savedAt:Date.now()};
     const ids=new Set();
-    if(!roster(payload.party).every(pokemon=>validOwnership(slot,key,pokemon,ids)))
-      throw Error('획득 기록을 확인할 수 없는 포켓몬이 있습니다.');
     const prior=status.primary?.save;
     const retired=new Set(prior?.retiredOwnership??[]);
-    if([...ids].some(id=>retired.has(id)))throw Error('이미 내보낸 포켓몬입니다.');
+    // One already traded away has no more of a record than one never caught.
+    if(!roster(payload.party).every(pokemon=>validOwnership(slot,key,pokemon,ids))||[...ids].some(id=>retired.has(id)))
+      throw Error('획득 기록을 확인할 수 없는 포켓몬이 있습니다.');
     if(prior) {
       for(const previous of roster(prior.party)) {
         const id=previous.ownership?.id;

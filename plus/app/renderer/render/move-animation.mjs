@@ -76,6 +76,10 @@ export class MoveAnimation {
     this.elapsed=0;
     this.active=true;
     this.audio=audio;
+    /** Whether it opens with its user still out of sight, and shows it coming back. */
+    this.bringsBack=false;
+    /** The battler a charge turn's animation takes out of sight — up on a Fly — which stays so after it. @type {any} */
+    this.leaver=null;
     /** The two layers, as Essentials keeps them: a picture, and a plain colour for when there is none. */
     this.layers=[0,1].map(()=>({file:null,ox:0,oy:0,opacity:0,color:[0,0,0,0],plane:{opacity:0,color:[0,0,0,255]},old:null}));
     this.timingFrame=-1;
@@ -94,11 +98,17 @@ export class MoveAnimation {
     const reverse=opp&&!dedicated;
     const user=reverse?foe:player, target=reverse?player:foe;
     const us=reverse?foeSpot:playerSpot, them=reverse?playerSpot:foeSpot;
+    const actor=opp?foe:player;
     if(self) {
-      const actor=opp?foe:player, spot=opp?foeSpot:playerSpot;
+      const spot=opp?foeSpot:playerSpot;
       return new MoveAnimation(clip,actor,actor,spot,spot,audio);
     }
-    return new MoveAnimation(clip,user,target,us,them,audio);
+    const animation=new MoveAnimation(clip,user,target,us,them,audio);
+    // A clip made for the far side has the one using the move in second place.
+    const hidden=(frame)=>frame.find((cel)=>cel[0]===(dedicated?-2:-1))?.[7]===0;
+    animation.bringsBack=!charging&&hidden(clip.frames[0]);
+    if(charging&&hidden(clip.frames[clip.frames.length-1]))animation.leaver=actor;
+    return animation;
   }
   get frameNumber(){return Math.min(this.clip.frames.length+this.tail-1,Math.floor(this.elapsed/this.frameMs));}
   /** The cels of this frame: none once the clip's own frames are over. */
@@ -108,7 +118,10 @@ export class MoveAnimation {
     const over=this.elapsed/this.frameMs-this.clip.frames.length;
     return over<=0?1:Math.max(0,1-over/Math.max(1,this.tail));
   }
-  stop(){this.active=false;}
+  stop(){
+    if(this.active)this.leaver?.vanish();
+    this.active=false;
+  }
   update(delta) {
     if(!this.active)return;
     this.elapsed+=delta;

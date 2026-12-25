@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { moveOf, typeEffectiveness } from '../../app/renderer/core/data.mjs';
 import {
@@ -15,7 +16,7 @@ import {
   expectedDamage,
   STATUS,
 } from '../../app/renderer/engine/battle.mjs';
-import { createPokemon, maxHp, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { maxHp } from '../../app/renderer/engine/pokemon.mjs';
 import { WEATHER } from '../../app/renderer/engine/field.mjs';
 import { defaultAutoBattle, normalizeAutoBattle } from '../../app/renderer/engine/session.mjs';
 import { FIRST_RUN_EXPERIENCE_BONUS, FIRST_RUN_EXPERIENCE_UNTIL } from '../../app/shared/constants.mjs';
@@ -28,18 +29,6 @@ const options = { skip: ready ? false : NEEDS_ASSETS };
 const CHARIZARD = 6;
 const BLASTOISE = 9;
 const VENUSAUR = 3;
-
-/** A Pokémon with fixed, maximal IVs so a test's numbers are reproducible. */
-function makeFixed(speciesId, level, moves = []) {
-  const pokemon = createPokemon(new Rng(1), speciesId, level, { ivFloor: 31 });
-  pokemon.nature = 'hardy'; // neutral, so nature cannot skew a stat assertion
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
 
 test('stat formula follows the main series, effort and all', options, () => {
   // A level-78 Garchomp. Its HP — 108 base, 24 IV, 74 EV:
@@ -103,8 +92,8 @@ test('type chart reproduces the matchups it is famous for', options, () => {
 test('a battle runs to a decisive end', options, () => {
   const battle = new Battle({
     rng: new Rng(42),
-    player: makeFixed(CHARIZARD, 50, ['flamethrower']),
-    foes: [makeFixed(VENUSAUR, 50, ['vine-whip'])],
+    player: settled(CHARIZARD, 50, ['flamethrower']),
+    foes: [settled(VENUSAUR, 50, ['vine-whip'])],
     policy: null,
   });
 
@@ -127,8 +116,8 @@ test('type advantage decides an otherwise even matchup', options, () => {
   for (let seed = 0; seed < 30; seed++) {
     const battle = new Battle({
       rng: new Rng(seed + 1),
-      player: makeFixed(BLASTOISE, 50, ['surf']),
-      foes: [makeFixed(CHARIZARD, 50, ['flamethrower'])],
+      player: settled(BLASTOISE, 50, ['surf']),
+      foes: [settled(CHARIZARD, 50, ['flamethrower'])],
       policy: null,
     });
     while (battle.running) battle.takeTurn();
@@ -140,8 +129,8 @@ test('type advantage decides an otherwise even matchup', options, () => {
 test('a fainted Pokémon ends the battle and is reported once', options, () => {
   const battle = new Battle({
     rng: new Rng(7),
-    player: makeFixed(CHARIZARD, 5, ['ember']),
-    foes: [makeFixed(BLASTOISE, 60, ['surf'])],
+    player: settled(CHARIZARD, 5, ['ember']),
+    foes: [settled(BLASTOISE, 60, ['surf'])],
     policy: null,
   });
 
@@ -157,8 +146,8 @@ test('a fainted Pokémon ends the battle and is reported once', options, () => {
 test('a trainer sends out their next Pokémon', options, () => {
   const battle = new Battle({
     rng: new Rng(3),
-    player: makeFixed(CHARIZARD, 60, ['flamethrower']),
-    foes: [makeFixed(VENUSAUR, 20, ['tackle']), makeFixed(VENUSAUR, 20, ['tackle'])],
+    player: settled(CHARIZARD, 60, ['flamethrower']),
+    foes: [settled(VENUSAUR, 20, ['tackle']), settled(VENUSAUR, 20, ['tackle'])],
     policy: null,
     trainerBattle: true,
   });
@@ -174,8 +163,8 @@ test('a trainer sends out their next Pokémon', options, () => {
 });
 
 test('burn halves physical damage but not special', options, () => {
-  const attacker = makeFixed(CHARIZARD, 50, ['slash']);
-  const defender = makeFixed(VENUSAUR, 50, ['tackle']);
+  const attacker = settled(CHARIZARD, 50, ['slash']);
+  const defender = settled(VENUSAUR, 50, ['tackle']);
 
   const healthy = new Battle({ rng: new Rng(11), player: attacker, foes: [defender], policy: null });
   const physical = healthy.computeDamage(healthy.player, /** @type {any} */ (healthy.foe), {
@@ -194,8 +183,8 @@ test('burn halves physical damage but not special', options, () => {
 test('status immunities are respected', options, () => {
   const battle = new Battle({
     rng: new Rng(5),
-    player: makeFixed(CHARIZARD, 50, ['ember']),
-    foes: [makeFixed(CHARIZARD, 50, ['ember'])],
+    player: settled(CHARIZARD, 50, ['ember']),
+    foes: [settled(CHARIZARD, 50, ['ember'])],
     policy: null,
   });
 
@@ -207,8 +196,8 @@ test('status immunities are respected', options, () => {
   // A Grass type can be.
   const grassBattle = new Battle({
     rng: new Rng(5),
-    player: makeFixed(CHARIZARD, 50, ['ember']),
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    player: settled(CHARIZARD, 50, ['ember']),
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: null,
   });
   assert.equal(grassBattle.inflictStatus(/** @type {any} */ (grassBattle.foe), 'burn', []), true);
@@ -218,8 +207,8 @@ test('status immunities are respected', options, () => {
 test('a poison takes an eighth a turn and a burn a sixteenth, as since Gold and Silver', options, () => {
   const battle = new Battle({
     rng: new Rng(5),
-    player: makeFixed(CHARIZARD, 50, ['ember']),
-    foes: [makeFixed(VENUSAUR, 50, ['tackle']), makeFixed(BLASTOISE, 50, ['tackle'])],
+    player: settled(CHARIZARD, 50, ['ember']),
+    foes: [settled(VENUSAUR, 50, ['tackle']), settled(BLASTOISE, 50, ['tackle'])],
     policy: null,
   });
   const foe = /** @type {any} */ (battle.foe);
@@ -238,8 +227,8 @@ test('a poison takes an eighth a turn and a burn a sixteenth, as since Gold and 
 test('every log line carries what condition each side was under, for the nameplates', options, () => {
   const battle = new Battle({
     rng: new Rng(5),
-    player: makeFixed(CHARIZARD, 50, ['ember']),
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    player: settled(CHARIZARD, 50, ['ember']),
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: null,
   });
   const log = battle.makeLog();
@@ -266,11 +255,11 @@ test('moves are sorted into auto-battle categories', options, () => {
 });
 
 test('every two or three turns counts from the turn the move was last used', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['flamethrower', 'ember', 'slash']);
+  const player = settled(CHARIZARD, 50, ['flamethrower', 'ember', 'slash']);
   const battle = new Battle({
     rng: new Rng(2),
     player,
-    foes: [makeFixed(VENUSAUR, 90, ['tackle'])],
+    foes: [settled(VENUSAUR, 90, ['tackle'])],
     policy: { conditions: {}, moves: { ember: 'everyTwoTurns', slash: 'everyThreeTurns' } },
   });
 
@@ -287,11 +276,11 @@ test('every two or three turns counts from the turn the move was last used', opt
 });
 
 test('every two turns is the second, the fourth, the sixth', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['tackle', 'growl']);
+  const player = settled(CHARIZARD, 50, ['tackle', 'growl']);
   const battle = new Battle({
     rng: new Rng(2),
     player,
-    foes: [makeFixed(VENUSAUR, 90, ['growl'])],
+    foes: [settled(VENUSAUR, 90, ['growl'])],
     policy: { ...defaultAutoBattle(), moves: { growl: 'everyTwoTurns', tackle: 'always' } },
   });
 
@@ -308,11 +297,11 @@ test('a move whose effect is already in place is passed over, whatever its condi
   // Each move is set to go first on any turn; the Tackle beside it is what is
   // left when it would do nothing.
   const pick = (move, setUp) => {
-    const player = makeFixed(CHARIZARD, 50, [move, 'tackle']);
+    const player = settled(CHARIZARD, 50, [move, 'tackle']);
     const battle = new Battle({
       rng: new Rng(2),
       player,
-      foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+      foes: [settled(VENUSAUR, 50, ['tackle'])],
       policy: { ...defaultAutoBattle(), moves: { [move]: 'everyTwoTurns' }, second: { [move]: 'always' } },
     });
     battle.player.turnsTaken = 1;
@@ -338,8 +327,8 @@ test('the finer conditions: once a battle, the foe just out, speed, the kind of 
   const setUp = (condition, { trainerBattle = false, foeLevel = 50 } = {}) => {
     const battle = new Battle({
       rng: new Rng(2),
-      player: makeFixed(CHARIZARD, 50, ['growl', 'tackle']),
-      foes: [makeFixed(VENUSAUR, foeLevel, ['tackle'])],
+      player: settled(CHARIZARD, 50, ['growl', 'tackle']),
+      foes: [settled(VENUSAUR, foeLevel, ['tackle'])],
       policy: { ...defaultAutoBattle(), moves: { growl: condition } },
       trainerBattle,
     });
@@ -411,8 +400,8 @@ test('the finer conditions: once a battle, the foe just out, speed, the kind of 
 test('a move can wait for a knock-out, or for the kind of attacker the foe is', options, () => {
   const setUp = (condition, foeMoves = ['tackle']) => new Battle({
     rng: new Rng(2),
-    player: makeFixed(CHARIZARD, 50, ['quick-attack', 'flamethrower']),
-    foes: [makeFixed(VENUSAUR, 50, foeMoves)],
+    player: settled(CHARIZARD, 50, ['quick-attack', 'flamethrower']),
+    foes: [settled(VENUSAUR, 50, foeMoves)],
     policy: { ...defaultAutoBattle(), moves: { 'quick-attack': condition } },
   });
   const pick = (/** @type {Battle} */ battle) => battle.chooseMove(battle.player, /** @type {any} */ (battle.foe));
@@ -429,11 +418,11 @@ test('a move can wait for a knock-out, or for the kind of attacker the foe is', 
 
 test('a move can wait for the foe to be weak to it', options, () => {
   const pick = (foe, moves = ['slash', 'ember', 'present']) => {
-    const player = makeFixed(CHARIZARD, 50, moves);
+    const player = settled(CHARIZARD, 50, moves);
     const battle = new Battle({
       rng: new Rng(2),
       player,
-      foes: [makeFixed(foe, 50, ['tackle'])],
+      foes: [settled(foe, 50, ['tackle'])],
       policy: { ...defaultAutoBattle(), moves: { ember: 'superEffective', present: 'superEffective' } },
     });
     const chosen = choosePolicyMove(battle, battle.player, /** @type {any} */ (battle.foe), player.moves);
@@ -447,8 +436,8 @@ test('a move can wait for the foe to be weak to it', options, () => {
 });
 
 test('a move is used when its first says, and only while its second holds as well', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['flamethrower', 'ember', 'recover', 'swift']);
-  const foe = makeFixed(VENUSAUR, 50, ['tackle']);
+  const player = settled(CHARIZARD, 50, ['flamethrower', 'ember', 'recover', 'swift']);
+  const foe = settled(VENUSAUR, 50, ['tackle']);
   const battle = new Battle({
     rng: new Rng(2),
     player,
@@ -489,12 +478,12 @@ test('the two examples it was made for: a boost at the start only while healthy,
   // "At the start of a battle", "my health above half": the boost goes up on
   // the first turn of a battle begun healthy, and not in one begun hurt.
   const boosted = (/** @type {number} */ share) => {
-    const player = makeFixed(CHARIZARD, 50, ['swords-dance', 'slash']);
+    const player = settled(CHARIZARD, 50, ['swords-dance', 'slash']);
     player.hp = Math.floor(maxHp(player) * share);
     const battle = new Battle({
       rng: new Rng(2),
       player,
-      foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+      foes: [settled(VENUSAUR, 50, ['tackle'])],
       policy: { ...defaultAutoBattle(), moves: { 'swords-dance': 'oncePerBattle', slash: 'always' }, second: { 'swords-dance': 'hpAboveHalf' } },
     });
     return choosePolicyMove(battle, battle.player, /** @type {any} */ (battle.foe), player.moves);
@@ -505,11 +494,11 @@ test('the two examples it was made for: a boost at the start only while healthy,
   // "Default", "the foe hits physically": the strongest attack, but not on a
   // foe that hits specially, where the next one down is used.
   const attack = (/** @type {number} */ foeSpecies) => {
-    const player = makeFixed(CHARIZARD, 50, ['flamethrower', 'slash']);
+    const player = settled(CHARIZARD, 50, ['flamethrower', 'slash']);
     const battle = new Battle({
       rng: new Rng(2),
       player,
-      foes: [makeFixed(foeSpecies, 50, ['tackle'])],
+      foes: [settled(foeSpecies, 50, ['tackle'])],
       policy: { ...defaultAutoBattle(), moves: { flamethrower: 'always', slash: 'always' }, second: { flamethrower: 'foePhysical' } },
     });
     return { pick: choosePolicyMove(battle, battle.player, /** @type {any} */ (battle.foe), player.moves), physical: battle.stat(/** @type {any} */ (battle.foe), 'atk') >= battle.stat(/** @type {any} */ (battle.foe), 'spa') };
@@ -525,12 +514,12 @@ test('the two examples it was made for: a boost at the start only while healthy,
 });
 
 test('what is allowed always comes down to the hardest hit the other side can take', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['scratch', 'ember', 'flamethrower', 'growl']);
+  const player = settled(CHARIZARD, 50, ['scratch', 'ember', 'flamethrower', 'growl']);
   const pick = (foe) => {
     const battle = new Battle({
       rng: new Rng(2),
       player,
-      foes: [makeFixed(foe, 50, ['tackle'])],
+      foes: [settled(foe, 50, ['tackle'])],
       policy: { conditions: {} },
     });
     return choosePolicyMove(battle, battle.player, /** @type {any} */ (battle.foe), player.moves);
@@ -540,11 +529,11 @@ test('what is allowed always comes down to the hardest hit the other side can ta
 
   // The default policy too: attacks never compete with each other, so this
   // holds on every roll.
-  const attacker = makeFixed(CHARIZARD, 50, ['tackle', 'ember', 'flamethrower']);
+  const attacker = settled(CHARIZARD, 50, ['tackle', 'ember', 'flamethrower']);
   const battle = new Battle({
     rng: new Rng(7),
     player: attacker,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -553,11 +542,11 @@ test('what is allowed always comes down to the hardest hit the other side can ta
 });
 
 test('a move the foe cannot take hands its turn to the next slot', options, () => {
-  const player = makeFixed(4, 12, ['scratch', 'ember']);
+  const player = settled(4, 12, ['scratch', 'ember']);
   const battle = new Battle({
     rng: new Rng(2),
     player,
-    foes: [makeFixed(92, 12, ['lick'])],
+    foes: [settled(92, 12, ['lick'])],
     // Scratch is due every turn it can be, and Gastly cannot take it.
     policy: { conditions: {}, second: { scratch: 'everyTwoTurns' }, moves: { scratch: 'oncePerBattle' } },
   });
@@ -570,11 +559,11 @@ test('a move the foe cannot take hands its turn to the next slot', options, () =
 });
 
 test('a kind set to never takes a category out of the running, the hardest hit and all', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['ember', 'growl']);
+  const player = settled(CHARIZARD, 50, ['ember', 'growl']);
   const battle = new Battle({
     rng: new Rng(4),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: { conditions: { damage: 'always', stat: 'never' } },
   });
 
@@ -584,22 +573,22 @@ test('a kind set to never takes a category out of the running, the hardest hit a
   }
 
   // The conditions outrank the hardest hit: attacks switched off are not used.
-  const attacker = makeFixed(CHARIZARD, 50, ['ember', 'flamethrower', 'growl']);
+  const attacker = settled(CHARIZARD, 50, ['ember', 'flamethrower', 'growl']);
   const switchedOff = new Battle({
     rng: new Rng(2),
     player: attacker,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: { conditions: { damage: 'never', stat: 'always' } },
   });
   assert.equal(choosePolicyMove(switchedOff, switchedOff.player, /** @type {any} */ (switchedOff.foe), attacker.moves), 'growl');
 });
 
 test('a healing move waits for the health its condition names', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['recover', 'flamethrower']);
+  const player = settled(CHARIZARD, 50, ['recover', 'flamethrower']);
   const battle = new Battle({
     rng: new Rng(3),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: { conditions: { damage: 'never', heal: 'hpThird' } },
   });
 
@@ -615,11 +604,11 @@ test('a healing move waits for the health its condition names', options, () => {
 });
 
 test('a condition that names a moment is answered before any attack', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['flamethrower', 'swords-dance', 'recover']);
+  const player = settled(CHARIZARD, 50, ['flamethrower', 'swords-dance', 'recover']);
   const battle = new Battle({
     rng: new Rng(3),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   const pick = () => choosePolicyMove(battle, battle.player, /** @type {any} */ (battle.foe), player.moves);
@@ -636,8 +625,8 @@ test('a condition that names a moment is answered before any attack', options, (
 });
 
 test('each move has its own condition, ahead of its kind, and the foe\'s health is one', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['ember', 'flamethrower', 'growl']);
-  const foe = makeFixed(VENUSAUR, 50, ['tackle']);
+  const player = settled(CHARIZARD, 50, ['ember', 'flamethrower', 'growl']);
+  const foe = settled(VENUSAUR, 50, ['tackle']);
   const battle = new Battle({
     rng: new Rng(2),
     player,
@@ -655,8 +644,8 @@ test('each move has its own condition, ahead of its kind, and the foe\'s health 
 });
 
 test('a move can wait on either side\'s stat ranks going up or down', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['flamethrower', 'swords-dance', 'ember']);
-  const foe = makeFixed(VENUSAUR, 50, ['tackle']);
+  const player = settled(CHARIZARD, 50, ['flamethrower', 'swords-dance', 'ember']);
+  const foe = settled(VENUSAUR, 50, ['tackle']);
   const battle = new Battle({
     rng: new Rng(4),
     player,
@@ -676,11 +665,11 @@ test('a move can wait on either side\'s stat ranks going up or down', options, (
 });
 
 test('two moves whose moments both hold go in slot order, which the player sets', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['flamethrower', 'swords-dance', 'recover']);
+  const player = settled(CHARIZARD, 50, ['flamethrower', 'swords-dance', 'recover']);
   const battle = new Battle({
     rng: new Rng(3),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   const pick = () => choosePolicyMove(battle, battle.player, /** @type {any} */ (battle.foe), player.moves);
@@ -729,14 +718,14 @@ test('a stored policy from either older shape becomes conditions', options, () =
 });
 
 test('an item takes the companion\'s turn instead of a move', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['flamethrower']);
+  const player = settled(CHARIZARD, 50, ['flamethrower']);
   player.hp = 20;
 
   const thrown = [];
   const battle = new Battle({
     rng: new Rng(11),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: defaultAutoBattle(),
     items: {
       choose: () => null,
@@ -765,11 +754,11 @@ test('an item takes the companion\'s turn instead of a move', options, () => {
 test('an item from the bag is used before anybody moves, however fast the foe', options, () => {
   // A slow companion against a fast foe with a priority move: the item still
   // comes first, as it does in the games.
-  const player = makeFixed(VENUSAUR, 50, ['tackle']);
+  const player = settled(VENUSAUR, 50, ['tackle']);
   const battle = new Battle({
     rng: new Rng(3),
     player,
-    foes: [makeFixed(CHARIZARD, 60, ['quick-attack'])],
+    foes: [settled(CHARIZARD, 60, ['quick-attack'])],
     policy: defaultAutoBattle(),
     items: { choose: () => null, throw: () => true },
   });
@@ -785,13 +774,13 @@ test('an item from the bag is used before anybody moves, however fast the foe', 
 test('a Sitrus Berry is eaten at half health, for a quarter of the bar', options, () => {
   // Two Tackles rather than anything decisive: the berry is the point, and a
   // battle that ends on turn one has no turn two to eat it in.
-  const player = makeFixed(CHARIZARD, 50, ['tackle']);
+  const player = settled(CHARIZARD, 50, ['tackle']);
   player.heldItem = 'sitrus-berry';
 
   const battle = new Battle({
     rng: new Rng(12),
     player,
-    foes: [makeFixed(BLASTOISE, 60, ['tackle'])],
+    foes: [settled(BLASTOISE, 60, ['tackle'])],
     policy: defaultAutoBattle(),
   });
 
@@ -811,13 +800,13 @@ test('a Sitrus Berry is eaten at half health, for a quarter of the bar', options
 });
 
 test('a Cheri Berry waits for the paralysis it cures', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['tackle']);
+  const player = settled(CHARIZARD, 50, ['tackle']);
   player.heldItem = 'cheri-berry';
 
   const battle = new Battle({
     rng: new Rng(13),
     player,
-    foes: [makeFixed(BLASTOISE, 60, ['tackle'])],
+    foes: [settled(BLASTOISE, 60, ['tackle'])],
     policy: defaultAutoBattle(),
   });
 
@@ -831,13 +820,13 @@ test('a Cheri Berry waits for the paralysis it cures', options, () => {
 });
 
 test('a Liechi Berry waits for a quarter, and raises a stage', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['tackle']);
+  const player = settled(CHARIZARD, 50, ['tackle']);
   player.heldItem = 'liechi-berry';
 
   const battle = new Battle({
     rng: new Rng(14),
     player,
-    foes: [makeFixed(BLASTOISE, 60, ['tackle'])],
+    foes: [settled(BLASTOISE, 60, ['tackle'])],
     policy: defaultAutoBattle(),
   });
 
@@ -853,11 +842,11 @@ test('a Liechi Berry waits for a quarter, and raises a stage', options, () => {
 });
 
 test('an item that moves a stage is named before the stage moves', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['tackle']);
+  const player = settled(CHARIZARD, 50, ['tackle']);
   const battle = new Battle({
     rng: new Rng(14),
     player,
-    foes: [makeFixed(BLASTOISE, 60, ['tackle'])],
+    foes: [settled(BLASTOISE, 60, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   const order = (log) => log.filter((entry) => ['berry', 'heldFired', 'stat'].includes(entry.kind)).map((entry) => entry.kind);
@@ -879,14 +868,14 @@ test('an item that moves a stage is named before the stage moves', options, () =
 test('Leftovers pays a sixteenth at the end of each turn', options, () => {
   // Both sides have to last the turn out: the upkeep is paid at the end of
   // one, and a battle that ends first never reaches it.
-  const player = makeFixed(CHARIZARD, 50, ['tackle']);
+  const player = settled(CHARIZARD, 50, ['tackle']);
   player.heldItem = 'leftovers';
   player.hp = maxHp(player) - 40;
 
   const battle = new Battle({
     rng: new Rng(21),
     player,
-    foes: [makeFixed(BLASTOISE, 50, ['tackle'])],
+    foes: [settled(BLASTOISE, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
 
@@ -899,11 +888,11 @@ test('Leftovers pays a sixteenth at the end of each turn', options, () => {
 });
 
 test('a Choice Band lifts Attack and holds the move it picked', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['tackle', 'flamethrower']);
+  const player = settled(CHARIZARD, 50, ['tackle', 'flamethrower']);
   const battle = new Battle({
     rng: new Rng(22),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
 
@@ -921,11 +910,11 @@ test('a Choice Band lifts Attack and holds the move it picked', options, () => {
 });
 
 test('a Charcoal lifts fire moves and leaves the rest alone', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['flamethrower', 'slash']);
+  const player = settled(CHARIZARD, 50, ['flamethrower', 'slash']);
   const battle = new Battle({
     rng: new Rng(23),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
 
@@ -940,7 +929,7 @@ test('a Charcoal lifts fire moves and leaves the rest alone', options, () => {
     const fight = new Battle({
       rng: new Rng(seed),
       player,
-      foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+      foes: [settled(VENUSAUR, 50, ['tackle'])],
       policy: defaultAutoBattle(),
     });
     return fight.computeDamage(fight.player, /** @type {any} */ (fight.foe), moveOf('flamethrower')).damage;
@@ -955,7 +944,7 @@ test('a Charcoal lifts fire moves and leaves the rest alone', options, () => {
 });
 
 test('a Focus Sash leaves one hit point, once', options, () => {
-  const player = makeFixed(CHARIZARD, 5, ['tackle']);
+  const player = settled(CHARIZARD, 5, ['tackle']);
   player.heldItem = 'focus-sash';
   player.hp = maxHp(player);
 
@@ -963,7 +952,7 @@ test('a Focus Sash leaves one hit point, once', options, () => {
     rng: new Rng(24),
     player,
     // A Blastoise fifty levels up would end this in one hit.
-    foes: [makeFixed(BLASTOISE, 60, ['surf'])],
+    foes: [settled(BLASTOISE, 60, ['surf'])],
     policy: defaultAutoBattle(),
   });
 
@@ -975,8 +964,8 @@ test('a Focus Sash leaves one hit point, once', options, () => {
 test('expected damage ranks a super-effective move above a resisted one', options, () => {
   const battle = new Battle({
     rng: new Rng(1),
-    player: makeFixed(CHARIZARD, 50, ['flamethrower', 'surf']),
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    player: settled(CHARIZARD, 50, ['flamethrower', 'surf']),
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: null,
   });
 
@@ -1000,11 +989,11 @@ function moveFixture(damageClass, power, type) {
 
 test('a Fake Out works on the first turn out and fails after it', options, () => {
   // Nothing else to use, so the second turn has to try it and find it fails.
-  const player = makeFixed(CHARIZARD, 50, ['fake-out']);
+  const player = settled(CHARIZARD, 50, ['fake-out']);
   const battle = new Battle({
     rng: new Rng(5),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
 
@@ -1018,11 +1007,11 @@ test('a Fake Out works on the first turn out and fails after it', options, () =>
 });
 
 test('after the first turn out, a Fake Out is not reached for when there is anything else', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['fake-out', 'tackle']);
+  const player = settled(CHARIZARD, 50, ['fake-out', 'tackle']);
   const battle = new Battle({
     rng: new Rng(5),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     // Every three turns brings the Fake Out round again on the third.
     policy: { ...defaultAutoBattle(), moves: { 'fake-out': 'everyThreeTurns' } },
   });
@@ -1037,8 +1026,8 @@ test('inside a Trick Room the slower side moves first, a second one takes it dow
   // Venusaur is slower than Charizard at the same level.
   const battle = new Battle({
     rng: new Rng(2),
-    player: makeFixed(VENUSAUR, 50, ['tackle']),
-    foes: [makeFixed(CHARIZARD, 50, ['tackle'])],
+    player: settled(VENUSAUR, 50, ['tackle']),
+    foes: [settled(CHARIZARD, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   assert.equal(battle.orderOfPlay()[0], battle.foe, 'the faster foe first, normally');
@@ -1060,8 +1049,8 @@ test('inside a Trick Room the slower side moves first, a second one takes it dow
 test('a Tailwind doubles the Speed of the side it blows behind, for four turns', options, () => {
   const battle = new Battle({
     rng: new Rng(2),
-    player: makeFixed(VENUSAUR, 50, ['tackle']),
-    foes: [makeFixed(CHARIZARD, 50, ['tackle'])],
+    player: settled(VENUSAUR, 50, ['tackle']),
+    foes: [settled(CHARIZARD, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   const before = battle.speedOf(battle.player);
@@ -1078,11 +1067,11 @@ test('a Tailwind doubles the Speed of the side it blows behind, for four turns',
 });
 
 test('using Trick Room and Tailwind puts them up', options, () => {
-  const player = makeFixed(VENUSAUR, 50, ['trick-room']);
+  const player = settled(VENUSAUR, 50, ['trick-room']);
   const battle = new Battle({
     rng: new Rng(4),
     player,
-    foes: [makeFixed(CHARIZARD, 50, ['tailwind'])],
+    foes: [settled(CHARIZARD, 50, ['tailwind'])],
     policy: defaultAutoBattle(),
   });
   const log = battle.takeTurn();
@@ -1095,8 +1084,8 @@ test('a flinch landed by the slower side does not carry into the next turn', opt
   // already moved: it must not take the faster one's next turn instead.
   const battle = new Battle({
     rng: new Rng(9),
-    player: makeFixed(CHARIZARD, 50, ['tackle']),
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    player: settled(CHARIZARD, 50, ['tackle']),
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   const flinchingTackle = { ...moveOf('tackle'), meta: { ...moveOf('tackle').meta, flinchChance: 100 } };
@@ -1113,8 +1102,8 @@ test('Thunder Wave does nothing to a Ground type', options, () => {
   const DIGLETT = 50;
   const battle = new Battle({
     rng: new Rng(3),
-    player: makeFixed(CHARIZARD, 50, ['thunder-wave']),
-    foes: [makeFixed(DIGLETT, 50, ['scratch'])],
+    player: settled(CHARIZARD, 50, ['thunder-wave']),
+    foes: [settled(DIGLETT, 50, ['scratch'])],
     policy: defaultAutoBattle(),
   });
   const log = battle.takeTurn();
@@ -1125,8 +1114,8 @@ test('Thunder Wave does nothing to a Ground type', options, () => {
 test('a Burning Jealousy burns only a target whose stats went up this turn', options, () => {
   const battle = new Battle({
     rng: new Rng(3),
-    player: makeFixed(CHARIZARD, 50, ['burning-jealousy']),
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    player: settled(CHARIZARD, 50, ['burning-jealousy']),
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   const move = moveOf('burning-jealousy');
@@ -1147,8 +1136,8 @@ test('a move whose power hangs on the turn order is weighed up from Speed', opti
   const power = (/** @type {number} */ user, /** @type {number} */ foe, /** @type {string} */ move) => {
     const battle = new Battle({
       rng: new Rng(2),
-      player: makeFixed(user, 50, [move]),
-      foes: [makeFixed(foe, 50, ['tackle'])],
+      player: settled(user, 50, [move]),
+      foes: [settled(foe, 50, ['tackle'])],
       policy: defaultAutoBattle(),
     });
     return asItWouldLeave(battle, battle.player, battle.foe, moveOf(move)).power;
@@ -1166,8 +1155,8 @@ test('a move whose power hangs on the turn order is weighed up from Speed', opti
   // Used, it reads what did happen: a Payback after a foe that has not moved is plain.
   const battle = new Battle({
     rng: new Rng(2),
-    player: makeFixed(SNORLAX, 50, ['payback']),
-    foes: [makeFixed(JOLTEON, 50, ['tackle'])],
+    player: settled(SNORLAX, 50, ['payback']),
+    foes: [settled(JOLTEON, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   assert.equal(battle.effectiveMove(battle.player, battle.foe, moveOf('payback')).power, 50);
@@ -1179,8 +1168,8 @@ test('the auto battle weighs a move with everything the hit itself would have', 
   // Neither move is Mew's own type, and Snorlax takes both alike: the weather
   // is all that tells them apart.
   const pick = (/** @type {string|null} */ weather) => {
-    const player = makeFixed(MEW, 50, ['surf', 'flamethrower']);
-    const battle = new Battle({ rng: new Rng(2), player, foes: [makeFixed(SNORLAX, 50, ['tackle'])], policy: defaultAutoBattle() });
+    const player = settled(MEW, 50, ['surf', 'flamethrower']);
+    const battle = new Battle({ rng: new Rng(2), player, foes: [settled(SNORLAX, 50, ['tackle'])], policy: defaultAutoBattle() });
     battle.field.weather = weather;
     return choosePolicyMove(battle, battle.player, /** @type {any} */ (battle.foe), player.moves);
   };
@@ -1190,9 +1179,9 @@ test('the auto battle weighs a move with everything the hit itself would have', 
   // A Scrappy's Normal moves reach a Ghost, so the Body Slam is not passed over.
   const KANGASKHAN = 115;
   const GENGAR = 94;
-  const kangaskhan = makeFixed(KANGASKHAN, 50, ['ember', 'body-slam']);
+  const kangaskhan = settled(KANGASKHAN, 50, ['ember', 'body-slam']);
   kangaskhan.ability = 'scrappy';
-  const ghost = new Battle({ rng: new Rng(2), player: kangaskhan, foes: [makeFixed(GENGAR, 50, ['tackle'])], policy: defaultAutoBattle() });
+  const ghost = new Battle({ rng: new Rng(2), player: kangaskhan, foes: [settled(GENGAR, 50, ['tackle'])], policy: defaultAutoBattle() });
   assert.equal(choosePolicyMove(ghost, ghost.player, /** @type {any} */ (ghost.foe), kangaskhan.moves), 'body-slam');
 });
 
@@ -1203,8 +1192,8 @@ test('an Assurance or a Lash Out is weighed by what the foe has shown', options,
   const setUp = (/** @type {number} */ foe, /** @type {string[]} */ shown) => {
     const battle = new Battle({
       rng: new Rng(2),
-      player: makeFixed(ABSOL, 50, ['assurance', 'lash-out']),
-      foes: [makeFixed(foe, 50, ['double-edge', 'growl'])],
+      player: settled(ABSOL, 50, ['assurance', 'lash-out']),
+      foes: [settled(foe, 50, ['double-edge', 'growl'])],
       policy: defaultAutoBattle(),
     });
     for (const slug of shown) battle.foe.usedOn[slug] = 1;
@@ -1231,8 +1220,8 @@ test('an Assurance or a Lash Out is weighed by what the foe has shown', options,
 test('a move that aims every hit again is weighed hit by hit', options, () => {
   const battle = new Battle({
     rng: new Rng(2),
-    player: makeFixed(CHARIZARD, 50, ['triple-axel']),
-    foes: [makeFixed(BLASTOISE, 50, ['tackle'])],
+    player: settled(CHARIZARD, 50, ['triple-axel']),
+    foes: [settled(BLASTOISE, 50, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   const once = (/** @type {string} */ slug) => ({ ...moveOf(slug), meta: { ...moveOf(slug).meta, minHits: null } });
@@ -1250,8 +1239,8 @@ test('a multi-hit move rolls for its effect on every hit', options, () => {
   const SNORLAX = 143;
   const battle = new Battle({
     rng: new Rng(11),
-    player: makeFixed(BEEDRILL, 30, ['twineedle']),
-    foes: [makeFixed(SNORLAX, 100, ['tackle'])],
+    player: settled(BEEDRILL, 30, ['twineedle']),
+    foes: [settled(SNORLAX, 100, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   const twineedle = moveOf('twineedle');
@@ -1271,8 +1260,8 @@ test('a multi-hit move rolls for its effect on every hit', options, () => {
   const GARCHOMP = 445;
   const shooter = new Battle({
     rng: new Rng(4),
-    player: makeFixed(GARCHOMP, 60, ['scale-shot']),
-    foes: [makeFixed(SNORLAX, 100, ['tackle'])],
+    player: settled(GARCHOMP, 60, ['scale-shot']),
+    foes: [settled(SNORLAX, 100, ['tackle'])],
     policy: defaultAutoBattle(),
   });
   shooter.applyDamagingMove(shooter.player, shooter.foe, moveOf('scale-shot'), []);
@@ -1285,8 +1274,8 @@ test('an Explosion takes its user down with it, hit or not', options, () => {
   // ends the fight is the user going down.
   const battle = new Battle({
     rng: new Rng(3),
-    player: makeFixed(CHARIZARD, 5, ['explosion']),
-    foes: [makeFixed(BLASTOISE, 100, ['splash'])],
+    player: settled(CHARIZARD, 5, ['explosion']),
+    foes: [settled(BLASTOISE, 100, ['splash'])],
     policy: defaultAutoBattle(),
   });
   const log = battle.takeTurn();
@@ -1296,11 +1285,11 @@ test('an Explosion takes its user down with it, hit or not', options, () => {
 });
 
 test('a Damp keeps an Explosion from going off, and the user standing', options, () => {
-  const foe = makeFixed(BLASTOISE, 100, ['splash']);
+  const foe = settled(BLASTOISE, 100, ['splash']);
   foe.ability = 'damp';
   const battle = new Battle({
     rng: new Rng(3),
-    player: makeFixed(CHARIZARD, 5, ['explosion']),
+    player: settled(CHARIZARD, 5, ['explosion']),
     foes: [foe],
     policy: defaultAutoBattle(),
   });
@@ -1314,8 +1303,8 @@ test('on the first run a battle pays more experience until level 30', options, (
   const paid = (level, firstRun) => {
     const battle = new Battle({
       rng: new Rng(1),
-      player: makeFixed(CHARIZARD, level),
-      foes: [makeFixed(VENUSAUR, level)],
+      player: settled(CHARIZARD, level),
+      foes: [settled(VENUSAUR, level)],
       policy: defaultAutoBattle(),
       firstRun,
     });
@@ -1332,11 +1321,11 @@ test('on the first run a battle pays more experience until level 30', options, (
 });
 
 test('a move that missed is used again, at once or so many turns on, and a hit settles it', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['flamethrower', 'fire-blast', 'swift']);
+  const player = settled(CHARIZARD, 50, ['flamethrower', 'fire-blast', 'swift']);
   const battle = new Battle({
     rng: new Rng(2),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle'])],
     policy: {
       ...defaultAutoBattle(),
       moves: { flamethrower: 'always', 'fire-blast': 'missedRetry', swift: 'missedTwoTurns' },
@@ -1366,11 +1355,11 @@ test('a move that missed is used again, at once or so many turns on, and a hit s
 });
 
 test('the last move missed, and a foe asleep', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['flamethrower', 'swift']);
+  const player = settled(CHARIZARD, 50, ['flamethrower', 'swift']);
   const battle = new Battle({
     rng: new Rng(2),
     player,
-    foes: [makeFixed(VENUSAUR, 50, ['tackle']), makeFixed(VENUSAUR, 50, ['tackle'])],
+    foes: [settled(VENUSAUR, 50, ['tackle']), settled(VENUSAUR, 50, ['tackle'])],
     policy: { ...defaultAutoBattle(), moves: { flamethrower: 'always', swift: 'lastMissed' } },
   });
   const me = battle.player;
@@ -1395,11 +1384,11 @@ test('a miss in a real battle is noted, and a hit clears it', options, () => {
   let missed = 0;
   let landed = 0;
   for (let seed = 1; seed <= 40 && (missed === 0 || landed === 0); seed++) {
-    const player = makeFixed(CHARIZARD, 50, ['zap-cannon']);
+    const player = settled(CHARIZARD, 50, ['zap-cannon']);
     const battle = new Battle({
       rng: new Rng(seed),
       player,
-      foes: [makeFixed(VENUSAUR, 100, ['splash'])],
+      foes: [settled(VENUSAUR, 100, ['splash'])],
       policy: defaultAutoBattle(),
     });
     const log = battle.takeTurn();
@@ -1439,8 +1428,8 @@ test('the conditions taken out are read as the nearest ones left', () => {
 });
 
 test('once per foe, a boss, the last foe, levels, the weather and an empty hand', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['flamethrower', 'swift']);
-  const foes = [makeFixed(VENUSAUR, 50, ['splash']), makeFixed(BLASTOISE, 60, ['splash'])];
+  const player = settled(CHARIZARD, 50, ['flamethrower', 'swift']);
+  const foes = [settled(VENUSAUR, 50, ['splash']), settled(BLASTOISE, 60, ['splash'])];
   const battle = new Battle({ rng: new Rng(2), player, foes, policy: { ...defaultAutoBattle(), moves: { flamethrower: 'always' } }, trainerBattle: true });
   const me = battle.player;
   const foe = /** @type {any} */ (battle.foe);
@@ -1460,9 +1449,9 @@ test('once per foe, a boss, the last foe, levels, the weather and an empty hand'
   assert.ok(when('lastFoe'));
 
   assert.ok(!when('foeLevelHigher') && !when('foeLevelLower'), 'level with it');
-  foe.pokemon = makeFixed(VENUSAUR, 55, ['splash']);
+  foe.pokemon = settled(VENUSAUR, 55, ['splash']);
   assert.ok(when('foeLevelHigher') && !when('foeLevelLower'));
-  foe.pokemon = makeFixed(VENUSAUR, 45, ['splash']);
+  foe.pokemon = settled(VENUSAUR, 45, ['splash']);
   assert.ok(when('foeLevelLower') && !when('foeLevelHigher'));
 
   player.heldItem = 'utility-umbrella';
@@ -1472,11 +1461,11 @@ test('once per foe, a boss, the last foe, levels, the weather and an empty hand'
 });
 
 test('a move used counts against the foe in front of it, in a real battle', options, () => {
-  const player = makeFixed(CHARIZARD, 50, ['swift', 'flamethrower']);
+  const player = settled(CHARIZARD, 50, ['swift', 'flamethrower']);
   const battle = new Battle({
     rng: new Rng(3),
     player,
-    foes: [makeFixed(VENUSAUR, 100, ['splash'])],
+    foes: [settled(VENUSAUR, 100, ['splash'])],
     policy: { ...defaultAutoBattle(), moves: { swift: 'oncePerFoe', flamethrower: 'always' } },
   });
   const used = [battle.takeTurn(), battle.takeTurn()].map((log) =>
@@ -1493,16 +1482,16 @@ test('sleep lasts one to three turns, never none, and a Rest two', options, () =
   };
   const seen = new Set();
   for (let seed = 1; seed <= 200; seed++) {
-    const battle = new Battle({ rng: new Rng(seed), player: makeFixed(CHARIZARD, 50, ['ember']), foes: [makeFixed(VENUSAUR, 50, ['tackle'])], policy: defaultAutoBattle() });
+    const battle = new Battle({ rng: new Rng(seed), player: settled(CHARIZARD, 50, ['ember']), foes: [settled(VENUSAUR, 50, ['tackle'])], policy: defaultAutoBattle() });
     assert.ok(battle.inflictStatus(battle.player, 'sleep', []));
     seen.add(turnsAsleep(battle));
     assert.equal(battle.player.pokemon.status, null, 'awake once it moves');
   }
   assert.deepEqual([...seen].sort(), [1, 2, 3]);
 
-  const resting = makeFixed(CHARIZARD, 50, ['rest']);
+  const resting = settled(CHARIZARD, 50, ['rest']);
   resting.hp = 1;
-  const battle = new Battle({ rng: new Rng(1), player: resting, foes: [makeFixed(VENUSAUR, 50, ['splash'])], policy: defaultAutoBattle() });
+  const battle = new Battle({ rng: new Rng(1), player: resting, foes: [settled(VENUSAUR, 50, ['splash'])], policy: defaultAutoBattle() });
   battle.takeTurn();
   assert.equal(resting.status, STATUS.SLEEP);
   assert.equal(turnsAsleep(battle), 2);

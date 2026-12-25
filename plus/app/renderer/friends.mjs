@@ -1,14 +1,16 @@
-import { saves, url } from './core/bridge.mjs';
+import { loadJson, saves, url } from './core/bridge.mjs';
 import { el, button as uiButton, setChildren } from './core/dom.mjs';
 import { fullyHeal, levelOf, matchesName, maxHp, maxPp, normalizedNickname, statsOf } from './engine/pokemon.mjs';
 import { experienceForLevel } from './engine/stats.mjs';
-import { FRIENDLY_MEGA, FRIENDLY_MEGA_AUTO, FRIENDLY_MOVE } from './engine/battle.mjs';
 import { standingTypes } from './engine/forms.mjs';
 import { oneAtATime } from './engine/shop.mjs';
 import { artPath, itemOf, speciesOf, moveOf } from './core/data.mjs';
 import { name as localized, language, t } from './core/i18n.mjs';
 import { boxTab } from './ui/boxtab.mjs';
 import { FIELD_ZOOM, VIEW_WIDTH } from '../shared/constants.mjs';
+import {
+  AUTO_ATTACK, CHAT_MAX, FRIENDLY_MEGA, FRIENDLY_MEGA_AUTO, FRIENDLY_MOVE, PROTOCOL, RULE_CHOICES, STAKE_MAX, TRADE_POCKETS, TRADE_SLOTS,
+} from '../shared/friendly.mjs';
 import { COMPANION_X } from './render/field.mjs';
 import { itemsTab } from './ui/itemstab.mjs';
 import { typeChip } from './ui/typechip.mjs';
@@ -18,200 +20,38 @@ import { Rng } from './core/rng.mjs';
 import { normalizeAutoBattle } from './engine/session.mjs';
 import { backdropForArea } from './render/backdrop.mjs';
 
-// Electron wraps a main-process error as "Error invoking remote method '…': Error: …";
-// the player sees only the room's own words.
-const plainError = (text) => String(text)
-  .replace(/^Error invoking remote method '[^']*':\s*/, '').replace(/^(?:Error:\s*)+/, '').replace(/^friends:command:\s*/, '');
-const cmd = async x => { try { return await globalThis.pdc.friends.command(x); } catch(e) { throw Error(translateError(plainError(e.message || String(e)))); } };
-// The friend room is written in Korean; each string it shows is looked up
-// here for its key in the language sheets (friends.text.N), where every
-// language has it. A string with no key is shown as it is.
-const FRIEND_KEYS = {
-  "한 명이 방을 만들고 친구에게 초대 코드를 보내세요.": 'friends.text.2',
-  "방 만들기": 'friends.text.6',
-  "소지금이 부족합니다.": 'friends.text.7',
-  "친구의 초대 코드": 'friends.text.8',
-  "참가": 'friends.text.9',
-  "닫기": 'friends.text.10',
-  "미선택": 'friends.text.11',
-  "합체한 포켓몬은 교환할 수 없습니다.": 'friends.text.14',
-  "돌아가기": 'friends.text.15',
-  "초대 코드를 복사했습니다.": 'friends.text.18',
-  "친구가 방에서 나갔습니다.": 'friends.text.19',
-  "친구 연결됨": 'friends.text.20',
-  "친구 연결 대기 중": 'friends.text.21',
-  "방 나가기": 'friends.text.22',
-  "내가 줄 물품": 'friends.text.27',
-  "친구가 줄 물품": 'friends.text.28',
-  "빼기": 'friends.text.31',
-  "올리기": 'friends.text.33',
-  "확정": 'friends.text.35',
-  "거절": 'friends.text.36',
-  "확정됨": 'friends.text.37',
-  "확정 해제": 'friends.text.38',
-  "확정 대기": 'friends.text.39',
-  "거래 완료": 'friends.text.40',
-  "거래 저장 중…": 'friends.text.41',
-  "다시 저장": 'friends.text.42',
-  "상대방 저장을 기다리는 중…": 'friends.text.43',
-  "거래가 거절되었습니다.": 'friends.text.44',
-  "세부 정보": 'friends.text.47',
-  "이미 올린 포켓몬입니다.": 'friends.text.49',
-  "보유 수량을 확인하세요.": 'friends.text.52',
-  "이미 가진 기술머신이나 도구가 포함되어 있습니다.": 'friends.text.53',
-  "상대가 보낸 아이템 정보가 올바르지 않습니다.": 'friends.text.54',
-  "받은 포켓몬 정보 오류. 저장하지 않았습니다.": 'friends.text.55',
-  "원래 제안한 포켓몬을 찾을 수 없습니다.": 'friends.text.56',
-  "거래 제안을 변경할 수 없습니다.": 'friends.text.58',
-  "거래 아이템이나 수량이 올바르지 않습니다.": 'friends.text.59',
-  "제안이 변경되었습니다. 거래 내용을 다시 확인하세요.": 'friends.text.60',
-  "이미 완료 단계에 들어간 거래입니다.": 'friends.text.61',
-  "친구가 아직 연결되지 않았습니다.": 'friends.text.65',
-  "방이 없습니다.": 'friends.text.66',
-  "연결 오류": 'friends.text.67',
-  "1인당 판돈": 'friends.text.74',
-  "친구의 행동을 기다립니다.": 'friends.text.79',
-  "자동 공격": 'friends.text.81',
-  "후퇴하면 이번 대전에서 패배합니다. 후퇴할까요?": 'friends.text.84',
-  "전투 턴 오류": 'friends.text.88',
-  "교체 포켓몬 오류": 'friends.text.89',
-  "멀티플레이어": 'friends.text.90',
-  "초대 코드": 'friends.text.92',
-  "복사": 'friends.text.93',
-  "무엇을 할까요?": 'friends.text.95',
-  "친구가 들어오면 교환이나 배틀을 고를 수 있어요.": 'friends.text.96',
-  "항목 추가": 'friends.text.98',
-  "메시지 입력": 'friends.text.99',
-  "보내기": 'friends.text.100',
-  "나": 'friends.text.101',
-  "친구": 'friends.text.102',
-  "친구가 들어왔습니다.": 'friends.text.103',
-  "교환 화면을 열었습니다.": 'friends.text.104',
-  "배틀 준비를 열었습니다.": 'friends.text.105',
-  "친구 방으로 돌아왔습니다.": 'friends.text.106',
-  "교환이 완료되었습니다.": 'friends.text.107',
-  "친구가 대전을 마무리하는 중…": 'friends.text.109',
-  "친구 화면을 기다리는 중…": 'friends.text.110',
-  "양쪽 모두 최신 버전으로 실행해야 합니다.": 'friends.text.111',
-  "친구 방에 연결할 수 없습니다. 초대 코드와 인터넷 연결을 확인하세요.": 'friends.text.112',
-  "친구 연결 대기 중 · 같은 네트워크에서만 참가 가능": 'friends.text.113',
-  "연결이 잠시 끊겼습니다. 다시 연결하는 중입니다.": 'friends.text.114',
-  "메시지를 입력하세요.": 'friends.text.115',
-  "조금 천천히 보내 주세요.": 'friends.text.116',
-  "다른 화면으로 바뀌었습니다. 다시 시도하세요.": 'friends.text.117',
-  "친구가 다른 활동을 열었습니다.": 'friends.text.118',
-  "거래가 마무리되는 중입니다.": 'friends.text.119',
-  "대전 중에는 친구 방으로 돌아갈 수 없습니다.": 'friends.text.120',
-  "더 올릴 수 없습니다.": 'friends.text.121',
-  "교환할 항목 고르기": 'friends.text.122',
-  "배틀 룰": 'friends.text.123',
-  "대전 형식": 'friends.text.124',
-  "싱글 (1 대 1)": 'friends.text.125',
-  "총 출전 수": 'friends.text.126',
-  "엔트리 수": 'friends.text.127',
-  "레벨": 'friends.text.128',
-  "그대로": 'friends.text.129',
-  "모두 Lv.50": 'friends.text.130',
-  "모두 Lv.100": 'friends.text.131',
-  "행동 대기 시간": 'friends.text.132',
-  "전투 준비 시간": 'friends.text.133',
-  "{seconds}초": 'friends.text.134',
-  "지닌 도구": 'friends.text.135',
-  "같은 포켓몬 중복": 'friends.text.136',
-  "허용": 'friends.text.137',
-  "금지": 'friends.text.138',
-  "규칙 제안": 'friends.text.139',
-  "이 규칙에 동의": 'friends.text.140',
-  "규칙을 정해 제안하세요. 둘 다 동의하면 포켓몬을 등록합니다.": 'friends.text.141',
-  "호스트가 규칙을 제안했습니다. 확인하고 동의하세요.": 'friends.text.142',
-  "호스트가 규칙을 정하고 있습니다.": 'friends.text.143',
-  "규칙은 호스트만 정할 수 있습니다.": 'friends.text.144',
-  "친구의 동의를 기다립니다.": 'friends.text.145',
-  "출전할 포켓몬 등록": 'friends.text.146',
-  "포켓몬 {count}마리를 고르세요. ({chosen}/{count})": 'friends.text.147',
-  "등록": 'friends.text.148',
-  "친구의 등록을 기다립니다.": 'friends.text.149',
-  "팀 미리보기": 'friends.text.150',
-  "친구의 팀": 'friends.text.151',
-  "내 팀": 'friends.text.152',
-  "싸울 포켓몬 {count}마리를 순서대로 고르세요. 첫 번째가 선두입니다.": 'friends.text.153',
-  "엔트리 확정": 'friends.text.154',
-  "친구의 선택을 기다립니다.": 'friends.text.155',
-  "남은 시간 {seconds}초 · 시간이 지나면 등록한 순서대로 나갑니다.": 'friends.text.156',
-  "같은 포켓몬은 한 마리만 낼 수 있습니다.": 'friends.text.157',
-  "대전 규칙 오류": 'friends.text.158',
-  "엔트리 오류": 'friends.text.159',
-  "기술 선택": 'friends.text.161',
-  "직접 선택": 'friends.text.162',
-  "자동 선택": 'friends.text.163',
-  "{count}마리": 'friends.text.164',
-  "내 소지금 {money}": 'friends.text.165',
-  "멀티플레이어 방": 'friends.text.166',
-  "상태 확인": 'friends.text.167',
-  "교체": 'friends.text.168',
-  "기술 확인": 'friends.text.169',
-  "후퇴": 'friends.text.170',
-  "날씨": 'friends.text.171',
-  "필드": 'friends.text.172',
-  "없음": 'friends.text.173',
-  "상대": 'friends.text.174',
-  "남은 {turns}턴": 'friends.text.175',
-  "교환": 'friends.text.176',
-  "배틀": 'friends.text.177',
-  "대전에서 승리했습니다.": 'friends.text.178',
-  "대전에서 패배했습니다.": 'friends.text.179',
-  "대전이 무승부로 끝났습니다.": 'friends.text.180',
-  "필드로 나가기": 'friends.text.181',
-  "방으로 돌아가기": 'friends.text.182',
-  "친구가 필드에 나가 있어요.": 'friends.text.184',
-  "같은 네트워크로 연결된 경우에만 필드로 나갈 수 있습니다.": 'friends.text.185',
-  "획득 기록을 확인할 수 없는 포켓몬이 있습니다.": 'friends.text.186',
-  "확정된 교환 기록이 없습니다.": 'friends.text.187',
-  "친구 연결을 처리 중입니다. 잠시 후 다시 시도하세요.": 'friends.text.188',
-  "보상 저장 다시 시도": 'friends.text.191',
-  "친구의 확인을 기다립니다.": 'friends.text.192',
-  "선택 한도입니다. 선택한 포켓몬을 다시 눌러 해제하세요.": 'friends.text.193',
-  "선택한 출전 수에 맞춰 포켓몬을 골라주세요.": 'friends.text.194',
-  "판돈을 낼 소지금이 부족합니다.": 'friends.text.195',
-  "친구의 포켓몬 정보를 읽을 수 없습니다.": 'friends.text.196',
-  "이미 행동을 선택했습니다.": 'friends.text.197',
-  "포켓몬 정보가 올바르지 않습니다.": 'friends.text.198',
-  "교환 기록을 찾을 수 없습니다.": 'friends.text.199',
-  "판돈 오류": 'friends.text.200',
-  "대전 설정이 변경되었습니다.": 'friends.text.201',
-  "대전 포켓몬 정보 오류": 'friends.text.202',
-  "알 수 없는 요청": 'friends.text.203',
-  "잘못된 요청": 'friends.text.204',
-  "판돈은 0~1,000,000원으로 입력하세요.": 'friends.text.205',
-  "접속 코드 오류": 'friends.text.206',
-  "요청 크기 초과": 'friends.text.207',
-  "접속 오류": 'friends.text.208',
-  "이미 사용 중인 방입니다.": 'friends.text.209',
-  "초대 코드 형식 오류": 'friends.text.210',
-  "먼저 방을 만들거나 참가하세요.": 'friends.text.211',
-  "지금은 교체할 수 없습니다.": 'friends.text.212',
+// Electron wraps a main-process error as "Error invoking remote method '…': Error: …",
+// and the handler puts its channel's name in front; the player sees only the
+// words themselves.
+const plainError = (error) => String(error?.message ?? error)
+  .replace(/^Error invoking remote method '[^']*':\s*/, '').replace(/^(?:Error:\s*)+/, '').replace(/^(?:friends|saves):\w+:\s*/, '');
+const cmd = async (action) => {
+  try { return await globalThis.pdc.friends.command(action); } catch (error) { throw Error(plainError(error)); }
 };
-const TRADE_POCKETS = ['pokeballs', 'medicine', 'misc', 'berries', 'machines'];
-const tradeItem = slug => TRADE_POCKETS.includes(itemOf(slug)?.pocket);
-/** A room string in the chosen language. */
-function tr(ko) {
-  const key = FRIEND_KEYS[ko];
-  return key ? t(key) : ko;
+/**
+ * The friend room is written in Korean, here and in the main process, whose
+ * errors come as they are; the Korean sheet's friends.text.N lines, read the
+ * other way round, are where each finds its key for the other languages.
+ * @type {Map<string, string>}
+ */
+let roomKeys = new Map();
+async function loadRoomKeys() {
+  if (roomKeys.size) return;
+  const sheet = await loadJson('authored', 'i18n/ko.json');
+  roomKeys = new Map(Object.entries(sheet).filter(([key]) => key.startsWith('friends.text.')).map(([key, text]) => [text, key]));
 }
-function translateError(message) {
-  if(language()==='ko') return message;
-  if(FRIEND_KEYS[message]) return tr(message);
-  for (const key of Object.keys(FRIEND_KEYS).sort((a,b)=>b.length-a.length)) {
-    if(message.startsWith(key)) return tr(key)+message.slice(key.length);
-  }
-  return message;
+const tradeItem = slug => TRADE_POCKETS.includes(itemOf(slug)?.pocket);
+/** A room string in the chosen language; one with no key is shown as it is. */
+function tr(ko) {
+  const key = roomKeys.get(ko);
+  return key ? t(key) : ko;
 }
 /** How long a dropped line may take to come back before the room counts the friend as gone. */
 const LINK_GRACE_MS = 20000;
 /** Whether an error is the line between the two games rather than the room saying no. */
 function linkLost(error) {
-  const text = String(error?.message ?? error);
-  return [tr('연결이 잠시 끊겼습니다. 다시 연결하는 중입니다.'), tr('친구 방에 연결할 수 없습니다. 초대 코드와 인터넷 연결을 확인하세요.'), tr('연결 오류')].includes(text)
+  const text = plainError(error);
+  return ['연결이 잠시 끊겼습니다. 다시 연결하는 중입니다.', '친구 방에 연결할 수 없습니다. 초대 코드와 인터넷 연결을 확인하세요.', '연결 오류'].includes(text)
     || /fetch failed|timed? ?out|abort|ECONN|network/i.test(text);
 }
 function node(tag, text, cls) {
@@ -231,22 +71,21 @@ function fill(ko, values) {
 
 /**
  * What each battle rule may be set to, in the order its stepper walks them:
- * the rule, its label, its choices and how a choice reads.
+ * the rule, its label and how a choice reads. The stake is typed in.
  *
- * @type {Array<[string, string, any[], (value: any) => string]>}
+ * @type {Array<[string, string, (value: any) => string]>}
  */
 const RULE_FIELDS = [
-  ['format', '대전 형식', ['single'], () => tr('싱글 (1 대 1)')],
-  ['teamSize', '총 출전 수', [1, 2, 3, 4, 5, 6], v => fill('{count}마리', { count: v })],
-  ['entrySize', '엔트리 수', [1, 2, 3, 4, 5, 6], v => fill('{count}마리', { count: v })],
-  ['moveChoice', '기술 선택', ['manual', 'auto'], v => tr(v === 'manual' ? '직접 선택' : '자동 선택')],
-  ['level', '레벨', [0, 50, 100], v => tr(v === 0 ? '그대로' : v === 50 ? '모두 Lv.50' : '모두 Lv.100')],
-  ['turnSeconds', '행동 대기 시간', [5, 10, 15, 20, 30, 45, 60], v => fill('{seconds}초', { seconds: v })],
-  ['prepSeconds', '전투 준비 시간', [30, 60, 90, 120, 180], v => fill('{seconds}초', { seconds: v })],
-  ['heldItems', '지닌 도구', [true, false], v => tr(v ? '허용' : '금지')],
-  ['speciesClause', '같은 포켓몬 중복', [false, true], v => tr(v ? '금지' : '허용')],
-  ['stake', '1인당 판돈', [0, 100, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000],
-    v => money(v)],
+  ['format', '대전 형식', () => tr('싱글 (1 대 1)')],
+  ['teamSize', '총 출전 수', v => fill('{count}마리', { count: v })],
+  ['entrySize', '엔트리 수', v => fill('{count}마리', { count: v })],
+  ['moveChoice', '기술 선택', v => tr(v === 'manual' ? '직접 선택' : '자동 선택')],
+  ['level', '레벨', v => tr(v === 0 ? '그대로' : v === 50 ? '모두 Lv.50' : '모두 Lv.100')],
+  ['turnSeconds', '행동 대기 시간', v => fill('{seconds}초', { seconds: v })],
+  ['prepSeconds', '전투 준비 시간', v => fill('{seconds}초', { seconds: v })],
+  ['heldItems', '지닌 도구', v => tr(v ? '허용' : '금지')],
+  ['speciesClause', '같은 포켓몬 중복', v => tr(v ? '금지' : '허용')],
+  ['stake', '1인당 판돈', v => money(v)],
 ];
 
 /**
@@ -263,10 +102,6 @@ function underRules(pokemon, rules) {
   fullyHeal(p);
   return p;
 }
-
-const PROTOCOL = 12;
-/** What one side may put up in a trade: two rows of five. */
-const TRADE_SLOTS = 10;
 
 export function installFriends(app) {
   const stage = document.getElementById('stage');
@@ -295,6 +130,13 @@ export function installFriends(app) {
     parent.append(b);
     return b;
   }
+  function addArt(parent, pokemon) {
+    const path = artPath(pokemon);
+    if (!path) return;
+    const img = node('img');
+    img.src = url('assets', path); img.alt = ''; img.loading = 'lazy';
+    parent.append(img);
+  }
   function pokemonGrid(parent, entries, chosen, onPick, subtitle) {
     const grid = node('div', null, 'friend-pokemon-grid');
     for (const [index, p] of entries.entries()) {
@@ -303,11 +145,7 @@ export function installFriends(app) {
       card.type = 'button';
       card.classList.toggle('selected', chosen(p, index));
       card.setAttribute('aria-pressed', String(chosen(p, index)));
-      const path = artPath(p);
-      if (path) {
-        const img = node('img'); img.src = url('assets', path); img.alt = ''; img.loading = 'lazy';
-        card.append(img);
-      }
+      addArt(card, p);
       card.append(node('span', label(p)), node('small', subtitle(p, index)));
       card.onclick = () => onPick(p, index, card);
       grid.append(card);
@@ -315,7 +153,9 @@ export function installFriends(app) {
     parent.append(grid);
     return grid;
   }
-  function message(s) {
+  /** @param {any} said a line already in the chosen language, or an error, in the room's own words */
+  function message(said) {
+    const s = said instanceof Error ? tr(plainError(said)) : said;
     if (bag) { if (s) app.toast(s, 2600); return; }
     const n = panel?.querySelector('.friend-msg');
     if (n) n.textContent = s;
@@ -325,7 +165,7 @@ export function installFriends(app) {
     busy = true;
     actionVersion++;
     message('');
-    try { await fn(); } catch (e) { message(e.message || String(e)); }
+    try { await fn(); } catch (e) { message(e); }
     finally { busy = false; }
   }
   function label(p) {
@@ -430,7 +270,7 @@ export function installFriends(app) {
     const form = node('div', null, 'friend-chat-form');
     const input = node('input');
     input.placeholder = tr('메시지 입력');
-    input.maxLength = 120;
+    input.maxLength = CHAT_MAX;
     input.onkeydown = (event) => {
       if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); void sendChat(); }
     };
@@ -455,14 +295,13 @@ export function installFriends(app) {
       state = await cmd({ type: 'chat', text });
       room.input.value = '';
       drawChat();
-    } catch (e) { message(e.message || String(e)); }
+    } catch (e) { message(e); }
     finally { sending = false; room?.input.focus({ preventScroll: true }); }
   }
   function drawInfo() {
     if (!room) return;
     room.toField.hidden = !(state.connected && !state.left && state.via === 'direct' && !state.activity
       && state.protocol === PROTOCOL);
-    // Trading has the whole panel to itself: no code, no chat under it.
     // Before a choice is made, and in a trade, the chat has the room below
     // the buttons.
     panel.classList.toggle('chat-fill', !state.activity || state.activity === 'trade');
@@ -625,7 +464,7 @@ export function installFriends(app) {
     field.setFriendMenu(true);
     if (layer) layer.style.display = '';
     app.audio.blip('select');
-    try { state = await cmd({ type: 'away', on: false }); } catch (e) { message(e.message || String(e)); }
+    try { state = await cmd({ type: 'away', on: false }); } catch (e) { message(e); }
     syncScreens();
     drawRoom();
   }
@@ -742,10 +581,7 @@ export function installFriends(app) {
       const cell = node('div', null, 'trade-cell' + (entry ? ' filled' : ''));
       if (entry?.pokemon) {
         const p = entry.pokemon;
-        const path = artPath(p);
-        if (path) {
-          const img = node('img'); img.src = url('assets', path); img.alt = ''; cell.append(img);
-        }
+        addArt(cell, p);
         cell.append(node('span', label(p) + (p.shiny ? ' ✨' : ''), 'trade-cell-label'));
         cell.title = label(p) + ' · ' + t('slot.level', { level: levelOf(p) });
         if (own && editable) addRemove(cell, async () => publishTrade(offered.filter((_, i) => i !== entry.index), offer.items));
@@ -917,7 +753,7 @@ export function installFriends(app) {
     const offer = () => state.offers[state.side];
     const full = () => offer().pokemon.length + offer().items.length >= TRADE_SLOTS;
     const bagState = {
-      tab: 'items', pocket: TRADE_POCKETS[1], selected: null, boxQuery: '', moving: null,
+      tab: 'items', pocket: TRADE_POCKETS[0], selected: null, boxQuery: '', moving: null,
       trade: {
         label: tr('올리기'),
         listed: new Set(offer().items.map(item => item.slug)),
@@ -947,7 +783,6 @@ export function installFriends(app) {
     const scene = {
       keepBelow: true,
       keepBelowRunning: true,
-      friendTradeBag: true,
       mount(appRef) {
         const tabs = el('div.tab-strip');
         const body = el('div.screen-body.tabbed');
@@ -1058,23 +893,23 @@ export function installFriends(app) {
       if (!primary) return;
       primary.disabled = sameRules(ruleDraft, state.rules) && proposed;
     };
-    for (const [key, labelText, values, show] of RULE_FIELDS) {
+    for (const [key, labelText, show] of RULE_FIELDS) {
+      const values = RULE_CHOICES[key];
       const row = node('div', null, 'friend-rule-row');
       row.append(node('span', tr(labelText), 'friend-rule-name'));
       const control = node('span', null, 'friend-rule-control');
       const edited = host && ruleDraft[key] !== state.rules[key];
-      if (!host || values.length < 2) {
+      if (!host || values?.length < 2) {
         control.append(node('span', show(shown[key]), 'friend-rule-value'));
       } else if (key === 'stake') {
-        // Typed in, any whole amount up to a million.
         const input = node('input', null, 'friend-stake' + (edited ? ' edited' : ''));
-        input.type = 'number'; input.min = '0'; input.max = '1000000'; input.step = '100';
+        input.type = 'number'; input.min = '0'; input.max = String(STAKE_MAX); input.step = '100';
         input.inputMode = 'numeric';
         input.value = String(ruleDraft.stake);
         input.setAttribute('aria-label', tr(labelText));
         input.oninput = () => {
           const amount = Number(input.value);
-          ruleDraft = { ...ruleDraft, stake: Number.isSafeInteger(amount) && amount >= 0 && amount <= 1000000 ? amount : NaN };
+          ruleDraft = { ...ruleDraft, stake: Number.isSafeInteger(amount) && amount >= 0 && amount <= STAKE_MAX ? amount : NaN };
           input.classList.toggle('edited', ruleDraft.stake !== state.rules.stake);
           refreshPrimary();
         };
@@ -1294,8 +1129,7 @@ export function installFriends(app) {
     const theirs = node('div', null, 'friend-preview-team');
     for (const p of teams[1 - me]) {
       const card = node('div', null, 'friend-preview-card');
-      const path = artPath(p);
-      if (path) { const img = node('img'); img.src = url('assets', path); img.alt = ''; card.append(img); }
+      addArt(card, p);
       card.append(node('span', localized(speciesOf(p.speciesId)?.name, '#' + p.speciesId)),
         node('small', t('slot.level', { level: levelOf(p) })));
       const types = node('div', null, 'pokemon-types');
@@ -1365,7 +1199,7 @@ export function installFriends(app) {
     const abort = new AbortController();
     battleAbort = abort;
     async function chooseTurn(turn, roster, out) {
-      if (abort.signal.aborted) return [-1, -1];
+      if (abort.signal.aborted) return [AUTO_ATTACK, AUTO_ATTACK];
       const controls = node('section', null, 'friend-panel friend-turn');
       // The four moves on top; under them a menu of four — switch, the moves'
       // descriptions, the status check, retreat — and in its place, once one
@@ -1397,8 +1231,6 @@ export function installFriends(app) {
         for (;;) {
           try { response = await cmd({ type: 'turnChoice', id: battleId, turn, index }); break; }
           catch (e) {
-            // The first try may have arrived even though its answer did not.
-            if (e.message === tr('이미 행동을 선택했습니다.')) break;
             if (!linkLost(e) || performance.now() > until || abort.signal.aborted) { failure = e; break; }
             await new Promise(resolve => setTimeout(resolve, 500));
           }
@@ -1510,7 +1342,7 @@ export function installFriends(app) {
       if (rules.moveChoice === 'auto') {
         const attack = node('button', tr('자동 공격'), 'btn friend-action friend-auto-attack');
         attack.type = 'button';
-        attack.onclick = () => send(megaOn ? FRIENDLY_MEGA_AUTO : -1);
+        attack.onclick = () => send(megaOn ? FRIENDLY_MEGA_AUTO : AUTO_ATTACK);
         body.append(attack);
       } else body.append(moves);
       // The games' Mega Evolution switch, under the moves: pressed, it lights
@@ -1571,7 +1403,7 @@ export function installFriends(app) {
           }
           await new Promise(resolve => setTimeout(resolve, 200));
         }
-        return [-1, -1];
+        return [AUTO_ATTACK, AUTO_ATTACK];
       } finally { abort.signal.removeEventListener('abort', cleanup); cleanup(); }
     }
     const battleView = battleScene({
@@ -1582,7 +1414,7 @@ export function installFriends(app) {
       foes: teams[1 - side], friendly: true, friendlySide: side, friendlyTeams: teams,
       weather: null, backdrop: backdropForArea(area),
       chooseFriendlyTurn: chooseTurn,
-      onFinish: ({ outcome, participants = [], friendlyKnockout = false }) => {
+      onFinish: ({ outcome }) => {
         if (abort.signal.aborted || app.scene !== battleView) return;
         friendlyView = null; battleAbort = null;
         abort.abort();
@@ -1591,10 +1423,7 @@ export function installFriends(app) {
         // The outcome is the host's; whose win it is depends on this window's side.
         const winner = outcome === 'won' ? 0 : outcome === 'lost' ? 1 : -1;
         battleResult = tr(winner < 0 ? '대전이 무승부로 끝났습니다.' : winner === side ? '대전에서 승리했습니다.' : '대전에서 패배했습니다.');
-        // A win by knockout counts toward the 100 wins after level 100 that
-        // earn a Mega Stone, for each of this side's Pokémon that came out.
-        const winningIds = winner === side && friendlyKnockout ? participants : [];
-        if ((stake && winner >= 0) || winningIds.length) payout = { id: battleId, amount: winner === side ? stake : -stake, winningIds };
+        if (stake && winner >= 0) payout = { id: battleId, amount: winner === side ? stake : -stake };
         doneBattleId = battleId;
         registering = []; entryPick = [];
         playing = false;
@@ -1626,7 +1455,6 @@ export function installFriends(app) {
   async function savePayout() {
     const session = app.session;
     const { id, amount } = payout;
-    const winMessages = [];
     if (!session.friendReceipts.includes(id)) {
       const before = session.money;
       try {
@@ -1641,11 +1469,7 @@ export function installFriends(app) {
       }
     }
     payout = null;
-    if (amount) battleResult += ` (${amount > 0 ? '+' : '−'}${money(amount)})`;
-    if (winMessages.length) {
-      battleResult += ' · ' + winMessages.join(' · ');
-      app.toast(winMessages.join(' · '), 4000);
-    }
+    battleResult += ` (${amount > 0 ? '+' : '−'}${money(amount)})`;
   }
   async function applyTrade() {
     const r = state.result, s = app.session, me = state.side;
@@ -1705,12 +1529,12 @@ export function installFriends(app) {
         if (timer !== interval || version !== actionVersion || busy) return;
         lostSince ??= Date.now();
         if (!state?.connected || state.side !== 1 || (state.result && !state.result.done[state.side])) {
-          if (++failures >= 3) message(error.message ?? String(error));
+          if (++failures >= 3) message(error);
           return;
         }
         // Over the internet a line can drop for a moment; the room stays
         // open while it comes back, and only a long silence ends it.
-        if (++failures >= 3) message(error.message ?? String(error));
+        if (++failures >= 3) message(error);
         if (Date.now() - lostSince < LINK_GRACE_MS) return;
         next = { ...state, connected: false, left: true };
       } finally { inFlight = false; }
@@ -1769,6 +1593,7 @@ export function installFriends(app) {
     timer = interval;
   }
   window.addEventListener('pdc-friends', () => run(async () => {
+    await loadRoomKeys();
     if (away) { await returnToRoom(); return; }
     if (panel || !app.scene?.friendField || !app.session) return;
     await app.session.save();

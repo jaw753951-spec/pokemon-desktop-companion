@@ -63,17 +63,6 @@ export const LEAGUE_LEVELS = [70, 72, 74, 76, 80];
 export const HARD_LEAGUE_LEVELS = [74, 77, 80, 83, 88];
 
 /**
- * Whether this challenge is the third journey or later: two companions other
- * than the one walking in have already been crowned (the Hall of Fame keeps
- * them by species).
- *
- * @param {import('../engine/session.mjs').Session} session
- */
-export function hardLeague(session) {
-  return session.laterRun;
-}
-
-/**
  * The level for one round of a league of so many, the last always the
  * champion's.
  *
@@ -213,7 +202,7 @@ export function leagueScene({ session, onLeave, onCrowned }) {
     const round = rounds[index];
     const last = index === rounds.length - 1;
 
-    const hard = hardLeague(session);
+    const hard = session.laterRun;
     const foes = buildParty(session, round, leagueLevel(index, rounds.length, hard), hard);
     app.push(
       battleScene({
@@ -458,18 +447,9 @@ export function buildParty(session, trainer, level, hard = false) {
   const species = roster.length
     ? capRoster(roster, LEAGUE_PARTY_CAP)
     : strongestOfType(session, trainer.type, LEAGUE_PARTY_CAP).map((id) => evolveToLevel(id, level));
-  // The Elite Four and the champion carry a ring, and Mega Evolve their ace —
-  // the last they send out — or nobody: an ace with no Mega form keeps its
-  // berry, and nobody ahead of it takes the stone in its place.
-  const giveAceStone = (/** @type {import('../engine/pokemon.mjs').Pokemon[]} */ team) => giveMegaStone(session.rng, team.slice(-1));
-  if (!hard) {
-    const party = giveTrainerItems(session.rng,
-      species.map((id) => createPokemon(session.rng, id, level, { ivFloor: 14 })), 'champion');
-    giveAceStone(party);
-    return party;
-  }
   const party = species.map((id) => {
-    const pokemon = createPokemon(session.rng, id, level, { ivFloor: 24 });
+    const pokemon = createPokemon(session.rng, id, level, { ivFloor: hard ? 24 : 14 });
+    if (!hard) return pokemon;
     const { atk, spa } = speciesOf(id).stats;
     const offense = atk >= spa ? 'atk' : 'spa';
     const champion = level === HARD_LEAGUE_LEVELS.at(-1);
@@ -482,7 +462,10 @@ export function buildParty(session, trainer, level, hard = false) {
   // The Elite Four and the champion save the berry for the Pokémon they lead
   // with last, as every one of them does in Emerald.
   giveTrainerItems(session.rng, party, 'champion');
-  giveAceStone(party);
+  // They carry a ring as well, and Mega Evolve their ace — the last they send
+  // out — or nobody: an ace with no Mega form keeps its berry, and nobody
+  // ahead of it takes the stone in its place.
+  giveMegaStone(session.rng, party.slice(-1));
   return party;
 }
 

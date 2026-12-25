@@ -144,6 +144,14 @@ export const COMPANION_DAMAGE_TAKEN = 0.5;
 export const COMPANION_WEAKNESS = 1.5;
 
 /**
+ * Moves a species learns by level here and by no level in the games' data: a
+ * Rayquaza its Dragon Ascent, which the games' story teaches it, at the top.
+ *
+ * @type {Record<string, Array<[number, string]>>}
+ */
+export const LEVEL_MOVES = { rayquaza: [[100, 'dragon-ascent']] };
+
+/**
  * How long to wait before trying again when a roll came due while an event was
  * still playing out.
  *

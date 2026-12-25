@@ -196,7 +196,7 @@ test('an attack is one push forward and a hit one push back, level and at its ow
     const battler = new Battler({ sprite: /** @type {any} */ (sprite), x: 100, y: 90, facing, scale: 2 });
     battler.setPose(pose);
     const moves = [];
-    while (!battler.poseDone) {
+    while (battler.pose !== 'idle') {
       const transform = battler.transform();
       assert.equal(transform.dy, 0, 'a push stays on the ground');
       assert.equal(transform.scale, 1, 'a push does not resize the picture');

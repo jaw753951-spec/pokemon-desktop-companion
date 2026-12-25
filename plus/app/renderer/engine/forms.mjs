@@ -645,7 +645,6 @@ export function formeFor(pokemon, state) {
   }
 }
 
-
 /**
  * The Mega form a Pokémon may turn into in battle: the one its held Mega
  * Stone opens — or, for Rayquaza, the move it knows — with a Mega Ring in its
@@ -656,9 +655,7 @@ export function formeFor(pokemon, state) {
  * @returns {string|null} the Mega form's slug
  */
 export function megaFormeFor(pokemon, ring) {
-  const form = megaFormOf(pokemon);
-  if (!form) return null;
-  return ring ? form.slug : null;
+  return ring ? megaFormOf(pokemon)?.slug ?? null : null;
 }
 
 /**

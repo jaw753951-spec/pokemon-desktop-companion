@@ -876,24 +876,8 @@ export const STATUS_MOVES = {
   mist: ({ battle, user }) => sideTimer(battle, user, 'mist', 5, 'move.mist'),
   // Every Grass type on the field, and nothing else: a Flower Shield's
   // Defense, a Rototiller's Attack and Sp. Atk for the ones on the ground.
-  'flower-shield': ({ battle, user, target, log }) => {
-    let did = false;
-    for (const combatant of [user, target]) {
-      if (combatant.pokemon.hp <= 0 || !battle.typesOf(combatant).includes('grass')) continue;
-      if (battle.applyStage(combatant, 'def', 1, log, { source: combatant === user ? 'self' : undefined })) did = true;
-    }
-    return did;
-  },
-  rototiller: ({ battle, user, target, log }) => {
-    let did = false;
-    for (const combatant of [user, target]) {
-      if (combatant.pokemon.hp <= 0 || !battle.typesOf(combatant).includes('grass') || !battle.grounded(combatant)) continue;
-      const source = combatant === user ? 'self' : undefined;
-      if (battle.applyStage(combatant, 'atk', 1, log, { source })) did = true;
-      if (battle.applyStage(combatant, 'spa', 1, log, { source })) did = true;
-    }
-    return did;
-  },
+  'flower-shield': ({ battle, user, target, log }) => raiseGrass(battle, user, target, log, ['def']),
+  rototiller: ({ battle, user, target, log }) => raiseGrass(battle, user, target, log, ['atk', 'spa'], { grounded: true }),
   // Lie in wait for the other side's next move that helps its user.
   snatch: ({ battle, user }) => {
     user.volatile.snatch = battle.turn;
@@ -1212,7 +1196,6 @@ export const AFTER_HIT = {
     const slug = removableItem(battle, target);
     if (!slug || battle.abilityOf(target, user)?.keepsItem) return;
     target.pokemon.heldItem = null;
-    target.marks.knockedOff = slug;
     battle.say(user, 'move.knockOff', { item: slug });
     battle.settleHeldFormes([]);
   },
@@ -1316,6 +1299,18 @@ function grounded(battle, target) {
   battle.say(target, 'move.smackDown');
 }
 
+/** Raise the stats of every Grass type on the field, or of the ones on the ground. */
+function raiseGrass(battle, user, target, log, stats, { grounded = false } = {}) {
+  let did = false;
+  for (const combatant of [user, target]) {
+    if (combatant.pokemon.hp <= 0 || !battle.typesOf(combatant).includes('grass') || (grounded && !battle.grounded(combatant))) continue;
+    for (const stat of stats) {
+      if (battle.applyStage(combatant, stat, 1, log, { source: combatant === user ? 'self' : undefined })) did = true;
+    }
+  }
+  return did;
+}
+
 /** @param {any} battle @param {any} user @param {any[]} log */
 function spinFree(battle, user, log) {
   if (user.pokemon.hp <= 0) return;
@@ -1327,7 +1322,7 @@ function spinFree(battle, user, log) {
     battle.say(user, 'move.bind.freed', { move: user.volatile.bound.move });
     user.volatile.bound = null;
   }
-  battle.clearSide(user.side, log, { spun: true });
+  battle.clearSide(user.side, log);
 }
 
 /**

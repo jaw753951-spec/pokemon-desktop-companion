@@ -1,6 +1,3 @@
-import { companionMotion, drawCompanionPose, glideLift, hoverLift, swimLift } from './companion-motion.mjs';
-import { spriteFootprint, walkerShadowWidth } from './companion-parts.mjs';
-
 /**
  * Drawing the travelling view: the map scrolling past and the companion
  * walking across it.
@@ -23,6 +20,9 @@ import {
   HOLD_BOOST_GLIDE_MS,
   HOLD_BOOST_RAMP_MS,
 } from '../../shared/constants.mjs';
+import { companionMotion, drawCompanionPose, glideLift, hoverLift, swimLift } from './companion-motion.mjs';
+import { spriteFootprint, walkerShadowWidth } from './companion-parts.mjs';
+
 /**
  * Where the companion's feet sit.
  *
@@ -152,15 +152,6 @@ export const COMPANION_X = Math.round(FIELD_WIDTH * 0.32);
 export const STRIDE = 8;
 
 /**
- * The four-beat walk: plant, step, plant, step. Each step lifts the picture a
- * pixel off the ground, which is how a Pokémon drawn in one picture reads as
- * walking without legs that move.
- *
- * @type {Array<{lift: number}>}
- */
-const WALK_CYCLE = [{ lift: 0 }, { lift: 1 }, { lift: 0 }, { lift: 1 }];
-
-/**
  * The bob a Pokémon makes standing where it is, in the pixels of whatever it
  * is drawn in — the field's, or a battle's — and milliseconds.
  *
@@ -270,33 +261,6 @@ function nearSpans(area, [from, to], margin, counts) {
 }
 
 /**
- * Where a swimming trainer can be met: whether there is water beside the lane
- * all the way across a stretch of it, and if so how far down from the lane it
- * lies — a row in front, a row behind (negative), or two.
- *
- * @param {{width: number, water?: Array<[number, number, number?]>}|null|undefined} area
- * @param {number} x the middle of the stretch, strip coordinates before wrapping
- * @param {number} half how far either side of it must be water
- * @returns {number|null} the drop in field pixels, or null for dry ground
- */
-export function waterDrop(area, x, half) {
-  const spans = area?.water;
-  if (!spans?.length || !area.width) return null;
-  const at = ((x % area.width) + area.width) % area.width;
-  // The stretch may straddle the wrap, so each span is tried once a strip to
-  // either side as well.
-  for (const shift of [-area.width, 0, area.width]) {
-    for (const [start, end, drop] of spans) {
-      if (at - half >= start + shift && at + half <= end + shift) return drop ?? WATER_ROW;
-    }
-  }
-  return null;
-}
-
-/** One block of the map, in field pixels: the row in front of the lane. */
-const WATER_ROW = 16;
-
-/**
  * A soft ellipse under a sprite, which grounds it against the background.
  * @param {CanvasRenderingContext2D} context
  * @param {number} x
@@ -313,17 +277,6 @@ export function drawShadow(context, x, y, width) {
   context.ellipse(x, y, Math.max(5, width * 0.4), Math.max(2, width * 0.15), 0, 0, Math.PI * 2);
   context.fill();
   context.restore();
-}
-
-/**
- * Which beat of the walk the companion is on after travelling this far.
- *
- * @param {number} distance field pixels covered
- * @returns {{lift: number}}
- */
-export function walkFrame(distance) {
-  const step = Math.floor(distance / STRIDE) % WALK_CYCLE.length;
-  return WALK_CYCLE[(step + WALK_CYCLE.length) % WALK_CYCLE.length];
 }
 
 /**

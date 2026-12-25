@@ -778,6 +778,9 @@ export function closingDoorFrame(sinceMs) {
   return Math.max(0, 2 - Math.floor((sinceMs - DOOR_HOLD_MS) / DOOR_CLOSE_FRAME_MS));
 }
 
+/** How far open a building's door stands now. */
+const doorFrame = ({ prop, elapsed = 0 }) => (prop.closingFrom === null ? prop.frame : closingDoorFrame(elapsed - prop.closingFrom));
+
 /**
  * A gym visit, beat by beat, on the same door as {@link CENTER_STEPS}.
  *
@@ -826,13 +829,6 @@ export function visitBeat(steps, step, passing) {
 }
 
 /**
- * The next beat of a Center visit.
- * @param {number} step
- * @param {boolean} passing
- */
-export const centerBeat = (step, passing) => visitBeat(CENTER_STEPS, step, passing);
-
-/**
  * A Pokémon Center on the road ahead.
  *
  * The companion walks up to the door, waits for it to slide open, goes in, and
@@ -841,10 +837,27 @@ export const centerBeat = (step, passing) => visitBeat(CENTER_STEPS, step, passi
  * of white where it stood.
  */
 function startHeal(session, spawnAt) {
+  return buildingVisit({
+    kind: 'heal', building: 'center', picture: 'poke-center', steps: CENTER_STEPS, spawnAt,
+    onBeat: (beat, app) => { if (beat.heal) restAndResupply(session, app); },
+  });
+}
+
+/**
+ * A building on the road ahead, that the companion goes into and comes back
+ * out of: a Pokémon Center, a gym.
+ *
+ * @param {{
+ *   kind: string, building: 'center'|'gym', picture: string, steps: ReadonlyArray<any>, spawnAt: number,
+ *   setup?: any, onBeat?: (beat: any, app: any) => void,
+ * }} visit `building` names it in the props' sheet, and `picture` its image
+ *   and its door's
+ */
+function buildingVisit({ kind, building, picture, steps, spawnAt, setup, onBeat }) {
   let step = -1;
 
   const state = {
-    kind: 'heal',
+    kind,
     worldX: spawnAt,
     phase: 'approach',
     timer: 0,
@@ -855,39 +868,40 @@ function startHeal(session, spawnAt) {
     hidesActor: false,
     /** The beat of the visit playing now, for the step through the door. */
     beat: null,
-    prop: { kind: 'center', sprite: null, door: null, frame: 0, closingFrom: null },
+    prop: { kind: building, sprite: null, door: null, frame: 0, closingFrom: null },
     carried: null,
+    setup,
 
     onArrive: () => 'visit',
 
     /** One beat of the visit; null once there are none left. */
     onTimer: (app) => {
       step += 1;
-      const next = centerBeat(step, state.phase === 'passing');
+      const next = visitBeat(steps, step, state.phase === 'passing');
       if (!next) return null;
 
       state.beat = next.beat ?? null;
       if (next.beat) {
         state.prop.frame = next.beat.frame;
         state.hidesActor = Boolean(next.beat.inside);
-        if (next.beat.heal) restAndResupply(session, app);
+        onBeat?.(next.beat, app);
       } else {
         // The visit is over, but the building is not: the companion walks on
-        // past the Center and the map carries it off the left edge like any
-        // other roadside scenery, instead of the place vanishing on the spot.
-        // The door it came out of shuts behind it as it goes.
+        // past it and the map carries it off the left edge like any other
+        // roadside scenery, instead of the place vanishing on the spot. The
+        // door it came out of shuts behind it as it goes.
         state.hidesActor = false;
         state.prop.closingFrom = state.elapsed ?? 0;
       }
       state.phase = next.phase;
-      return { phase: next.phase, duration: next.duration };
+      return { phase: next.phase, duration: next.duration, battle: Boolean(next.beat?.battle) };
     },
   };
 
-  loadImage('props/poke-center.png').then((image) => {
-    state.prop.sprite = { image, meta: gameData().actors?.props?.center };
+  loadImage(`props/${picture}.png`).then((image) => {
+    state.prop.sprite = { image, meta: gameData().actors?.props?.[building] };
   });
-  loadImage('props/poke-center-door.png').then((image) => {
+  loadImage(`props/${picture}-door.png`).then((image) => {
     state.prop.door = image;
   });
 
@@ -1048,52 +1062,9 @@ function startTrainer(session, spawnAt) {
 function startGym(session, spawnAt, leader) {
   const roster = leaderParty(session, leader);
   for (const member of roster) session.markSeen(member.speciesId);
-  let step = -1;
-
-  const state = {
-    kind: 'gym',
-    worldX: spawnAt,
-    phase: 'approach',
-    timer: 0,
-    flash: 0,
-    // Square in front of the door, as at a Pokémon Center.
-    meetGap: 0,
-    hidesActor: false,
-    /** The beat of the visit playing now, for the step through the door. */
-    beat: null,
-    prop: { kind: 'gym', sprite: null, door: null, frame: 0, closingFrom: null },
-    carried: null,
-    setup: { foes: roster, trainer: leader, leader },
-
-    onArrive: () => 'visit',
-
-    /** One beat of the visit; null once there are none left. */
-    onTimer: () => {
-      step += 1;
-      const next = visitBeat(GYM_STEPS, step, state.phase === 'passing');
-      if (!next) return null;
-
-      state.beat = next.beat ?? null;
-      if (next.beat) {
-        state.prop.frame = next.beat.frame;
-        state.hidesActor = Boolean(next.beat.inside);
-      } else {
-        state.hidesActor = false;
-        state.prop.closingFrom = state.elapsed ?? 0;
-      }
-      state.phase = next.phase;
-      return { phase: next.phase, duration: next.duration, battle: Boolean(next.beat?.battle) };
-    },
-  };
-
-  loadImage('props/gym.png').then((image) => {
-    state.prop.sprite = { image, meta: gameData().actors?.props?.gym };
+  return buildingVisit({
+    kind: 'gym', building: 'gym', picture: 'gym', steps: GYM_STEPS, spawnAt, setup: { foes: roster, trainer: leader, leader },
   });
-  loadImage('props/gym-door.png').then((image) => {
-    state.prop.door = image;
-  });
-
-  return state;
 }
 
 /**
@@ -1249,8 +1220,7 @@ export function propLook(state) {
     return since >= BALL_FADE_MS ? 'ball|gone' : `ball|${since}`;
   }
   if (prop.kind === 'center' || prop.kind === 'gym') {
-    const frame = prop.closingFrom === null ? prop.frame : closingDoorFrame((state.elapsed ?? 0) - prop.closingFrom);
-    return `${prop.kind}|${frame}|${prop.door ? 'door' : ''}`;
+    return `${prop.kind}|${doorFrame(state)}|${prop.door ? 'door' : ''}`;
   }
   if (prop.kind === 'pokemon') return `pokemon|${idleBob(performance.now())}`;
   return `trainer|${prop.sprite.frameAt(lookClock(state))}|${prop.drop ?? 0}`;
@@ -1274,8 +1244,7 @@ export function drawProp(context, state, screenX) {
     return;
   }
   if (prop.kind === 'center' || prop.kind === 'gym') {
-    const frame = prop.closingFrom === null ? prop.frame : closingDoorFrame((state.elapsed ?? 0) - prop.closingFrom);
-    drawBuilding(context, { ...prop, frame }, screenX);
+    drawBuilding(context, { ...prop, frame: doorFrame(state) }, screenX);
     return;
   }
 

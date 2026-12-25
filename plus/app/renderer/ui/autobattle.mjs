@@ -19,7 +19,7 @@ import { moveOf } from '../core/data.mjs';
 import { button, el, scrollable, setChildren } from '../core/dom.mjs';
 import { name as localized, t } from '../core/i18n.mjs';
 import { DEFAULT_MEGA_CONDITION, moveCondition, secondCondition } from '../engine/battle.mjs';
-import { megaFormeFor, megaFormOf } from '../engine/forms.mjs';
+import { megaFormOf } from '../engine/forms.mjs';
 import { optimizeMoves } from '../engine/autoplan.mjs';
 import { confirm, mountModal } from './dialog.mjs';
 import { typeChip } from './typechip.mjs';
@@ -220,34 +220,43 @@ function moveRow(app, session, state, index, rebuild) {
     move?.type ? typeChip(move.type, true) : null,
   ]);
 
-  /**
-   * One of the move's two conditions, and the picker it is chosen in.
-   * @param {Record<string, string>} stored
-   * @param {string} condition
-   * @param {string} label
-   * @param {typeof CONDITION_GROUPS} groups what it is chosen from
-   */
-  const conditionChip = (stored, condition, label, groups) =>
-    el(`button.chip.auto-condition${condition === 'never' ? '.off' : ''}`, {
-      type: 'button',
-      title: `${label}: ${t(`auto.condition.${condition}`)}`,
-      onClick: async () => {
-        app.audio.blip('select');
-        const chosen = await chooseCondition(app, `${localized(move?.name, slug)} · ${label}`, condition, groups);
-        if (chosen === null) return;
-        if (chosen === 'none') delete stored[slug];
-        else stored[slug] = chosen;
-        rebuild();
-      },
-    }, [
-      el(`i.cond-dot.cond-${groupOf(condition).key}`, { 'aria-hidden': 'true' }),
-      el('span.auto-condition-label', { text: t(`auto.condition.${condition}`) }),
-    ]);
+  /** One of the move's two conditions, kept in `stored` under the move. */
+  const moveChip = (stored, condition, label, groups) =>
+    conditionChip(app, localized(move?.name, slug), label, condition, groups, (chosen) => {
+      if (chosen === 'none') delete stored[slug];
+      else stored[slug] = chosen;
+      rebuild();
+    });
 
   return el('div.auto-move-row', {}, [
     handle,
-    conditionChip(policy.moves, moveCondition(policy, slug), t('auto.first'), CONDITION_GROUPS),
-    conditionChip(policy.second, secondCondition(policy, slug), t('auto.second'), SECOND_GROUPS),
+    moveChip(policy.moves, moveCondition(policy, slug), t('auto.first'), CONDITION_GROUPS),
+    moveChip(policy.second, secondCondition(policy, slug), t('auto.second'), SECOND_GROUPS),
+  ]);
+}
+
+/**
+ * A condition as it is set now, and the picker another is chosen in.
+ *
+ * @param {import('../core/app.mjs').App} app
+ * @param {string} subject what it is the condition of
+ * @param {string} label
+ * @param {string} condition
+ * @param {typeof CONDITION_GROUPS} groups what it is chosen from
+ * @param {(chosen: string) => void} choose
+ */
+function conditionChip(app, subject, label, condition, groups, choose) {
+  return el(`button.chip.auto-condition${condition === 'never' ? '.off' : ''}`, {
+    type: 'button',
+    title: `${label}: ${t(`auto.condition.${condition}`)}`,
+    onClick: async () => {
+      app.audio.blip('select');
+      const chosen = await chooseCondition(app, `${subject} · ${label}`, condition, groups);
+      if (chosen !== null) choose(chosen);
+    },
+  }, [
+    el(`i.cond-dot.cond-${groupOf(condition).key}`, { 'aria-hidden': 'true' }),
+    el('span.auto-condition-label', { text: t(`auto.condition.${condition}`) }),
   ]);
 }
 
@@ -264,32 +273,21 @@ function megaTier(app, session, rebuild) {
   if (!form) return null;
   const policy = session.autoBattle;
   const condition = policy.mega ?? DEFAULT_MEGA_CONDITION;
-  const ready = Boolean(megaFormeFor(session.active, session.countOf('mega-ring') > 0));
-  const chip = el(`button.chip.auto-condition${condition === 'never' ? '.off' : ''}`, {
-    type: 'button',
-    title: `${t('auto.mega')}: ${t(`auto.condition.${condition}`)}`,
-    onClick: async () => {
-      app.audio.blip('select');
-      const chosen = await chooseCondition(app, `${localized(form.name, form.slug)} · ${t('auto.mega')}`, condition, MEGA_GROUPS);
-      if (chosen === null) return;
-      policy.mega = chosen;
-      rebuild();
-    },
-  }, [
-    el(`i.cond-dot.cond-${groupOf(condition).key}`, { 'aria-hidden': 'true' }),
-    el('span.auto-condition-label', { text: t(`auto.condition.${condition}`) }),
-  ]);
+  const name = localized(form.name, form.slug);
   return el('div.auto-tier.auto-mega', {}, [
     el('div.auto-tier-head', {}, [el('div.section-title', { text: t('auto.mega') })]),
     el('p.auto-order', { text: t('auto.megaHint') }),
     el('div.auto-move-row', {}, [
       el('div.auto-move.auto-mega-form', {}, [
         el('img.auto-mega-stone', { src: url('assets', `items/${form.megaStone ?? 'mega-ring'}.png`), alt: '' }),
-        el('span.auto-move-name', { text: localized(form.name, form.slug) }),
+        el('span.auto-move-name', { text: name }),
       ]),
-      chip,
+      conditionChip(app, name, t('auto.mega'), condition, MEGA_GROUPS, (chosen) => {
+        policy.mega = chosen;
+        rebuild();
+      }),
     ]),
-    ready ? null : el('p.auto-order', { text: t('auto.megaNeedsRing') }),
+    session.countOf('mega-ring') > 0 ? null : el('p.auto-order', { text: t('auto.megaNeedsRing') }),
   ]);
 }
 
@@ -303,7 +301,7 @@ function megaTier(app, session, rebuild) {
  * @param {typeof CONDITION_GROUPS} [groups] what it is chosen from
  * @returns {Promise<string|null>} null when cancelled
  */
-export function chooseCondition(app, title, current, groups = CONDITION_GROUPS) {
+function chooseCondition(app, title, current, groups = CONDITION_GROUPS) {
   return new Promise((resolve) => {
     mountModal(app, (dismiss) => {
       const finish = (/** @type {string|null} */ value) => {

@@ -1,4 +1,3 @@
-import { articulateSprite, drawMotionBand, spriteFootprint } from './companion-parts.mjs';
 /**
  * Drawing a Pokémon in battle, with the poses its one picture does not have.
  *
@@ -9,6 +8,7 @@ import { articulateSprite, drawMotionBand, spriteFootprint } from './companion-p
  */
 
 import { artOf } from '../core/data.mjs';
+import { articulateSprite, drawMotionBand, spriteFootprint } from './companion-parts.mjs';
 import { idleBob } from './field.mjs';
 
 /** @typedef {'idle'|'attack'|'hit'|'win'|'lose'|'emerge'} Pose */
@@ -229,12 +229,23 @@ function tintCanvas(width, height) {
  * @param {number} x
  * @param {number} y
  */
-function stampGold(context, rows, x, y) {
+const stampGold = (context, rows, x, y) => stampIn(context, rows, x, y, (character) => GOLD[/** @type {keyof typeof GOLD} */ (character)]);
+
+/**
+ * The same in whatever colours are asked for; a character with none is left clear.
+ *
+ * @param {CanvasRenderingContext2D} context
+ * @param {string[]} rows
+ * @param {number} x centre
+ * @param {number} y centre
+ * @param {(character: string) => string|undefined} colourOf
+ */
+function stampIn(context, rows, x, y, colourOf) {
   const ox = Math.round(x - rows[0].length / 2);
   const oy = Math.round(y - rows.length / 2);
   rows.forEach((row, ry) => {
     for (let rx = 0; rx < row.length; rx++) {
-      const colour = GOLD[/** @type {keyof typeof GOLD} */ (row[rx])];
+      const colour = colourOf(row[rx]);
       if (!colour) continue;
       context.fillStyle = colour;
       context.fillRect(ox + rx, oy + ry, 1, 1);
@@ -311,19 +322,30 @@ export class Battler {
   }
 
   /**
-   * Leave the field for a two-turn move's wait.
+   * Leave the field for a two-turn move's wait. One the move's own animation
+   * has already taken out of sight (see `vanish`) does not leave twice.
    * @param {string} place `sky`, `ground`, `water` or `vanished`
    */
   goAway(place) {
+    if (!this.gone) this.awayElapsed = 0;
     this.away = place;
-    this.awayElapsed = 0;
     this.back = null;
   }
 
-  /** Come back from a two-turn move's wait, as the move comes down. */
-  comeBack() {
+  /** Out of sight at once: the move's animation has shown it leaving. */
+  vanish() {
+    this.away = 'vanished';
+    this.awayElapsed = AWAY_MS;
+    this.back = null;
+  }
+
+  /**
+   * Come back from a two-turn move's wait, as the move comes down.
+   * @param {boolean} [shown] whether the move's animation shows it coming back
+   */
+  comeBack(shown = false) {
     if (!this.away) return;
-    this.back = this.away;
+    this.back = shown ? null : this.away;
     this.backElapsed = 0;
     this.away = null;
   }
@@ -422,12 +444,6 @@ export class Battler {
     if (this.pose !== 'lose' && this.poseElapsed >= POSE_DURATION[this.pose]) this.setPose('idle');
   }
 
-  /** Whether the current pose has finished playing. */
-  get poseDone() {
-    if (this.pose === 'idle') return true;
-    return this.poseElapsed >= POSE_DURATION[this.pose];
-  }
-
   /** The battler anchor stays on the platform while the visible sprite meets it. */
   artPosition(scale) {
     if (!this.alignGround || !this.sprite) return { x: this.x, y: this.y };
@@ -438,6 +454,35 @@ export class Battler {
     return { x: this.x - side * centre * scale, y: this.y + feet.gap * scale };
   }
 
+  /** The picture as it stands on this frame, its wings or legs moved where it has any that move. */
+  posedPicture() {
+    return this.articulation && this.pose !== 'lose' ? articulateSprite(this.sprite, this.articulation, Math.floor(this.elapsed / 135)) : this.sprite;
+  }
+
+  /**
+   * Put the canvas where the pose and a two-turn move's leaving have the
+   * Pokémon, for its picture and for a colour laid over it alike.
+   *
+   * A fainting Pokémon sinks through the line it was standing on: whatever has
+   * gone below it is not drawn, so it disappears into the ground instead of
+   * sliding down over the message box. A Dig and a Dive go down through the
+   * same line, and come back up through it.
+   *
+   * @param {CanvasRenderingContext2D} context
+   * @param {{dx: number, dy: number, rotate: number}} transform
+   * @param {{dy: number, clip: boolean}} leaving
+   */
+  moveTo(context, transform, leaving) {
+    if (this.pose === 'lose' || leaving.clip) {
+      context.beginPath();
+      context.rect(0, 0, context.canvas.width, this.y);
+      context.clip();
+    }
+    context.translate(this.x + transform.dx * this.facing, this.y + transform.dy + leaving.dy);
+    if (transform.rotate) context.rotate(transform.rotate * this.facing);
+    context.translate(-this.x, -this.y);
+  }
+
   /**
    * @param {CanvasRenderingContext2D} context
    */
@@ -445,28 +490,13 @@ export class Battler {
     if (!this.sprite || !this.visible || this.gone) return;
     const transform = this.transform();
     const leaving = this.travel();
-    transform.dy += leaving.dy;
     if (!leaving.shown) return;
 
     context.save();
-    // A fainting Pokémon sinks through the line it was standing on: whatever
-    // has gone below it is not drawn, so it disappears into the ground
-    // instead of sliding down over the message box. A Dig and a Dive go down
-    // through the same line, and come back up through it.
-    if (this.pose === 'lose' || leaving.clip) {
-      context.beginPath();
-      context.rect(0, 0, context.canvas.width, this.y);
-      context.clip();
-    }
+    this.moveTo(context, transform, leaving);
     context.globalAlpha *= transform.alpha;
-    context.translate(this.x + transform.dx * this.facing, this.y + transform.dy);
-    if (transform.rotate) {
-      context.rotate(transform.rotate * this.facing);
-    }
-    context.translate(-this.x, -this.y);
 
-    const picture = this.articulation && this.pose !== 'lose'
-      ? articulateSprite(this.sprite, this.articulation, Math.floor(this.elapsed / 135)) : this.sprite;
+    const picture = this.posedPicture();
     const scale = this.scale * transform.scale;
     const anchor = this.artPosition(scale);
     if (picture === this.sprite) {
@@ -593,29 +623,9 @@ export class Battler {
       // A drop shadow a pixel down and right, for a shape drawn in one light
       // colour that has to read against a pale backdrop.
       if (shadowed) {
-        const colour = effect.shadow;
-        stampIn(rows, x + 1, y + 1, () => colour);
+        stampIn(context, rows, x + 1, y + 1, (character) => (character === '.' ? undefined : effect.shadow));
       }
-      stampIn(rows, x, y, (character) => ({ '#': effect.main, o: effect.light, x: effect.shadow })[character]);
-    };
-    /**
-     * @param {string[]} rows
-     * @param {number} x
-     * @param {number} y
-     * @param {(character: string) => string|undefined} colourOf
-     */
-    const stampIn = (rows, x, y, colourOf) => {
-      const ox = Math.round(x - rows[0].length / 2);
-      const oy = Math.round(y - rows.length / 2);
-      rows.forEach((row, ry) => {
-        for (let rx = 0; rx < row.length; rx++) {
-          if (row[rx] === '.') continue;
-          const colour = colourOf(row[rx]);
-          if (!colour) continue;
-          context.fillStyle = colour;
-          context.fillRect(ox + rx, oy + ry, 1, 1);
-        }
-      });
+      stampIn(context, rows, x, y, (character) => ({ '#': effect.main, o: effect.light, x: effect.shadow })[character]);
     };
 
     switch (this.statusEffect) {
@@ -772,8 +782,7 @@ export class Battler {
   drawTint(context, colour, strength) {
     if (!this.sprite || strength <= 0) return;
     const original = this.sprite;
-    const sprite = this.articulation && this.pose !== 'lose'
-      ? articulateSprite(original, this.articulation, Math.floor(this.elapsed / 135)) : original;
+    const sprite = this.posedPicture();
     const pad = sprite.padY ?? 0;
     const sourceHeight = sprite.height + 2 * pad;
     const sourceX = sprite === original ? original.frameAt(this.elapsed) * sprite.width : 0;
@@ -801,15 +810,8 @@ export class Battler {
     const leaving = this.travel();
 
     context.save();
-    if (this.pose === 'lose' || leaving.clip) {
-      context.beginPath();
-      context.rect(0, 0, context.canvas.width, this.y);
-      context.clip();
-    }
+    this.moveTo(context, transform, leaving);
     context.globalAlpha = strength;
-    context.translate(this.x + transform.dx * this.facing, this.y + transform.dy + leaving.dy);
-    if (transform.rotate) context.rotate(transform.rotate * this.facing);
-    context.translate(-this.x, -this.y);
     if (this.flip) {
       context.translate(left + width, top);
       context.scale(-1, 1);

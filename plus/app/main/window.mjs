@@ -258,32 +258,17 @@ export function windowSize(scale) {
   return { width: Math.round(VIEW_WIDTH * zoom), height: Math.round(VIEW_HEIGHT * zoom) };
 }
 
+/** The top centre of the primary screen, which is where a companion belongs. */
+function topCentre(width) {
+  const { workArea } = screen.getPrimaryDisplay();
+  return { x: Math.round(workArea.x + (workArea.width - width) / 2), y: workArea.y + 8 };
+}
 
-/**
- * Keep the window on a real display. Defaults to the top centre of the primary
- * screen, which is where a companion belongs.
- */
+/** Keep the window on a real display, or put it at the top centre. */
 function clampToDisplay(x, y, width, height) {
-  const displays = screen.getAllDisplays();
-  const primary = screen.getPrimaryDisplay();
-
-  if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) {
-    return {
-      x: Math.round(primary.workArea.x + (primary.workArea.width - width) / 2),
-      y: primary.workArea.y + 8,
-    };
-  }
-
-  const fits = displays.some((display) => {
-    const area = display.workArea;
-    return x + width > area.x && x < area.x + area.width && y + height > area.y && y < area.y + area.height;
-  });
-  if (fits) return { x: Math.round(x), y: Math.round(y) };
-
-  return {
-    x: Math.round(primary.workArea.x + (primary.workArea.width - width) / 2),
-    y: primary.workArea.y + 8,
-  };
+  const fits = Number.isFinite(x) && Number.isFinite(y) && screen.getAllDisplays().some(({ workArea: area }) =>
+    x + width > area.x && x < area.x + area.width && y + height > area.y && y < area.y + area.height);
+  return fits ? { x: Math.round(x), y: Math.round(y) } : topCentre(width);
 }
 
 /**
@@ -297,20 +282,12 @@ function clampToDisplay(x, y, width, height) {
  * @param {number} height
  */
 function keepOnDisplay(x, y, width, height) {
-  const displays = screen.getAllDisplays();
-  const primary = screen.getPrimaryDisplay();
-
-  if (!Number.isFinite(x) || !Number.isFinite(y)) {
-    return {
-      x: Math.round(primary.workArea.x + (primary.workArea.width - width) / 2),
-      y: primary.workArea.y + 8,
-    };
-  }
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return topCentre(width);
 
   // The display holding most of the window today is the one it belongs on.
-  let best = null;
+  let best = screen.getPrimaryDisplay().workArea;
   let bestOverlap = -1;
-  for (const display of displays) {
+  for (const display of screen.getAllDisplays()) {
     const area = display.workArea;
     const overlapX = Math.max(0, Math.min(x + width, area.x + area.width) - Math.max(x, area.x));
     const overlapY = Math.max(0, Math.min(y + height, area.y + area.height) - Math.max(y, area.y));
@@ -320,7 +297,6 @@ function keepOnDisplay(x, y, width, height) {
       best = area;
     }
   }
-  if (!best) best = primary.workArea;
 
   return {
     x: Math.round(Math.max(best.x, Math.min(x, best.x + best.width - width))),

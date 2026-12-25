@@ -9,31 +9,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { gameData, moveOf, speciesIdBySlug } from '../../app/renderer/core/data.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { WEATHER } from '../../app/renderer/engine/field.mjs';
-import { settleForme } from '../../app/renderer/engine/forms.mjs';
 import { learnsMachine } from '../../app/renderer/engine/items.mjs';
-import { availableMoves, createPokemon, gainFromDefeat, maxHp, pendingEvolution, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { availableMoves, gainFromDefeat, maxHp, pendingEvolution } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle } from '../../app/renderer/engine/session.mjs';
 
 const ready = await useRealGameData();
 const options = { skip: ready ? false : NEEDS_ASSETS };
 
-/** @param {string} slug @param {number} level @param {string[]} [moves] @param {string|null} [item] */
-function make(slug, level, moves = [], item = null) {
-  const pokemon = createPokemon(new Rng(1), /** @type {number} */ (speciesIdBySlug(slug)), level, { ivFloor: 31 });
-  pokemon.nature = 'hardy';
-  pokemon.heldItem = item;
-  settleForme(pokemon);
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const make = (slug, level, moves = [], item = null) => settled(slug, level, moves, { item });
 
 /** @param {any} player @param {any[]} foes @param {boolean} [trainerBattle] */
 const fight = (player, foes, trainerBattle = false) =>

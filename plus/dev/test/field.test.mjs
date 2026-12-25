@@ -12,7 +12,6 @@ import {
   POKEMON_SCALE,
   ROOF_MARGIN,
   STRIDE,
-  walkFrame,
 } from '../../app/renderer/render/field.mjs';
 import { HOLD_BOOST_GLIDE_MS, HOLD_BOOST_WALK } from '../../app/shared/constants.mjs';
 import {
@@ -24,7 +23,6 @@ import {
   foundCount,
   isSupply,
   CENTER_STEPS,
-  centerBeat,
   GYM_STEPS,
   visitBeat,
   closingDoorFrame,
@@ -38,42 +36,6 @@ import { Rng } from '../../app/renderer/core/rng.mjs';
 import { createPokemon, maxHp } from '../../app/renderer/engine/pokemon.mjs';
 import { Session } from '../../app/renderer/engine/session.mjs';
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
-
-test('the walk cycle is driven by distance, not by the clock', () => {
-  // Standing on the same spot must not advance the legs, however long the
-  // frame took — that is the difference between a walk and an idle animation.
-  assert.deepEqual(walkFrame(0), walkFrame(0));
-  assert.deepEqual(walkFrame(3), walkFrame(0));
-  assert.notDeepEqual(walkFrame(STRIDE), walkFrame(0));
-});
-
-test('a step lands every stride, and the cycle has four beats', () => {
-  const beats = [0, 1, 2, 3].map((step) => walkFrame(step * STRIDE));
-
-  // Plant, step, plant, step: the picture hops on the odd beats.
-  assert.deepEqual(
-    beats.map((beat) => beat.lift),
-    [0, 1, 0, 1],
-  );
-});
-
-test('the cycle repeats forever and never leaves the walk', () => {
-  for (const distance of [0, 8, 37, 1000, 123456.7]) {
-    const frame = walkFrame(distance);
-    assert.ok([0, 1].includes(frame.lift), `lift ${frame.lift}`);
-  }
-
-  // Four strides on, the sprite is back where the cycle started.
-  assert.deepEqual(walkFrame(4 * STRIDE), walkFrame(0));
-  assert.deepEqual(walkFrame(400 * STRIDE), walkFrame(0));
-});
-
-test('a negative distance still resolves to a real beat', () => {
-  // The offset only ever grows in play, but a rewound or restored save must
-  // not put the renderer into an undefined frame.
-  assert.deepEqual(walkFrame(-STRIDE), walkFrame(3 * STRIDE));
-  assert.ok(walkFrame(-1));
-});
 
 // ------------------------------------------------------- hurrying the road
 
@@ -115,7 +77,7 @@ test('the Center visit plays its door script, walks past, and then ends', () => 
   const beats = [];
   let passing = false;
   for (let step = 0; step < 100; step++) {
-    const next = centerBeat(step, passing);
+    const next = visitBeat(CENTER_STEPS, step, passing);
     if (!next) break;
     passing = next.phase === 'passing';
     beats.push(next);
@@ -129,8 +91,8 @@ test('the Center visit plays its door script, walks past, and then ends', () => 
   // And the beat after the walk-past is nothing at all: an event that never
   // returns null leaves the runner busy for good, and no event — or area
   // change — can happen for the rest of the session.
-  assert.equal(centerBeat(CENTER_STEPS.length, true), null);
-  assert.equal(centerBeat(CENTER_STEPS.length + 5, true), null);
+  assert.equal(visitBeat(CENTER_STEPS, CENTER_STEPS.length, true), null);
+  assert.equal(visitBeat(CENTER_STEPS, CENTER_STEPS.length + 5, true), null);
 });
 
 test('the companion is healed exactly once per visit', () => {

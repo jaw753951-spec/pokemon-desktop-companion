@@ -11,11 +11,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { bagOf, settled } from './helpers/fixtures.mjs';
 import { SHIPPED_FLAG_SET } from '../../app/shared/move-flags.mjs';
 import { weatherForArea } from '../../app/shared/area-tags.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
-import { abilityOf, artOf, gameData, itemOf, moveHasFlag, moveOf, spriteKey } from '../../app/renderer/core/data.mjs';
-import { ABILITIES, abilityWorks } from '../../app/renderer/engine/abilities.mjs';
+import { artOf, gameData, itemOf, moveHasFlag, moveOf, spriteKey } from '../../app/renderer/core/data.mjs';
 import { Battle, STATUS } from '../../app/renderer/engine/battle.mjs';
 import {
   Field,
@@ -57,19 +57,7 @@ const DITTO = 132;
  * A foe that can stand there all day and never hurt anything, for the tests
  * about what happens between turns rather than during one.
  */
-const punchbag = (level = 70) => fixed(GEODUDE, level, ['defense-curl']);
-
-/** A Pokémon with settled genes, so a number in a test means something. */
-function fixed(speciesId, level, moves = []) {
-  const pokemon = createPokemon(new Rng(1), speciesId, level, { ivFloor: 31, shiny: false });
-  pokemon.nature = 'hardy';
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const punchbag = (level = 70) => settled(GEODUDE, level, ['defense-curl']);
 
 /** A battle of two, with the player's policy left at its defaults. */
 function fight(player, foe, extra = {}) {
@@ -119,7 +107,7 @@ test('a wild Pokémon draws from its whole ability pool, hidden included', optio
   // Ditto: Limber is its ordinary ability and Imposter its hidden one, and it
   // never evolves into something with a different list.
   const area = { id: 'test', tags: ['grass'], encounters: [{ species: 'ditto' }] };
-  const companion = fixed(PIKACHU, 30);
+  const companion = settled(PIKACHU, 30);
 
   const seen = new Set();
   const rng = new Rng(5);
@@ -137,21 +125,9 @@ test('a wild Pokémon draws from its whole ability pool, hidden included', optio
   assert.deepEqual([...ordinary], ['limber']);
 });
 
-test('every ability the engine reads is one the dex ships', options, () => {
-  const dex = gameData().abilities;
-  for (const slug of Object.keys(ABILITIES)) {
-    assert.ok(dex[slug], `${slug} is not an ability the pipeline built`);
-    assert.ok(abilityOf(slug)?.name, `${slug} has no official name`);
-  }
-  // Half the dex or better, so the screens are not mostly "no effect yet".
-  assert.ok(Object.keys(ABILITIES).length >= Object.keys(dex).length / 2);
-  assert.equal(abilityWorks('static'), true);
-  assert.equal(abilityWorks('not-an-ability'), false);
-});
-
 test('an ability changes what a stat comes to', options, () => {
-  const pikachu = fixed(PIKACHU, 50);
-  const foe = fixed(GEODUDE, 50);
+  const pikachu = settled(PIKACHU, 50);
+  const foe = settled(GEODUDE, 50);
 
   const battle = fight(pikachu, foe);
   const plain = battle.stat(battle.player, 'atk');
@@ -171,7 +147,7 @@ test('an ability changes what a stat comes to', options, () => {
 });
 
 test('a contact move answers to what it touched, and a non-contact one does not', options, () => {
-  const player = fixed(PIKACHU, 50, ['tackle']);
+  const player = settled(PIKACHU, 50, ['tackle']);
   const foe = punchbag();
   foe.ability = 'rough-skin';
 
@@ -182,7 +158,7 @@ test('a contact move answers to what it touched, and a non-contact one does not'
 
   // Ember is the same power bracket and does not touch, so a Rough Skin has
   // nothing to answer.
-  const safe = fixed(PIKACHU, 50, ['ember']);
+  const safe = settled(PIKACHU, 50, ['ember']);
   const other = punchbag();
   other.ability = 'rough-skin';
   const second = fight(safe, other);
@@ -191,7 +167,7 @@ test('a contact move answers to what it touched, and a non-contact one does not'
 });
 
 test('a type a Pokémon drinks does nothing to it', options, () => {
-  const player = fixed(PIKACHU, 50, ['thunder-shock']);
+  const player = settled(PIKACHU, 50, ['thunder-shock']);
   const foe = punchbag(50);
   foe.ability = 'volt-absorb';
   foe.hp = Math.floor(maxHp(foe) / 2);
@@ -203,8 +179,8 @@ test('a type a Pokémon drinks does nothing to it', options, () => {
 });
 
 test('Levitate and an Air Balloon both keep a Pokémon off the ground', options, () => {
-  const player = fixed(PIKACHU, 50);
-  const foe = fixed(GEODUDE, 50);
+  const player = settled(PIKACHU, 50);
+  const foe = settled(GEODUDE, 50);
   const battle = fight(player, foe);
 
   assert.equal(battle.grounded(battle.player), true);
@@ -248,8 +224,8 @@ test('every move carries its classification, and only the ones the game ships', 
 
 test('a classification is what an ability and an item key off', options, () => {
   // Against a Blastoise, so an Electric punch is worth something at all.
-  const player = fixed(PIKACHU, 50, ['thunder-punch']);
-  const foe = fixed(BLASTOISE, 90);
+  const player = settled(PIKACHU, 50, ['thunder-punch']);
+  const foe = settled(BLASTOISE, 90);
 
   const plain = fight(player, foe);
   const punched = plain.computeDamage(plain.player, /** @type {any} */ (plain.foe), moveOf('thunder-punch'));
@@ -260,15 +236,15 @@ test('a classification is what an ability and an item key off', options, () => {
   assert.ok(stronger.damage > punched.damage);
 
   // A Bulletproof stops a bullet and nothing else.
-  const shielded = fixed(GEODUDE, 50);
+  const shielded = settled(GEODUDE, 50);
   shielded.ability = 'bulletproof';
-  const battle = fight(fixed(PIKACHU, 50, ['shadow-ball']), shielded);
+  const battle = fight(settled(PIKACHU, 50, ['shadow-ball']), shielded);
   assert.equal(battle.preventedBy(battle.player, /** @type {any} */ (battle.foe), moveOf('shadow-ball')), 'ability');
   assert.equal(battle.preventedBy(battle.player, /** @type {any} */ (battle.foe), moveOf('flamethrower')), null);
 });
 
 test('a two-turn move charges, and a recharging one costs the turn after', options, () => {
-  const player = fixed(1, 60, ['solar-beam']);
+  const player = settled(1, 60, ['solar-beam']);
   const battle = fight(player, punchbag());
 
   // A Solar Beam charges with its own line: "빛을 흡수했다!".
@@ -282,7 +258,7 @@ test('a two-turn move charges, and a recharging one costs the turn after', optio
   assert.ok(second.some((entry) => entry.kind === 'move' && entry.data?.move === 'solar-beam'));
 
   // A Power Herb buys the charge turn outright.
-  const quick = fixed(1, 60, ['solar-beam']);
+  const quick = settled(1, 60, ['solar-beam']);
   quick.heldItem = 'power-herb';
   const rushed = fight(quick, punchbag());
   const log = rushed.takeTurn();
@@ -290,7 +266,7 @@ test('a two-turn move charges, and a recharging one costs the turn after', optio
   assert.equal(quick.heldItem, null);
 
   // And the sun makes the charge unnecessary in the first place.
-  const sunny = fight(fixed(1, 60, ['solar-beam']), punchbag());
+  const sunny = fight(settled(1, 60, ['solar-beam']), punchbag());
   sunny.field.setWeather(WEATHER.SUN, 5);
   assert.ok(!sunny.takeTurn().some(charging));
 });
@@ -346,7 +322,7 @@ test('a field effect runs out, and a rock makes it last longer', options, () => 
   assert.equal(field.weather, null);
 
   // A Heat Rock holder's Sunny Day lasts eight rounds rather than five.
-  const player = fixed(CHARIZARD, 50, ['sunny-day']);
+  const player = settled(CHARIZARD, 50, ['sunny-day']);
   player.heldItem = 'heat-rock';
   const battle = fight(player, punchbag());
   battle.startWeather(WEATHER.SUN, battle.player, []);
@@ -360,7 +336,7 @@ test('a move that calls the weather actually calls it', options, () => {
     assert.ok(moveOf(slug), `${slug} is in the field table but not in the dex`);
   }
 
-  const player = fixed(CHARIZARD, 50, ['sunny-day']);
+  const player = settled(CHARIZARD, 50, ['sunny-day']);
   const battle = fight(player, punchbag());
   const log = battle.takeTurn();
   assert.equal(battle.field.weather, WEATHER.SUN);
@@ -368,7 +344,7 @@ test('a move that calls the weather actually calls it', options, () => {
 });
 
 test('a screen halves what comes at the side that put it up', options, () => {
-  const battle = fight(fixed(PIKACHU, 50, ['tackle']), punchbag());
+  const battle = fight(settled(PIKACHU, 50, ['tackle']), punchbag());
   const move = moveOf('tackle');
 
   assert.equal(battle.screenMultiplier(battle.player, move, false), 1);
@@ -385,7 +361,7 @@ test('an area with weather in its name fights under it', options, () => {
   assert.equal(weatherForArea({ tags: ['grass', 'plain'] }), null);
 
   // And it does not run out, because nobody called for it.
-  const battle = fight(fixed(PIKACHU, 50), fixed(GEODUDE, 50), { weather: WEATHER.RAIN });
+  const battle = fight(settled(PIKACHU, 50), settled(GEODUDE, 50), { weather: WEATHER.RAIN });
   assert.equal(battle.field.weather, WEATHER.RAIN);
   battle.takeTurn();
   assert.equal(battle.field.weather, WEATHER.RAIN);
@@ -486,7 +462,7 @@ test('an ability evolves in its slot, not its place in the list', options, () =>
 });
 
 test('a PP Up raises the ceiling rather than filling the bar', options, () => {
-  const pokemon = fixed(PIKACHU, 30, ['thunder-shock']);
+  const pokemon = settled(PIKACHU, 30, ['thunder-shock']);
   const base = moveOf('thunder-shock').pp;
   assert.equal(maxPp(pokemon.moves[0]), base);
 
@@ -524,9 +500,9 @@ test('an Everstone stops the levelling kind of evolution and nothing else', opti
 test('a type-resisting berry is eaten on the way in', options, () => {
   // Bulbasaur, which an Occa Berry has something to protect: fire is twice as
   // effective against it, which is what the berry waits for.
-  const player = fixed(1, 50);
+  const player = settled(1, 50);
   player.heldItem = 'occa-berry';
-  const foe = fixed(CHARIZARD, 50, ['ember']);
+  const foe = settled(CHARIZARD, 50, ['ember']);
 
   const battle = fight(foe, player);
   const move = moveOf('ember');
@@ -539,7 +515,7 @@ test('a type-resisting berry is eaten on the way in', options, () => {
 });
 
 test('a Rocky Helmet charges whatever touched it', options, () => {
-  const player = fixed(PIKACHU, 50, ['tackle']);
+  const player = settled(PIKACHU, 50, ['tackle']);
   const foe = punchbag();
   foe.heldItem = 'rocky-helmet';
 
@@ -549,7 +525,7 @@ test('a Rocky Helmet charges whatever touched it', options, () => {
   assert.ok(player.hp < before);
 
   // A pair of Protective Pads keeps the touching from costing anything.
-  const padded = fixed(PIKACHU, 50, ['tackle']);
+  const padded = settled(PIKACHU, 50, ['tackle']);
   padded.heldItem = 'protective-pads';
   const other = punchbag();
   other.heldItem = 'rocky-helmet';
@@ -560,7 +536,7 @@ test('a Rocky Helmet charges whatever touched it', options, () => {
 });
 
 test('an orb hands its holder the condition it carries', options, () => {
-  const player = fixed(PIKACHU, 50);
+  const player = settled(PIKACHU, 50);
   player.heldItem = 'flame-orb';
   const battle = fight(player, punchbag());
 
@@ -569,8 +545,8 @@ test('an orb hands its holder the condition it carries', options, () => {
 });
 
 test('a species-specific item only works for the species it names', options, () => {
-  const pikachu = fixed(PIKACHU, 50);
-  const geodude = fixed(GEODUDE, 50);
+  const pikachu = settled(PIKACHU, 50);
+  const geodude = settled(GEODUDE, 50);
 
   const plain = fight(pikachu, geodude);
   const before = plain.stat(plain.player, 'atk');
@@ -581,48 +557,21 @@ test('a species-specific item only works for the species it names', options, () 
   // The same item on anything else does nothing at all.
   geodude.heldItem = 'light-ball';
   const other = fight(geodude, pikachu);
-  const bare = fight(fixed(GEODUDE, 50), pikachu);
+  const bare = fight(settled(GEODUDE, 50), pikachu);
   assert.equal(other.stat(other.player, 'atk'), bare.stat(bare.player, 'atk'));
 });
 
-/**
- * Just enough of a session for `useItem`: a bag it can take from and the
- * Pokémon it acts on.
- *
- * @param {Record<string, number>} contents
- * @param {any} pokemon
- */
-function bag(contents, pokemon) {
-  return /** @type {any} */ ({
-    bag: { ...contents },
-    active: pokemon,
-    machines: [],
-    countOf(slug) {
-      return this.bag[slug] ?? 0;
-    },
-    addItem(slug, count = 1) {
-      this.bag[slug] = (this.bag[slug] ?? 0) + count;
-    },
-    removeItem(slug, count = 1) {
-      const held = this.bag[slug] ?? 0;
-      if (held < count) return false;
-      if (held === count) delete this.bag[slug];
-      else this.bag[slug] = held - count;
-      return true;
-    },
-    markCaught() {},
-  });
-}
+const bag = (contents, pokemon) => bagOf(contents, pokemon, { markCaught() {} });
 
 test('on the first run a wild Pokémon stands a little lower until level 30', options, () => {
   const area = { id: 'test', tags: ['grass'], encounters: [{ species: 'rattata' }] };
-  assert.equal(wildLevelDrop(true, fixed(PIKACHU, 5)), FIRST_RUN_WILD_LEVEL_DROP);
-  assert.equal(wildLevelDrop(true, fixed(PIKACHU, FIRST_RUN_WILD_UNTIL - 1)), FIRST_RUN_WILD_LEVEL_DROP);
-  assert.equal(wildLevelDrop(true, fixed(PIKACHU, FIRST_RUN_WILD_UNTIL)), 0, 'level 30 meets the usual');
-  assert.equal(wildLevelDrop(false, fixed(PIKACHU, 5)), 0, 'after a champion, the usual');
+  assert.equal(wildLevelDrop(true, settled(PIKACHU, 5)), FIRST_RUN_WILD_LEVEL_DROP);
+  assert.equal(wildLevelDrop(true, settled(PIKACHU, FIRST_RUN_WILD_UNTIL - 1)), FIRST_RUN_WILD_LEVEL_DROP);
+  assert.equal(wildLevelDrop(true, settled(PIKACHU, FIRST_RUN_WILD_UNTIL)), 0, 'level 30 meets the usual');
+  assert.equal(wildLevelDrop(false, settled(PIKACHU, 5)), 0, 'after a champion, the usual');
 
   for (const level of [2, 5, 12, 25]) {
-    const companion = fixed(PIKACHU, level);
+    const companion = settled(PIKACHU, level);
     for (let seed = 1; seed <= 30; seed++) {
       const usual = rollWildPokemon(new Rng(seed), area, companion);
       const lower = rollWildPokemon(new Rng(seed), area, companion, null, new Set(), undefined, null, wildLevelDrop(true, companion));

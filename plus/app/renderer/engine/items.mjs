@@ -956,9 +956,12 @@ export function ppItems(session, pokemon) {
     .pocket('medicine')
     .filter(({ item }) => item.use?.pp)
     .map(({ slug, count, item }) => ({ slug, count, item, scope: item.use.pp.scope === 'one' ? /** @type {const} */ ('one') : /** @type {const} */ ('all') }))
-    // One move's worth before every move's, then the smaller of each first.
-    .sort((a, b) => (a.scope === b.scope ? 0 : a.scope === 'one' ? -1 : 1) || (a.item.cost ?? 0) - (b.item.cost ?? 0) || a.slug.localeCompare(b.slug));
+    .sort(smallestPpFirst);
 }
+
+/** One move's worth before every move's, then the smaller of each first. */
+const smallestPpFirst = (a, b) =>
+  (a.scope === b.scope ? 0 : a.scope === 'one' ? -1 : 1) || (a.item.cost ?? 0) - (b.item.cost ?? 0) || a.slug.localeCompare(b.slug);
 
 /**
  * Everything in the medicine pocket a battle can throw — hit points, a
@@ -1016,7 +1019,7 @@ export function battleMedicine(session, pokemon) {
       scope: item.use.pp.scope === 'one' ? /** @type {const} */ ('one') : /** @type {const} */ ('all'),
       usable: alive && short,
     }))
-    .sort((a, b) => (a.scope === b.scope ? 0 : a.scope === 'one' ? -1 : 1) || (a.item.cost ?? 0) - (b.item.cost ?? 0) || a.slug.localeCompare(b.slug));
+    .sort(smallestPpFirst);
 
   return [...hp, ...status, ...pp];
 }

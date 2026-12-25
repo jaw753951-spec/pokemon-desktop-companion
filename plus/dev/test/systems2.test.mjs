@@ -7,9 +7,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { gameData, itemOf, moveOf, speciesIdBySlug, speciesOf } from '../../app/renderer/core/data.mjs';
-import { ABILITIES } from '../../app/renderer/engine/abilities.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { hazardToll, TERRAIN } from '../../app/renderer/engine/field.mjs';
 import {
@@ -18,7 +18,6 @@ import {
   maxHp,
   rollGender,
   rollWildHeldItem,
-  setMove,
   WILD_ITEM_ODDS,
   WILD_ITEM_ODDS_COMPOUND_EYES,
 } from '../../app/renderer/engine/pokemon.mjs';
@@ -43,20 +42,8 @@ const DITTO = 132;
 const CHANSEY = 113;
 const MAGNEMITE = 81;
 
-/** A Pokémon with settled genes, so a number in a test means something. */
-function fixed(speciesId, level, moves = []) {
-  const pokemon = createPokemon(new Rng(1), speciesId, level, { ivFloor: 31, shiny: false });
-  pokemon.nature = 'hardy';
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
-
 /** A foe that can stand there all day and never hurt anything. */
-const punchbag = (level = 70) => fixed(GEODUDE, level, ['defense-curl']);
+const punchbag = (level = 70) => settled(GEODUDE, level, ['defense-curl']);
 
 function fight(player, foes, extra = {}) {
   return new Battle({
@@ -113,7 +100,7 @@ test('a wild Pokémon rolls its item the way the cartridge rolls it', options, (
   const rng = new Rng(9);
   const counts = { none: 0, common: 0, rare: 0 };
   for (let roll = 0; roll < 4000; roll++) {
-    const ditto = fixed(DITTO, 20);
+    const ditto = settled(DITTO, 20);
     ditto.heldItem = null;
     rollWildHeldItem(rng, ditto);
     if (!ditto.heldItem) counts.none++;
@@ -127,7 +114,7 @@ test('a wild Pokémon rolls its item the way the cartridge rolls it', options, (
   // A Compound Eyes in the lead turns up far more of them.
   let carrying = 0;
   for (let roll = 0; roll < 2000; roll++) {
-    const ditto = fixed(DITTO, 20);
+    const ditto = settled(DITTO, 20);
     ditto.heldItem = null;
     rollWildHeldItem(rng, ditto, { compoundEyes: true });
     if (ditto.heldItem) carrying++;
@@ -137,7 +124,7 @@ test('a wild Pokémon rolls its item the way the cartridge rolls it', options, (
 
 test('a species whose two slots match always carries it', options, () => {
   const rng = new Rng(3);
-  const pokemon = fixed(PIKACHU, 20);
+  const pokemon = settled(PIKACHU, 20);
   // Stand in a species table where both slots hold the same thing, which is
   // how the cartridge says "always".
   speciesOf(PIKACHU).heldItems = { common: 'oran-berry', rare: 'oran-berry' };
@@ -154,7 +141,7 @@ test('a species whose two slots match always carries it', options, () => {
 
 test('a wild encounter arrives with whatever it rolled', options, () => {
   const area = { id: 'test', tags: ['grass'], encounters: [{ species: 'ditto' }] };
-  const companion = fixed(PIKACHU, 30);
+  const companion = settled(PIKACHU, 30);
 
   const rng = new Rng(2);
   let carrying = 0;
@@ -168,7 +155,7 @@ test('a trainer hands the berry to the Pokémon they lead with last', options, (
   const rng = new Rng(6);
 
   // A gym leader's ace, and nobody else's.
-  const party = [fixed(GEODUDE, 30), fixed(GEODUDE, 32), fixed(GEODUDE, 35)];
+  const party = [settled(GEODUDE, 30), settled(GEODUDE, 32), settled(GEODUDE, 35)];
   giveTrainerItems(rng, party, 'leader');
   assert.equal(party[0].heldItem, null);
   assert.equal(party[1].heldItem, null);
@@ -177,7 +164,7 @@ test('a trainer hands the berry to the Pokémon they lead with last', options, (
   // An ordinary trainer's almost never does: 55 of 1487 in Emerald.
   let carrying = 0;
   for (let roll = 0; roll < 2000; roll++) {
-    const one = [fixed(GEODUDE, 20)];
+    const one = [settled(GEODUDE, 20)];
     giveTrainerItems(rng, one, 'trainer');
     if (one[0].heldItem) carrying++;
   }
@@ -188,7 +175,7 @@ test('a trainer hands the berry to the Pokémon they lead with last', options, (
 // ------------------------------------------------------- confusion and love
 
 test('confusion runs out, and hurts on the way', options, () => {
-  const player = fixed(PIKACHU, 50, ['tackle']);
+  const player = settled(PIKACHU, 50, ['tackle']);
   const battle = fight(player, punchbag());
 
   assert.equal(battle.confuse(battle.player, []), true);
@@ -203,7 +190,7 @@ test('confusion runs out, and hurts on the way', options, () => {
   // few fights it does, whichever way any one of them rolls.
   let hitItself = false;
   for (let seed = 1; seed <= 6 && !hitItself; seed++) {
-    const again = fixed(PIKACHU, 50, ['tackle']);
+    const again = settled(PIKACHU, 50, ['tackle']);
     const confused = fight(again, punchbag(), { rng: new Rng(seed) });
     confused.confuse(confused.player, []);
     const before = again.hp;
@@ -216,7 +203,7 @@ test('confusion runs out, and hurts on the way', options, () => {
 });
 
 test('a Persim Berry is eaten the moment the confusion lands', options, () => {
-  const player = fixed(PIKACHU, 50);
+  const player = settled(PIKACHU, 50);
   player.heldItem = 'persim-berry';
   const battle = fight(player, punchbag());
 
@@ -228,7 +215,7 @@ test('a Persim Berry is eaten the moment the confusion lands', options, () => {
 });
 
 test('infatuation needs one of each', options, () => {
-  const male = fixed(PIKACHU, 50);
+  const male = settled(PIKACHU, 50);
   male.gender = 'male';
   const female = punchbag();
   female.gender = 'female';
@@ -243,7 +230,7 @@ test('infatuation needs one of each', options, () => {
   assert.equal(same.infatuate(same.player, /** @type {any} */ (same.foe), []), false);
 
   // Or one that has no gender at all.
-  const magnemite = fixed(MAGNEMITE, 50);
+  const magnemite = settled(MAGNEMITE, 50);
   magnemite.gender = null;
   const neither = fight(male, magnemite);
   assert.equal(neither.infatuate(neither.player, /** @type {any} */ (neither.foe), []), false);
@@ -253,7 +240,7 @@ test('infatuation says so every turn, and only some of those turns stop the move
   let said = 0;
   let stopped = 0;
   for (let seed = 1; seed <= 20; seed++) {
-    const male = fixed(PIKACHU, 50);
+    const male = settled(PIKACHU, 50);
     male.gender = 'male';
     const female = punchbag();
     female.gender = 'female';
@@ -275,7 +262,7 @@ test('infatuation says so every turn, and only some of those turns stop the move
 });
 
 test('Misty Terrain keeps both of them off whatever stands on it', options, () => {
-  const battle = fight(fixed(PIKACHU, 50), punchbag());
+  const battle = fight(settled(PIKACHU, 50), punchbag());
   battle.field.setTerrain(TERRAIN.MISTY, 5);
   assert.equal(battle.confuse(battle.player, []), false);
 });
@@ -311,8 +298,8 @@ test('what is laid on the ground bites what walks onto it', options, () => {
 });
 
 test('the next Pokémon a trainer sends out walks onto them', options, () => {
-  const player = fixed(PIKACHU, 90, ['spikes', 'thunderbolt']);
-  const battle = fight(player, [fixed(GEODUDE, 5), fixed(GEODUDE, 5)]);
+  const player = settled(PIKACHU, 90, ['spikes', 'thunderbolt']);
+  const battle = fight(player, [settled(GEODUDE, 5), settled(GEODUDE, 5)]);
 
   battle.field.addHazard('foe', 'spikes');
   const next = battle.foeQueue[0];
@@ -324,7 +311,7 @@ test('the next Pokémon a trainer sends out walks onto them', options, () => {
   assert.ok(next.pokemon.hp < before || next.pokemon.hp === 0, 'the second one should have been bitten');
 
   // A pair of Heavy-Duty Boots steps over them.
-  const booted = fight(fixed(PIKACHU, 90), punchbag());
+  const booted = fight(settled(PIKACHU, 90), punchbag());
   booted.field.addHazard('player', 'spikes');
   booted.player.pokemon.heldItem = 'heavy-duty-boots';
   const full = booted.player.pokemon.hp;
@@ -340,8 +327,8 @@ test('a guard holds for a turn, and gets harder to put up', options, () => {
   assert.ok(protectChance(1) - 1 / 3 < 1e-9);
   assert.ok(protectChance(2) < 0.2);
 
-  const player = fixed(PIKACHU, 50, ['protect']);
-  const foe = fixed(GEODUDE, 50, ['tackle']);
+  const player = settled(PIKACHU, 50, ['protect']);
+  const foe = settled(GEODUDE, 50, ['tackle']);
   const battle = fight(player, foe);
 
   const log = battle.takeTurn();
@@ -350,8 +337,8 @@ test('a guard holds for a turn, and gets harder to put up', options, () => {
 });
 
 test('a Spiky Shield charges whatever touched it', options, () => {
-  const player = fixed(PIKACHU, 50, ['spiky-shield']);
-  const foe = fixed(GEODUDE, 60, ['tackle']);
+  const player = settled(PIKACHU, 50, ['spiky-shield']);
+  const foe = settled(GEODUDE, 60, ['tackle']);
   const battle = fight(player, foe);
 
   const before = foe.hp;
@@ -360,8 +347,8 @@ test('a Spiky Shield charges whatever touched it', options, () => {
 });
 
 test('a move can be taken away', options, () => {
-  const player = fixed(PIKACHU, 50, ['taunt', 'thunderbolt']);
-  const foe = fixed(GEODUDE, 60, ['defense-curl', 'tackle']);
+  const player = settled(PIKACHU, 50, ['taunt', 'thunderbolt']);
+  const foe = settled(GEODUDE, 60, ['defense-curl', 'tackle']);
   const battle = fight(player, foe);
 
   assert.ok(battle.applyLock(battle.player, /** @type {any} */ (battle.foe), { state: VOLATILE.TAUNT, turns: 3 }, []));
@@ -377,8 +364,8 @@ test('a move can be taken away', options, () => {
 });
 
 test('an Encore locks a Pokémon into what it just used', options, () => {
-  const foe = fixed(GEODUDE, 60, ['tackle', 'defense-curl']);
-  const battle = fight(fixed(PIKACHU, 50, ['encore']), foe);
+  const foe = settled(GEODUDE, 60, ['tackle', 'defense-curl']);
+  const battle = fight(settled(PIKACHU, 50, ['encore']), foe);
   battle.foe.lastMove = 'defense-curl';
 
   assert.ok(battle.applyLock(battle.player, /** @type {any} */ (battle.foe), { state: VOLATILE.ENCORE, turns: 3 }, []));
@@ -397,14 +384,8 @@ test('the clocks run down together', options, () => {
 
 // -------------------------------------------------------- the new abilities
 
-test('the engine reads most of the dex now', options, () => {
-  const dex = gameData().abilities;
-  assert.ok(Object.keys(ABILITIES).length > Object.keys(dex).length * 0.75);
-  for (const slug of Object.keys(ABILITIES)) assert.ok(dex[slug], `${slug} is not in the dex`);
-});
-
 test('a stat the other side is not allowed to touch', options, () => {
-  const player = fixed(PIKACHU, 50);
+  const player = settled(PIKACHU, 50);
   player.ability = 'clear-body';
   const battle = fight(player, punchbag());
 
@@ -415,7 +396,7 @@ test('a stat the other side is not allowed to touch', options, () => {
 });
 
 test('Contrary reads every change the other way round', options, () => {
-  const player = fixed(PIKACHU, 50);
+  const player = settled(PIKACHU, 50);
   player.ability = 'contrary';
   const battle = fight(player, punchbag());
 
@@ -430,16 +411,16 @@ test('Contrary reads every change the other way round', options, () => {
 });
 
 test('Defiant answers a drop and Unaware ignores the lot', options, () => {
-  const player = fixed(PIKACHU, 50);
+  const player = settled(PIKACHU, 50);
   player.ability = 'defiant';
   const battle = fight(player, punchbag());
   battle.applyStage(battle.player, 'def', -1, []);
   assert.equal(battle.player.stages.atk, 2);
 
   // Unaware reads the other side's stages as zero.
-  const blind = fixed(PIKACHU, 50, ['thunderbolt']);
+  const blind = settled(PIKACHU, 50, ['thunderbolt']);
   blind.ability = 'unaware';
-  const foe = fixed(GEODUDE, 70);
+  const foe = settled(GEODUDE, 70);
   const second = fight(blind, foe);
   const move = moveOf('thunderbolt');
   const plain = second.computeDamage(second.player, /** @type {any} */ (second.foe), move).damage;
@@ -448,16 +429,16 @@ test('Defiant answers a drop and Unaware ignores the lot', options, () => {
 });
 
 test('taking something down is worth a stage', options, () => {
-  const player = fixed(PIKACHU, 90, ['thunderbolt']);
+  const player = settled(PIKACHU, 90, ['thunderbolt']);
   player.ability = 'moxie';
-  const battle = fight(player, [fixed(GEODUDE, 5), fixed(GEODUDE, 5)]);
+  const battle = fight(player, [settled(GEODUDE, 5), settled(GEODUDE, 5)]);
 
   while (battle.running && battle.turn < 20) battle.takeTurn();
   assert.ok(battle.player.stages.atk > 0, 'Moxie should have paid for the knockout');
 });
 
 test('a Protean becomes what it is about to use', options, () => {
-  const player = fixed(PIKACHU, 50, ['tackle']);
+  const player = settled(PIKACHU, 50, ['tackle']);
   player.ability = 'protean';
   const battle = fight(player, punchbag());
 
@@ -467,8 +448,8 @@ test('a Protean becomes what it is about to use', options, () => {
 });
 
 test('a Scrappy reaches a Ghost that Normal cannot', options, () => {
-  const player = fixed(PIKACHU, 50, ['tackle']);
-  const gengar = fixed(94, 50);
+  const player = settled(PIKACHU, 50, ['tackle']);
+  const gengar = settled(94, 50);
   const battle = fight(player, gengar);
   const move = moveOf('tackle');
 
@@ -478,7 +459,7 @@ test('a Scrappy reaches a Ghost that Normal cannot', options, () => {
 });
 
 test('a Truant works every other turn', options, () => {
-  const player = fixed(PIKACHU, 50, ['tackle']);
+  const player = settled(PIKACHU, 50, ['tackle']);
   player.ability = 'truant';
   const battle = fight(player, punchbag());
 
@@ -489,7 +470,7 @@ test('a Truant works every other turn', options, () => {
 });
 
 test('a Gluttony reaches for a berry early, and a Ripen doubles it', options, () => {
-  const player = fixed(PIKACHU, 50);
+  const player = settled(PIKACHU, 50);
   player.heldItem = 'liechi-berry'; // waits for a quarter
   player.ability = 'gluttony';
   const battle = fight(player, punchbag());
@@ -500,7 +481,7 @@ test('a Gluttony reaches for a berry early, and a Ripen doubles it', options, ()
   assert.equal(battle.player.stages.atk, 1);
 
   // A Ripen makes it worth two stages instead of one.
-  const ripe = fixed(PIKACHU, 50);
+  const ripe = settled(PIKACHU, 50);
   ripe.heldItem = 'liechi-berry';
   ripe.ability = 'ripen';
   const second = fight(ripe, punchbag());
@@ -510,7 +491,7 @@ test('a Gluttony reaches for a berry early, and a Ripen doubles it', options, ()
 });
 
 test('an Unnerve keeps the berry in its wrapper', options, () => {
-  const player = fixed(PIKACHU, 50);
+  const player = settled(PIKACHU, 50);
   player.heldItem = 'sitrus-berry';
   const foe = punchbag();
   foe.ability = 'unnerve';
@@ -522,7 +503,7 @@ test('an Unnerve keeps the berry in its wrapper', options, () => {
 });
 
 test('a Pickpocket helps itself to what touched it', options, () => {
-  const player = fixed(PIKACHU, 50, ['tackle']);
+  const player = settled(PIKACHU, 50, ['tackle']);
   const foe = punchbag();
   foe.ability = 'pickpocket';
   foe.heldItem = null;
@@ -536,7 +517,7 @@ test('a Pickpocket helps itself to what touched it', options, () => {
 
 test('the wild holds every Pokémon, not only the ones the route names', options, () => {
   const area = { id: 'test', tags: ['grass'], encounters: [{ species: 'ditto' }] };
-  const companion = fixed(PIKACHU, 30);
+  const companion = settled(PIKACHU, 30);
   const rng = new Rng(4);
   const seen = new Set();
   for (let roll = 0; roll < 400; roll++) seen.add(rollWildPokemon(rng, area, companion).speciesId);
@@ -619,7 +600,7 @@ test('a route meets its Pokémon about as often as the cartridge does, softened'
 
 test('the same wild Pokémon twice running is drawn again', options, () => {
   const route = /** @type {any} */ (Object.values(gameData().areas).find((area) => area.id === 'route113'));
-  const companion = fixed(PIKACHU, 15);
+  const companion = settled(PIKACHU, 15);
   const rng = new Rng(8);
   const spinda = /** @type {number} */ (speciesIdBySlug('spinda'));
   let again = 0;
@@ -656,12 +637,12 @@ test('a move learned since the last look is new until the move list is opened, a
 });
 
 test('the box has no limit, and favourites keep its top rows in the order they were marked', options, () => {
-  const mons = [1, 4, 7, 25, 133].map((id) => fixed(id, 5));
-  const session = new Session({ slot: 0, save: { seed: 1, party: { active: fixed(152, 5), box: mons.slice() } } });
+  const mons = [1, 4, 7, 25, 133].map((id) => settled(id, 5));
+  const session = new Session({ slot: 0, save: { seed: 1, party: { active: settled(152, 5), box: mons.slice() } } });
   const order = () => session.box.map((pokemon) => pokemon?.speciesId ?? null);
 
   // A hundred and fifty more still find room.
-  for (let index = 0; index < 150; index++) assert.equal(session.storeInBox(fixed(10, 2)), true);
+  for (let index = 0; index < 150; index++) assert.equal(session.storeInBox(settled(10, 2)), true);
   assert.equal(session.boxFull, false);
   session.box = session.box.slice(0, 5);
 
@@ -675,19 +656,19 @@ test('the box has no limit, and favourites keep its top rows in the order they w
   assert.equal(session.box[1]?.favorite, undefined);
   // A new catch takes the first free space after the favourites.
   session.box[2] = null;
-  session.storeInBox(fixed(39, 5));
+  session.storeInBox(settled(39, 5));
   assert.deepEqual(order(), [133, 25, 39, 4, 7]);
 });
 
 test('the box sorts by Pokédex number, by when each was caught, by who has beaten the League or by shininess, either way round, favourites always first', options, () => {
   const make = (id, champion = false, favorite = false) => {
-    const pokemon = fixed(id, 5);
+    const pokemon = settled(id, 5);
     if (champion) pokemon.champion = true;
     if (favorite) pokemon.favorite = true;
     return pokemon;
   };
   const box = [make(25), null, make(7, true), make(150, false, true), make(1), make(133, true), null, make(4, true, true)];
-  const session = new Session({ slot: 0, save: { seed: 1, party: { active: fixed(152, 5), box } } });
+  const session = new Session({ slot: 0, save: { seed: 1, party: { active: settled(152, 5), box } } });
   const order = () => session.box.map((pokemon) => pokemon?.speciesId ?? null);
 
   session.sortBox('dex');
@@ -723,7 +704,7 @@ test('the box sorts by Pokédex number, by when each was caught, by who has beat
 
 test('the shop sells all but the unique, prices a trainer\'s prize, and a kept item is had once', options, async () => {
   const { alreadyOwned, buy, isConsumable, lossFor, oneAtATime, priceOf, prizeFor, shopStock } = await import('../../app/renderer/engine/shop.mjs');
-  const session = new Session({ slot: 0, save: { seed: 1, party: { active: fixed(4, 20), box: [] } } });
+  const session = new Session({ slot: 0, save: { seed: 1, party: { active: settled(4, 20), box: [] } } });
   assert.equal(session.money, 3000, 'a journey starts with the games\' 3,000');
 
   assert.equal(priceOf('potion'), 200);
@@ -752,7 +733,7 @@ test('the shop sells all but the unique, prices a trainer\'s prize, and a kept i
   assert.equal(alreadyOwned(session, 'leftovers'), true);
   // One a Pokémon in the box holds stays there with it.
   session.active.heldItem = null;
-  session.storeInBox(fixed(1, 5));
+  session.storeInBox(settled(1, 5));
   /** @type {any} */ (session.box.find(Boolean)).heldItem = 'leftovers';
   assert.equal(alreadyOwned(session, 'leftovers'), false);
   assert.equal(buy(session, 'leftovers'), 'bought');
@@ -787,7 +768,7 @@ test('the shop sells all but the unique, prices a trainer\'s prize, and a kept i
   assert.equal(buy(session, 'super-potion'), 'poor');
 
   // Forty a level of the last Pokémon; losing costs by level and badges.
-  assert.equal(prizeFor([fixed(1, 8), fixed(1, 12)], 'trainer'), 480);
+  assert.equal(prizeFor([settled(1, 8), settled(1, 12)], 'trainer'), 480);
   session.money = 10000;
   assert.equal(lossFor(session), 8 * 20);
 });
@@ -820,7 +801,7 @@ test('what does more costs more', options, async () => {
 
 test('an empty hand is restocked from the player\'s three ranks, and from nothing else', options, async () => {
   const { restockBerry } = await import('../../app/renderer/engine/items.mjs');
-  const charmander = fixed(4, 50);
+  const charmander = settled(4, 50);
   const bag = (held, berries = [null, null, null]) => /** @type {any} */ ({
     countOf: (slug) => (held.includes(slug) ? 1 : 0),
     removeItem: () => {},
@@ -842,7 +823,7 @@ test('an empty hand is restocked from the player\'s three ranks, and from nothin
 
 test('the recommended restock order heals, then halves a weakness, then raises a stat', options, async () => {
   const { recommendedBerries } = await import('../../app/renderer/engine/items.mjs');
-  const charmander = fixed(4, 50); // Fire: weak to Water, Ground and Rock
+  const charmander = settled(4, 50); // Fire: weak to Water, Ground and Rock
   const bag = (held) => /** @type {any} */ ({ countOf: (slug) => (held.includes(slug) ? 1 : 0) });
   const kindOf = (slug) => itemOf(slug)?.held ?? {};
 
@@ -866,7 +847,7 @@ test('an early road trainer sends out one Pokémon, no higher than the companion
   const rng = new Rng(21);
   for (let roll = 0; roll < 600; roll++) {
     const level = [5, 7, 10, 13][roll % 4];
-    const companion = fixed(PIKACHU, level);
+    const companion = settled(PIKACHU, level);
     const { party } = rollTrainer(rng, areas[roll % areas.length], companion, classes);
     // A Bug Catcher's two at level 5 was a two-on-one the starter lost as often as not.
     if (level <= 7) assert.equal(party.length, 1, `${party.length} at level ${level}`);

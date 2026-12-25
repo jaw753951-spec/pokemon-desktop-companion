@@ -1,5 +1,3 @@
-import { nicknameButton } from './nickname-button.mjs';
-import { walkerPortrait } from './portrait.mjs';
 /**
  * The Box tab: every Pokémon caught so far, in the grid the main series uses.
  *
@@ -15,7 +13,6 @@ import { walkerPortrait } from './portrait.mjs';
  * whole box again, to choose its new space in, until it is put down.
  */
 import { artPath, moveOf, speciesOf } from '../core/data.mjs';
-import { url } from '../core/bridge.mjs';
 import { standingTypes } from '../engine/forms.mjs';
 import { typeChip } from './typechip.mjs';
 import { button, el, scrollable, setChildren, shinyMark } from '../core/dom.mjs';
@@ -23,8 +20,10 @@ import { name as localized, t } from '../core/i18n.mjs';
 import { levelOf, matchesName, nameOf, statsOf } from '../engine/pokemon.mjs';
 import { BOX_SORTS } from '../engine/session.mjs';
 import { championIcon } from './badges.mjs';
-import { pictureLoader } from './pictureloader.mjs';
 import { chooseAction, confirm } from './dialog.mjs';
+import { nicknameButton } from './nickname-button.mjs';
+import { pictureLoader } from './pictureloader.mjs';
+import { walkerPortrait } from './portrait.mjs';
 
 /** Spaces to a row, as the grid lays them out, and the rows always shown. */
 const ROW = 10;
@@ -36,7 +35,6 @@ const MIN_ROWS = 5;
  * @typedef {{
  *   moving?: number|null,
  *   boxQuery?: string,
- *   onPick?: (pokemon: import('../engine/pokemon.mjs').Pokemon) => void,
  *   trade?: any,
  * }} BoxState
  */
@@ -96,7 +94,7 @@ export function boxTab(app, session, state) {
     const [hintText, sortButtons] = header(app, session, state, update);
     hint.textContent = hintText;
     setChildren(sort, sortButtons);
-    sort.hidden = moving !== null || !!state.onPick || !!state.trade;
+    sort.hidden = moving !== null || !!state.trade;
     search.hidden = moving !== null;
     // Only while nothing is being moved: a Pokémon is put down in the whole box.
     const query = moving === null ? (state.boxQuery ?? '').trim() : '';
@@ -236,7 +234,6 @@ function filledSpace(app, session, pokemon, path, state, update, select) {
     onClick: () => {
       const index = session.box.indexOf(pokemon);
       if (index < 0) return;
-      if (state.onPick) return state.onPick(pokemon);
       if (state.moving !== null && state.moving !== undefined) {
         moveTo(session, state.moving, index);
         state.moving = null;
@@ -284,10 +281,9 @@ function dress(node, pokemon, moving) {
  * @param {() => void} close
  */
 function pokemonDetails(app, session, pokemon, state, update, close) {
-  const appearance = pokemon;
   const label = nameOf(pokemon);
 
-  const stats = statsOf(appearance);
+  const stats = statsOf(pokemon);
   const moves = (pokemon.moves ?? []).filter((slot) => slot?.move);
   // Opened from a friend trade: the one thing to do with it is put it up.
   const trade = state.trade;
@@ -304,9 +300,9 @@ function pokemonDetails(app, session, pokemon, state, update, close) {
       el('strong', { text: pokemon.nickname || label, title: label }),
       shinyMark(pokemon), nicknameButton(app, session, pokemon, update),
     ]),
-    walkerPortrait(appearance, { maxHeight: 78, label, animateParts: true }),
+    walkerPortrait(pokemon, { maxHeight: 78, label, animateParts: true }),
     el('div', { text: t('slot.level', { level: levelOf(pokemon) }) }),
-    el('div.pokemon-types', {}, standingTypes(appearance).map((type) => typeChip(type))),
+    el('div.pokemon-types', {}, standingTypes(pokemon).map((type) => typeChip(type))),
     tradeActions,
     el('div', { text: t('pokemon.hp') + ' ' + Math.max(0, Math.round(pokemon.hp)) + '/' + stats.hp }),
     el('dl.box-detail-stats', {}, ['atk', 'def', 'spa', 'spd', 'spe'].flatMap((key) => [

@@ -33,7 +33,7 @@ export async function useRealGameData() {
     ]);
     // The same authored descriptions the game lays over the generated items.
     mendItems(items, JSON.parse(await readFile(join(AUTHORED, 'item-texts.json'), 'utf8')).items);
-    nameItemUsers(items, species, signatureItems());
+    nameItemUsers(items, species, signatureItems(species));
     mendItems(moves, JSON.parse(await readFile(join(AUTHORED, 'move-texts.json'), 'utf8')).moves);
     mendItems(abilities, JSON.parse(await readFile(join(AUTHORED, 'ability-texts.json'), 'utf8')).abilities);
     mendSpecies(species, JSON.parse(await readFile(join(AUTHORED, 'species-texts.json'), 'utf8')).species);

@@ -68,18 +68,13 @@ export function registerProtocolHandler() {
 
 export function registerHandlers() {
   handle('friends:command', (command) => friendCommand(command));
-  // The screen trade needs the window that asked, which the plain handlers drop.
-  ipcMain.handle('friends:share', (event, on) => {
-    if (!gameFrame(event)) throw new Error('friends:share: Unauthorized game window.');
-    shareScreen(event.sender, !!on);
-  });
-  ipcMain.handle('friends:place', (event, rect) => {
-    if (!gameFrame(event)) throw new Error('friends:place: Unauthorized game window.');
+  handle('friends:share', (on, sender) => shareScreen(sender, !!on));
+  handle('friends:place', (rect, sender) => {
     const ok = rect && ['x', 'y', 'width', 'height'].every(k => Number.isFinite(rect[k])) && rect.width > 0 && rect.height > 0;
-    placeFriendScreen(event.sender, ok ? rect : null);
+    placeFriendScreen(sender, ok ? rect : null);
   });
   handle('friends:copy', (code) => {
-    if (typeof code !== 'string' || code.length > 80) throw new Error('초대 코드 오류');
+    if (typeof code !== 'string' || code.length > 80) throw new Error('초대 코드 형식 오류');
     clipboard.writeText(code);
   });
   handle('settings:get', () => loadSettings());
@@ -130,22 +125,23 @@ export function registerHandlers() {
   });
 }
 
-/**
- * Wrap a handler so a thrown error reaches the renderer as a rejected promise
- * with a readable message rather than Electron's opaque serialization error.
- * @param {string} channel
- * @param {(payload: any) => any} fn
- */
 /** Whether a message came from the game's own page, not a frame or other page. */
 function gameFrame(event) {
   const sender=event.senderFrame;
   return Boolean(sender && !sender.parent && sender.url===pathToFileURL(join(RENDERER_DIR,'index.html')).href);
 }
+
+/**
+ * Wrap a handler so a thrown error reaches the renderer as a rejected promise
+ * with a readable message rather than Electron's opaque serialization error.
+ * @param {string} channel
+ * @param {(payload: any, sender: import('electron').WebContents) => any} fn
+ */
 function handle(channel, fn) {
   ipcMain.handle(channel, async (event, payload) => {
     try {
       if (!gameFrame(event)) throw Error('Unauthorized game window.');
-      return await fn(payload);
+      return await fn(payload, event.sender);
     } catch (error) {
       throw new Error(`${channel}: ${error instanceof Error ? error.message : String(error)}`);
     }

@@ -32,8 +32,6 @@ export function statHexagon({ base, actual, effort = {} }) {
     10,
     ...AXES.map((stat) => Math.max(actual[stat] ?? 0, base[stat] ?? 0)),
   ) * 1.12;
-  const baseMax = ceiling;
-  const actualMax = ceiling;
 
   const svg = element('svg', {
     viewBox: `0 0 ${SIZE} ${SIZE}`,
@@ -59,14 +57,14 @@ export function statHexagon({ base, actual, effort = {} }) {
   }
 
   svg.append(element('polygon', {
-    points: hexPoints(AXES.map((stat) => clamp01((base[stat] ?? 0) / baseMax))),
+    points: hexPoints(AXES.map((stat) => clamp01((base[stat] ?? 0) / ceiling))),
     fill: 'rgba(125, 151, 189, 0.28)',
     stroke: 'rgba(125, 151, 189, 0.8)',
     'stroke-width': '1',
   }));
 
   svg.append(element('polygon', {
-    points: hexPoints(AXES.map((stat) => clamp01((actual[stat] ?? 0) / actualMax))),
+    points: hexPoints(AXES.map((stat) => clamp01((actual[stat] ?? 0) / ceiling))),
     fill: 'rgba(216, 68, 60, 0.3)',
     stroke: 'var(--accent)',
     'stroke-width': '1.5',
@@ -101,12 +99,11 @@ export function statHexagon({ base, actual, effort = {} }) {
  * all 252 it can take wears a small gold star beside its name.
  *
  * @param {Record<string, number>} actual
- * @param {{hp: number, nature?: {increased?: string|null, decreased?: string|null}|null, evs?: Record<string, number>, before?: Record<string, number>}} standing
- *   the Pokémon's current HP, its nature and its effort, and `before` the
- *   stats it had before a transformation, to mark what changed
+ * @param {{hp: number, nature?: {increased?: string|null, decreased?: string|null}|null, evs?: Record<string, number>}} standing
+ *   the Pokémon's current HP, its nature and its effort
  * @returns {HTMLElement}
  */
-export function statTable(actual, { hp, nature, evs = {}, before = actual }) {
+export function statTable(actual, { hp, nature, evs = {} }) {
   const table = document.createElement('div');
   table.className = 'stat-table';
   // A neutral nature raises and lowers the same stat, which is no change.
@@ -132,17 +129,6 @@ export function statTable(actual, { hp, nature, evs = {}, before = actual }) {
     const value = document.createElement('span');
     value.className = 'stat-value';
     value.textContent = stat === 'hp' ? `${Math.max(0, Math.round(hp))}/${actual.hp ?? 0}` : String(actual[stat] ?? 0);
-
-    const delta = (actual[stat] ?? 0) - (before[stat] ?? 0);
-    if (stat !== 'hp' && delta > 0) {
-      value.textContent = String(before[stat] ?? 0);
-      const bonus = document.createElement('span');
-      bonus.style.color = '#1764c3';
-      bonus.style.fontWeight = 'bold';
-      bonus.textContent = ' +' + delta;
-      bonus.title = '합계 ' + actual[stat];
-      value.append(bonus);
-    }
     row.append(label, value);
     table.append(row);
   }

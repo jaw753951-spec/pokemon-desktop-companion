@@ -489,15 +489,7 @@ export const ABILITIES = {
   'soul-heart': { onKnockOut: (ctx) => ctx.raise(ctx.self, 'spa', 1) },
   'as-one-glastrier': { onKnockOut: (ctx) => ctx.raise(ctx.self, 'atk', 1), blocksBerries: true },
   'as-one-spectrier': { onKnockOut: (ctx) => ctx.raise(ctx.self, 'spa', 1), blocksBerries: true },
-  'beast-boost': {
-    // Whichever of its own stats is highest, which is what makes it read as a
-    // different ability on every Pokémon that has it.
-    onKnockOut: (ctx) => {
-      const stats = ctx.statsOf(ctx.self);
-      const best = ['atk', 'def', 'spa', 'spd', 'spe'].reduce((a, b) => (stats[b] > stats[a] ? b : a));
-      ctx.raise(ctx.self, best, 1);
-    },
-  },
+  'beast-boost': { onKnockOut: raiseBestStat },
   // A tenth more on every move for each of its side that went down before
   // it came out, five at the most, counted once as it comes out.
   'supreme-overlord': {
@@ -679,11 +671,7 @@ export const ABILITIES = {
   eelevate: {
     absorb: (ctx, move) => (move.type === 'ground' ? {} : null),
     floats: true,
-    onKnockOut: (ctx) => {
-      const stats = ctx.statsOf(ctx.self);
-      const best = ['atk', 'def', 'spa', 'spd', 'spe'].reduce((a, b) => (stats[b] > stats[a] ? b : a));
-      ctx.raise(ctx.self, best, 1);
-    },
+    onKnockOut: raiseBestStat,
   },
   // A stage of Sp. Atk on the way in.
   'special-order': { start: (ctx) => ctx.raise(ctx.self, 'spa', 1) },
@@ -709,9 +697,9 @@ export const ABILITIES = {
   commander: { inert: true },
   costar: { inert: true },
   hospitality: { inert: true },
-  // A shell and a field that wait on the Terastal forme.
   // It comes out looking like the last of its party (see `wearIllusion`).
   illusion: { illusion: true },
+  // A shell and a field that wait on the Terastal forme.
   'tera-shell': { inert: true },
   'teraform-zero': { inert: true },
 };
@@ -741,12 +729,6 @@ const LOCKED_STATES = new Set(['taunt', 'encore', 'disable', 'torment']);
 export function abilityName(pokemon) {
   return formeAbility(pokemon) ?? pokemon?.ability ?? null;
 }
-
-/** Whether the engine has been taught this ability. @param {string} slug */
-export const abilityWorks = (slug) => Boolean(ABILITIES[slug]);
-
-/** Whether the ability is one a one-on-one battle never gives a chance to act. @param {string} slug */
-export const abilityInert = (slug) => Boolean(ABILITIES[slug]?.inert);
 
 // ---- The small questions the table above asks over and over.
 
@@ -844,6 +826,15 @@ export function hasSecondary(move) {
 
 /** The conditions a move can carry as a side effect, as the move data names them. */
 const SECONDARY_AILMENTS = new Set(['burn', 'freeze', 'paralysis', 'poison', 'sleep', 'confusion']);
+
+/**
+ * Whichever of its own stats is highest goes up a stage, which is what makes
+ * a Beast Boost read as a different ability on every Pokémon that has it.
+ */
+function raiseBestStat(ctx) {
+  const stats = ctx.statsOf(ctx.self);
+  ctx.raise(ctx.self, ['atk', 'def', 'spa', 'spd', 'spe'].reduce((a, b) => (stats[b] > stats[a] ? b : a)), 1);
+}
 
 /** The four pinch abilities, which differ only in the type they lift. */
 function pinch(ctx, move, type) {

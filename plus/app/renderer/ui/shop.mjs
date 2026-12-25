@@ -65,12 +65,7 @@ export function shopScene({ session, onClose }) {
       // do. Only while the shop is the screen on top — never under a dialog
       // or another screen.
       onKey = (event) => {
-        if (app.scene !== scene) return;
-        if (stepShop(event, state, body)) {
-          app.audio.blip('select');
-          rebuild();
-          body.querySelector('.item-row[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
-        }
+        if (app.scene === scene) stepList(event, state, body, app, rebuild);
       };
       window.addEventListener('keydown', onKey);
 
@@ -162,31 +157,35 @@ export function shopTab(app, session, state, rebuild, options = {}) {
 }
 
 /**
- * Move the shop's choice up or down its list for an arrow key: from nothing
- * chosen, down starts at the top and up at the bottom. Whether it moved, so
- * the caller rebuilds and plays the sound.
+ * Move the choice up or down a list of items for an arrow key, the bag's or
+ * the shop's, keeping it in view: from nothing chosen, down starts at the top
+ * and up at the bottom.
  *
  * @param {KeyboardEvent} event
- * @param {{selected: string|null, count: number}} state
- * @param {HTMLElement} root where the shop's rows are
- * @returns {boolean}
+ * @param {{selected: string|null, count?: number}} state
+ * @param {HTMLElement} root where the rows are
+ * @param {import('../core/app.mjs').App} app
+ * @param {() => void} rebuild
  */
-export function stepShop(event, state, root) {
-  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return false;
+export function stepList(event, state, root, app, rebuild) {
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
   const target = /** @type {HTMLElement|null} */ (event.target);
-  if (target?.closest?.('input, textarea, select')) return false;
+  if (target?.closest?.('input, textarea, select')) return;
   // Only the rows a search has left showing.
   const shown = [...root.querySelectorAll('.item-row:not([hidden])')].map((row) => /** @type {HTMLElement} */ (row).dataset.slug ?? '');
-  if (shown.length === 0) return false;
+  if (shown.length === 0) return;
   event.preventDefault();
 
   const down = event.key === 'ArrowDown';
   const at = state.selected ? shown.indexOf(state.selected) : -1;
   const next = at < 0 ? (down ? 0 : shown.length - 1) : Math.max(0, Math.min(shown.length - 1, at + (down ? 1 : -1)));
-  if (next === at) return false;
+  if (next === at) return;
   state.selected = shown[next];
-  state.count = 1;
-  return true;
+  // How many to buy is asked afresh for each.
+  if (state.count) state.count = 1;
+  app.audio.blip('select');
+  rebuild();
+  root.querySelector('.item-row[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
 }
 
 /**

@@ -4,6 +4,7 @@
  * Everything here is read-only reference data — species, moves, items, areas,
  * the type chart — as opposed to the save, which holds the player's state.
  */
+import { LEVEL_MOVES } from '../../shared/constants.mjs';
 import { loadJson } from './bridge.mjs';
 import { resolveParticles } from './korean.mjs';
 
@@ -175,14 +176,6 @@ const KO_PARTICLES = { 이: '이(가)', 을: '을(를)', 은: '은(는)', 과: '
 
 /** How each digit is read aloud, which is what the particle after it agrees with. */
 const DIGIT_READINGS = ['영', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
-
-/**
- * Moves a species learns by level here and by no level in the games' data: a
- * Rayquaza its Dragon Ascent, which the games' story teaches it, at the top.
- *
- * @type {Record<string, Array<[number, string]>>}
- */
-const LEVEL_MOVES = { rayquaza: [[100, 'dragon-ascent']] };
 
 /**
  * The same patch for the Pokédex, whose records are filed by number: the

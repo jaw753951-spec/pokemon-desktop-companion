@@ -10,7 +10,7 @@ import { t } from '../core/i18n.mjs';
 import { boxTab } from './boxtab.mjs';
 import { itemsTab } from './itemstab.mjs';
 import { pokemonTab } from './pokemontab.mjs';
-import { shopState, shopTab, stepShop } from './shop.mjs';
+import { shopState, shopTab, stepList } from './shop.mjs';
 
 /** The tabs the bag opens with on the road. */
 const TABS = ['pokemon', 'items', 'box'];
@@ -100,31 +100,9 @@ export function inventoryScene({ session, onClose, tabs: shownTabs = /** @type {
       // they do in the shop, keeping the chosen row in view. Only while the
       // bag is the screen on top, so a dialog opened from it keeps its keys.
       onKey = (event) => {
-        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-        if (app.scene === scene && state.tab === 'shop') {
-          if (stepShop(event, state.shop, body)) {
-            app.audio.blip('select');
-            rebuild();
-            body.querySelector('.item-row[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
-          }
-          return;
-        }
-        if (app.scene !== scene || state.tab !== 'items') return;
-        const target = /** @type {HTMLElement|null} */ (event.target);
-        if (target?.closest?.('input, textarea, select')) return;
-        // Only the rows a search has left showing.
-        const shown = [...body.querySelectorAll('.item-row:not([hidden])')].map((row) => /** @type {HTMLElement} */ (row).dataset.slug ?? '');
-        if (shown.length === 0) return;
-        event.preventDefault();
-
-        const down = event.key === 'ArrowDown';
-        const at = state.selected ? shown.indexOf(state.selected) : -1;
-        const next = at < 0 ? (down ? 0 : shown.length - 1) : Math.max(0, Math.min(shown.length - 1, at + (down ? 1 : -1)));
-        if (next === at) return;
-        app.audio.blip('select');
-        state.selected = shown[next];
-        rebuild();
-        body.querySelector('.item-row[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+        if (app.scene !== scene) return;
+        const list = { shop: state.shop, items: state }[state.tab];
+        if (list) stepList(event, list, body, app, rebuild);
       };
       window.addEventListener('keydown', onKey);
 

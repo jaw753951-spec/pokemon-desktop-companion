@@ -8,10 +8,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { gameData, moveOf } from '../../app/renderer/core/data.mjs';
 import { Battle, STATUS } from '../../app/renderer/engine/battle.mjs';
-import { createPokemon, maxHp, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { maxHp } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle } from '../../app/renderer/engine/session.mjs';
 
 const ready = await useRealGameData();
@@ -24,19 +25,7 @@ const BULBASAUR = 1;
 const MAUSHOLD = 925;
 const IRON_BOULDER = 1022;
 
-/** A Pokémon with settled genes, so a number in a test means something. */
-function fixed(speciesId, level, moves = []) {
-  const pokemon = createPokemon(new Rng(1), speciesId, level, { ivFloor: 31, shiny: false });
-  pokemon.nature = 'hardy';
-  pokemon.ability = 'no-ability';
-  pokemon.heldItem = null;
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const fixed = (speciesId, level, moves = []) => settled(speciesId, level, moves, { ability: 'no-ability' });
 
 /** A foe that can stand there all day and never hurt anything. */
 const punchbag = (level = 70, speciesId = SNORLAX) => fixed(speciesId, level, ['defense-curl']);

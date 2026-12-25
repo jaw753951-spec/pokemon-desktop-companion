@@ -1,12 +1,13 @@
-import http from 'node:http';
-import { BrowserWindow, WebContentsView } from 'electron';
-import { BATTLE_TEAM_MAX, TRADE_SLOTS, validTeam, validTradeItems, validTradeOffer } from './validation.mjs';
-import { slotHasItem, verifyOwnedTeam } from './save.mjs';
-import os from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
+import http from 'node:http';
+import os from 'node:os';
+import { BrowserWindow, WebContentsView } from 'electron';
+import {
+  AUTO_ATTACK, CHAT_MAX, chosenSlot, FRIENDLY_MEGA_AUTO, PROTOCOL, RULE_CHOICES, STAKE_MAX, TRADE_SLOTS,
+} from '../shared/friendly.mjs';
+import { slotHasItem, verifyOwnedTeam } from './save.mjs';
+import { BATTLE_TEAM_MAX, validTeam, validTradeItems, validTradeOffer } from './validation.mjs';
 
-/** Both windows must speak the same version of the room's protocol. */
-const PROTOCOL = 12;
 /**
  * The relay that carries a room between two homes (the relay/ folder, on
  * Cloudflare). PDC_RELAY_URL points a test at another one; PDC_RELAY_ONLY
@@ -25,30 +26,7 @@ const TURN_READY_GRACE_MS = 15000;
 /** How long a finished trade stays on screen before both go back to the room. */
 const TRADE_CLOSE_MS = 2500;
 const CHAT_KEEP = 60;
-const CHAT_MAX = 120;
 const CHAT_GAP_MS = 250;
-const AUTO_ATTACK = -1;
-/** A turn's choice from here up is a move slot (engine/battle.mjs FRIENDLY_MOVE). */
-const FRIENDLY_MOVE = 100;
-/** Mega Evolve, then use the move in the slot (FRIENDLY_MEGA), or attack automatically (FRIENDLY_MEGA_AUTO). */
-const FRIENDLY_MEGA = 200;
-const FRIENDLY_MEGA_AUTO = 299;
-
-/**
- * The rules two friends agree on before a battle. Every field has a short
- * list of allowed values; anything else is refused.
- */
-export const RULE_CHOICES = {
-  teamSize: [1, 2, 3, 4, 5, 6],
-  entrySize: [1, 2, 3, 4, 5, 6],
-  turnSeconds: [5, 10, 15, 20, 30, 45, 60],
-  prepSeconds: [30, 60, 90, 120, 180],
-  format: ['single'],
-  moveChoice: ['manual', 'auto'],
-  level: [0, 50, 100],
-  heldItems: [true, false],
-  speciesClause: [false, true],
-};
 const DEFAULT_RULES = { teamSize: 3, entrySize: 3, turnSeconds: 15, prepSeconds: 90, format: 'single', moveChoice: 'manual', level: 0, stake: 0, heldItems: true, speciesClause: false };
 function checkRules(rules) {
   if (!rules || typeof rules !== 'object') fail('대전 규칙 오류');
@@ -58,14 +36,9 @@ function checkRules(rules) {
     out[key] = rules[key];
   }
   if (out.entrySize > out.teamSize) fail('대전 규칙 오류');
-  if (!Number.isSafeInteger(rules.stake) || rules.stake < 0 || rules.stake > 1000000) fail('판돈 오류');
+  if (!Number.isSafeInteger(rules.stake) || rules.stake < 0 || rules.stake > STAKE_MAX) fail('판돈 오류');
   out.stake = rules.stake;
   return out;
-}
-function checkTeamMember(pokemon) {
-  return pokemon && Number.isInteger(pokemon.speciesId) && pokemon.speciesId > 0 && pokemon.speciesId <= 10000 &&
-    Array.isArray(pokemon.moves) && pokemon.ivs && Number.isInteger(pokemon.experience) && !pokemon.rider &&
-    JSON.stringify(pokemon).length <= 16000;
 }
 const secret = () => randomBytes(18).toString('hex');
 let server, room, remote, relay, remoteResult = null, pendingJoin = null;
@@ -155,7 +128,6 @@ async function screenTick() {
       ownFrame = { seq: ++frameSeq, data: 'data:image/jpeg;base64,' + image.toJPEG(72).toString('base64') };
     }
     if (room && room.via === 'direct') {
-      room.frames ??= [null, null];
       if (ownFrame) room.frames[0] = ownFrame;
       if (room.frames[1]) peerFrame = room.frames[1];
     } else if (remote && !remote.relay && ownFrame) {
@@ -244,7 +216,7 @@ function encodeInvite(token, port, addresses) {
   return text.match(/.{1,4}/g).join('-');
 }
 
-export function decodeInvite(input) {
+function decodeInvite(input) {
   const text = String(input).toUpperCase().replace(/[^0-9A-Z]/g, '')
     .replace(/O/g, '0').replace(/[IL]/g, '1');
   if (text.length < 16 || text.length > 40) return null;
@@ -285,13 +257,15 @@ function freshTrade(lobby) {
 }
 function freshBattle(lobby) {
   lobby.battle = null;
-  lobby.rules = { ...(lobby.rules ?? DEFAULT_RULES) };
-  lobby.rulesRevision = (lobby.rulesRevision ?? 0) + 1;
+  lobby.rulesRevision++;
   lobby.rulesAccepted = [false, false];
   lobby.phase = 'rules';
   lobby.registered = [null, null];
   lobby.entries = [null, null];
   lobby.previewDeadline = null;
+  freshTurns(lobby);
+}
+function freshTurns(lobby) {
   lobby.turn = 0;
   lobby.turnDeadline = null;
   lobby.choices = {};
@@ -300,9 +274,9 @@ function freshBattle(lobby) {
 }
 /** A guest silent for longer than any dropped line lasts has gone: the room is freed. */
 function expireGuest() {
-  if (!room?.guest || room.left || Date.now() - (room.lastGuestSeen ?? Date.now()) < GUEST_TIMEOUT_MS) return;
+  if (!room?.guest || room.left || Date.now() - room.lastGuestSeen < GUEST_TIMEOUT_MS) return;
   room.deadline = null;
-  if (!room.left) system('left', 1);
+  system('left', 1);
   room.guestLeft = true;
   room.left = true;
 }
@@ -330,30 +304,26 @@ function beginBattle(lobby) {
   lobby.phase = 'battle';
   lobby.previewDeadline = null;
   lobby.battle = { id: secret(), teams, seed: randomBytes(4).readUInt32LE(), rules: lobby.rules };
-  lobby.turn = 0;
-  lobby.turnDeadline = null;
-  lobby.choices = {};
-  lobby.ready = {};
-  lobby.battleDone = [false, false];
+  freshTurns(lobby);
 }
 function view(side) {
   advance();
-  return { protocol: PROTOCOL, side, activity: room.activity, mode: room.activity,
+  return { protocol: PROTOCOL, side, activity: room.activity,
     connected: !!room.guest && !room.left, left: !!room.left, offers: room.offers,
     revision: room.revision, deadline: room.deadline,
     remainingMs: room.deadline === null ? null : Math.max(0, room.deadline - Date.now()),
     rejected: room.rejected, confirmed: room.confirmed, result: room.result,
-    battle: room.battle, stake: room.rules.stake, rules: room.rules, rulesRevision: room.rulesRevision,
+    battle: room.battle, rules: room.rules, rulesRevision: room.rulesRevision,
     rulesAccepted: room.rulesAccepted, phase: room.phase,
     registered: room.registered.map(Boolean), entered: room.entries.map(Boolean),
     // Each sees the other's registered team once both are in: team preview.
     preview: room.phase === 'preview' ? room.registered : null,
     prepRemainingMs: room.previewDeadline === null ? null : Math.max(0, room.previewDeadline - Date.now()),
-    battleDone: room.battleDone, chat: room.chat,
+    chat: room.chat,
     // Whether a friend outside this network can come in: the host's link to the relay.
-    online: side === 0 ? !!relay?.online : true, via: room.via ?? null,
+    online: side === 0 ? !!relay?.online : true, via: room.via,
     // Who is out on the field with the room left open behind them.
-    away: room.away ?? [false, false] };
+    away: room.away };
 }
 function finishBattleTurn(lobby, choices) {
   if (!choices.every(choice => choice !== null)) return;
@@ -418,10 +388,8 @@ function dispatch(side, a) {
   if (!room) fail('방이 없습니다.');
   const other = 1 - side;
   advance();
-  if (a.type === 'join') return view(side);
-  if (a.type === 'state') return view(side);
+  if (a.type === 'join' || a.type === 'state') return view(side);
   if (a.type === 'away') {
-    room.away ??= [false, false];
     if (a.on) {
       if (room.via !== 'direct') fail('같은 네트워크로 연결된 경우에만 필드로 나갈 수 있습니다.');
       if (room.activity) fail('다른 화면으로 바뀌었습니다. 다시 시도하세요.');
@@ -431,7 +399,6 @@ function dispatch(side, a) {
   }
   if (a.type === 'frame') {
     if (!validFrame(a.frame)) fail('잘못된 요청');
-    room.frames ??= [null, null];
     room.frames[side] = a.frame;
     const theirs = room.frames[other];
     return theirs && theirs.seq !== a.seen ? theirs : null;
@@ -457,7 +424,6 @@ function dispatch(side, a) {
     const text = typeof a.text === 'string'
       ? a.text.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, ' ').trim().slice(0, CHAT_MAX) : '';
     if (!text) fail('메시지를 입력하세요.');
-    room.lastChat ??= [0, 0];
     if (Date.now() - room.lastChat[side] < CHAT_GAP_MS) fail('조금 천천히 보내 주세요.');
     room.lastChat[side] = Date.now();
     pushChat({ side, text });
@@ -471,10 +437,8 @@ function dispatch(side, a) {
     const choices = room.choices[a.turn];
     if (a.turn === room.turn && choices[side] === null && a.index !== undefined) {
       const manual = room.battle.rules.moveChoice === 'manual';
-      const move = manual && ((a.index >= FRIENDLY_MOVE && a.index < FRIENDLY_MOVE + 4) ||
-        (a.index >= FRIENDLY_MEGA && a.index < FRIENDLY_MEGA + 4));
-      const megaAuto = !manual && a.index === FRIENDLY_MEGA_AUTO;
-      if (!Number.isInteger(a.index) || (!move && !megaAuto && (a.index < -2 || a.index >= room.battle.teams[side].length)))
+      const move = manual ? chosenSlot(a.index) >= 0 : a.index === FRIENDLY_MEGA_AUTO;
+      if (!Number.isInteger(a.index) || (!move && (a.index < -2 || a.index >= room.battle.teams[side].length)))
         fail('교체 포켓몬 오류');
       choices[side] = a.index;
       if (a.index === -2 && choices[other] === null) choices[other] = AUTO_ATTACK;
@@ -493,7 +457,7 @@ function dispatch(side, a) {
     const next = a.activity === 'trade' || a.activity === 'battle' ? a.activity : null;
     if (next) {
       if (room.activity === next) return view(side);
-      if (room.away?.some(Boolean)) fail('친구가 필드에 나가 있습니다.');
+      if (room.away.some(Boolean)) fail('친구가 필드에 나가 있어요.');
       if (room.activity) fail('친구가 다른 활동을 열었습니다.');
       room.activity = next;
       if (next === 'trade') freshTrade(room); else freshBattle(room);
@@ -569,8 +533,7 @@ function dispatch(side, a) {
     needActivity('battle');
     if (room.phase !== 'register' || room.registered[side]) fail('대전 설정이 변경되었습니다.');
     const team = a.team;
-    if (!Array.isArray(team) || team.length !== room.rules.teamSize || !team.every(checkTeamMember)
-        || !validTeam(team, BATTLE_TEAM_MAX)) fail('대전 포켓몬 정보 오류');
+    if (!validTeam(team, BATTLE_TEAM_MAX) || team.length !== room.rules.teamSize) fail('대전 포켓몬 정보 오류');
     if (room.rules.speciesClause && new Set(team.map(p => p.speciesId)).size !== team.length)
       fail('같은 포켓몬은 한 마리만 낼 수 있습니다.');
     room.registered[side] = clone(team);
@@ -605,6 +568,7 @@ function serveGuest(msg, via = 'direct') {
   if (via !== 'direct' && (msg.action?.type === 'frame' || msg.action?.type === 'away')) fail('잘못된 요청');
   if (!room.guest && msg.action?.type === 'join') {
     room.guest = msg.id;
+    room.lastGuestSeen = Date.now();
     room.via = via;
     system('joined', 1);
     // A friend on this network (or this computer) talks to the room straight;
@@ -786,7 +750,11 @@ async function dispatchCommand(a) {
     stop();
     const tokenBytes = randomBytes(TOKEN_BYTES);
     const token = tokenBytes.toString('hex');
-    room = { token, activity: null, guest: null, left: false, guestLeft: false, revision: 0, chat: [], chatSeq: 0 };
+    room = {
+      token, activity: null, guest: null, via: null, left: false, guestLeft: false, lastGuestSeen: 0,
+      revision: 0, rulesRevision: 0, rules: DEFAULT_RULES, chat: [], chatSeq: 0, lastChat: [0, 0],
+      away: [false, false], frames: [null, null],
+    };
     freshTrade(room);
     freshBattle(room);
     const srv = http.createServer(async (req, res) => {
@@ -844,10 +812,9 @@ async function dispatchCommand(a) {
       return checkedView(joined.value, remote);
     } catch (error) {
       clearTimeout(wait);
-      const all = [...(error.errors ?? [])].flatMap(e => e?.errors ?? [e]);
-      error = { errors: all };
       online.relay.close();
-      const told = (error.errors ?? []).find(e => e?.fromRoom);
+      // The direct ways fail together, as one error holding each.
+      const told = (error.errors ?? []).flatMap(e => e?.errors ?? [e]).find(e => e?.fromRoom);
       fail(told?.message ?? '친구 방에 연결할 수 없습니다. 초대 코드와 인터넷 연결을 확인하세요.');
     }
   }

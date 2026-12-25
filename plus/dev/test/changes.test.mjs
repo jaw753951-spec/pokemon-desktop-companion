@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { ALCREMIE_LOOKS } from '../../app/shared/alcremie.mjs';
 import { artOf, gameData, speciesIdBySlug } from '../../app/renderer/core/data.mjs';
@@ -16,12 +17,10 @@ import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { restoreHeldItem } from '../../app/renderer/engine/items.mjs';
 import {
   CAUGHT_LEVEL,
-  createPokemon,
   evolveInto,
   levelOf,
   maxHp,
   resetToLevel,
-  setMove,
 } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle, leagueOpen, Session } from '../../app/renderer/engine/session.mjs';
 import { rollWildPokemon } from '../../app/renderer/engine/encounter.mjs';
@@ -32,18 +31,7 @@ const options = { skip: ready ? false : NEEDS_ASSETS };
 
 const id = (slug) => /** @type {number} */ (speciesIdBySlug(slug));
 
-function fixed(speciesId, level, moves = []) {
-  const pokemon = createPokemon(new Rng(1), speciesId, level, { ivFloor: 31, shiny: false });
-  pokemon.nature = 'hardy';
-  pokemon.ability = 'no-ability';
-  pokemon.heldItem = null;
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const fixed = (speciesId, level, moves = []) => settled(speciesId, level, moves, { ability: 'no-ability' });
 
 const sessionOf = (active, box = []) => new Session({ slot: 0, save: { seed: 1, party: { active, box } } });
 

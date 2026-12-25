@@ -6,31 +6,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { moveOf, speciesIdBySlug } from '../../app/renderer/core/data.mjs';
 import { ABILITIES, afterBattle, auraMultiplier } from '../../app/renderer/engine/abilities.mjs';
 import { Battle, weightPower } from '../../app/renderer/engine/battle.mjs';
 import { TERRAIN, WEATHER } from '../../app/renderer/engine/field.mjs';
 import { heldPassive, restoreHeldItem } from '../../app/renderer/engine/items.mjs';
-import { createPokemon, maxHp, setMove, statsOf } from '../../app/renderer/engine/pokemon.mjs';
+import { maxHp, statsOf } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle } from '../../app/renderer/engine/session.mjs';
 
 const ready = await useRealGameData();
 const options = { skip: ready ? false : NEEDS_ASSETS };
 
-/** @param {string} slug @param {number} level @param {string[]} moves @param {string} [ability] */
-function make(slug, level, moves = [], ability) {
-  const pokemon = createPokemon(new Rng(1), /** @type {number} */ (speciesIdBySlug(slug)), level, { ivFloor: 31 });
-  pokemon.nature = 'hardy';
-  pokemon.heldItem = null;
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  if (ability) pokemon.ability = ability;
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const make = (slug, level, moves = [], ability = null) => settled(slug, level, moves, { ability });
 
 /** @param {any} player @param {any} foe @param {Record<string, any>} [extra] */
 const fight = (player, foe, extra = {}) =>

@@ -129,7 +129,7 @@ export function sizeUp(battle, attacker, defender, usable) {
     /** And will, before it gets to move. */
     goingDown: threat >= 1 && outsped,
     /** A trainer has someone still to send out after this one. */
-    othersLeft: attacker.side === 'foe' && battle.foeQueue.some((combatant) => combatant.pokemon.hp > 0),
+    othersLeft: battle.benchOf(attacker.side).length > 0,
     myHealth: attacker.pokemon.hp / maxHp(attacker.pokemon),
     theirHealth: defender.pokemon.hp / maxHp(defender.pokemon),
     early: attacker.turnsTaken < 2,
@@ -165,7 +165,7 @@ export function expectedThreat(battle, attacker, defender) {
     damageClass: physical ? 'physical' : 'special',
   }));
   // Only a trainer remembers; the companion's own setting remembers nothing.
-  const remembered = defender.side === 'player' && battle.trainerBattle ? battle.seenMoves : [];
+  const remembered = (attacker.side === 'foe' && battle.trainerBattle) || battle.friendly ? battle.seenMoves[defender.side] : [];
   for (const slug of remembered) {
     const move = moveOf(slug);
     if (move && move.damageClass !== 'status') moves.push(asItWouldLeave(battle, defender, attacker, move));

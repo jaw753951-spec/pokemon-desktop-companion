@@ -164,8 +164,15 @@ function fluctuating(n) {
  * @param {number} experience
  */
 export function levelForExperience(growthRate, experience) {
+  // Halving rather than climbing: a battle asks this several times a turn, and
+  // the box once for every Pokémon in it.
   let level = 1;
-  while (level < 100 && experience >= experienceForLevel(growthRate, level + 1)) level++;
+  let above = 101;
+  while (above - level > 1) {
+    const middle = (level + above) >> 1;
+    if (experience >= experienceForLevel(growthRate, middle)) level = middle;
+    else above = middle;
+  }
   return level;
 }
 

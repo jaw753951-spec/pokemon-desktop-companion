@@ -63,7 +63,6 @@ export class App {
     /** @type {any} */
     this.session = null;
 
-    this.lastFrame = 0;
     this.toastTimer = 0;
     /** Whether anything was drawn on the canvas last frame, so it needs clearing. */
     this.canvasUsed = true;

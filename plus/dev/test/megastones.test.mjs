@@ -10,12 +10,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
-import { gameData, moveOf, speciesIdBySlug } from '../../app/renderer/core/data.mjs';
+import { gameData, moveOf } from '../../app/renderer/core/data.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { evolveToLevel, stoneMegaForms } from '../../app/renderer/engine/encounter.mjs';
 import { failsBeforeUse, variablePower } from '../../app/renderer/engine/moveeffects.mjs';
-import { createPokemon, maxHp, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { maxHp } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle, Session } from '../../app/renderer/engine/session.mjs';
 import { leaderParty, MEGA_LEADER_BADGES } from '../../app/renderer/scenes/fieldevents.mjs';
 import { buildParty } from '../../app/renderer/scenes/league.mjs';
@@ -29,17 +30,7 @@ const STONE = 'charizardite-x';
 const leagues = JSON.parse(readFileSync(new URL('../../data/authored/leagues.json', import.meta.url), 'utf8')).leagues;
 const leaders = JSON.parse(readFileSync(new URL('../../data/authored/leaders.json', import.meta.url), 'utf8')).leaders;
 
-/** @param {string} slug @param {string[]} moves @param {string|null} [heldItem] @param {string} [ability] */
-function make(slug, moves, heldItem = null, ability = 'no-ability') {
-  const pokemon = createPokemon(new Rng(1), /** @type {number} */ (speciesIdBySlug(slug)), 60, { ivFloor: 31, shiny: false });
-  pokemon.nature = 'hardy';
-  pokemon.moves = [];
-  moves.forEach((move, index) => setMove(pokemon, index, move));
-  pokemon.heldItem = heldItem;
-  pokemon.ability = ability;
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const make = (slug, moves, item = null, ability = 'no-ability') => settled(slug, 60, moves, { item, ability });
 
 /** One turn of the player's only move at a foe that does nothing but stand there. */
 function turn(player, foe) {

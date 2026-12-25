@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { gameData, moveOf } from '../../app/renderer/core/data.mjs';
-import { abilityInert, abilityWorks, hasSecondary } from '../../app/renderer/engine/abilities.mjs';
+import { ABILITIES, hasSecondary } from '../../app/renderer/engine/abilities.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { createPokemon, maxHp, setMove } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle } from '../../app/renderer/engine/session.mjs';
@@ -335,15 +335,15 @@ test('a Take Heart has the fifteen PP Scarlet and Violet give it', options, () =
   assert.equal(moveOf('take-heart').pp, 15);
 });
 
-test('the abilities that wait on a party or on Terastallization say so', options, () => {
-  for (const slug of ['tera-shell', 'teraform-zero']) {
-    assert.ok(abilityWorks(slug) && abilityInert(slug), slug);
+test('every ability is known, and the ones a single battle never lets act say so', options, () => {
+  for (const slug of ['plus', 'healer', 'telepathy', 'stalwart', 'commander', 'tera-shell', 'teraform-zero']) {
+    assert.ok(ABILITIES[slug]?.inert, slug);
   }
   // Illusion borrows a disguise from the party, and Zero to Hero turns a
   // Palafin that switched out into its Hero Form: both are played out now.
-  for (const slug of ['illusion', 'zero-to-hero']) {
-    assert.ok(abilityWorks(slug) && !abilityInert(slug), slug);
+  for (const slug of ['illusion', 'zero-to-hero', 'intimidate']) {
+    assert.ok(ABILITIES[slug] && !ABILITIES[slug].inert, slug);
   }
-  // And every ability in the data is one the engine knows.
-  for (const slug of Object.keys(gameData().abilities)) assert.ok(abilityWorks(slug), slug);
+  // The engine knows every ability in the data, and no other.
+  assert.deepEqual(Object.keys(ABILITIES).sort(), Object.keys(gameData().abilities).sort());
 });

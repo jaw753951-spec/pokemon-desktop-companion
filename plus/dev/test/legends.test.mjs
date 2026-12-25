@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
-import { gameData, itemOf, moveOf, speciesIdBySlug } from '../../app/renderer/core/data.mjs';
+import { gameData, itemOf, moveOf } from '../../app/renderer/core/data.mjs';
 import { abilityName } from '../../app/renderer/engine/abilities.mjs';
 import { Battle, choosePolicyMove } from '../../app/renderer/engine/battle.mjs';
 import { WEATHER } from '../../app/renderer/engine/field.mjs';
@@ -27,7 +28,7 @@ import {
   SIGNATURE_FIND_CHANCES,
   useItem,
 } from '../../app/renderer/engine/items.mjs';
-import { availableMoves, createPokemon, defaultMoves, gainFromDefeat, levelOf, maxHp, noteLearnedMoves, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { availableMoves, defaultMoves, gainFromDefeat, levelOf, maxHp, noteLearnedMoves } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle, Session } from '../../app/renderer/engine/session.mjs';
 import { priceOf } from '../../app/renderer/engine/shop.mjs';
 import { roadFind } from '../../app/renderer/scenes/fieldevents.mjs';
@@ -35,18 +36,7 @@ import { roadFind } from '../../app/renderer/scenes/fieldevents.mjs';
 const ready = await useRealGameData();
 const options = { skip: ready ? false : NEEDS_ASSETS };
 
-/** @param {string} slug @param {number} [level] @param {string[]} [moves] */
-function make(slug, level = 60, moves = []) {
-  const pokemon = createPokemon(new Rng(1), /** @type {number} */ (speciesIdBySlug(slug)), level, { ivFloor: 31 });
-  pokemon.heldItem = null;
-  settleForme(pokemon);
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const make = (slug, level = 60, moves = []) => settled(slug, level, moves);
 
 /** @param {any} player @param {Record<string, any>} [extra] */
 function fight(player, extra = {}) {

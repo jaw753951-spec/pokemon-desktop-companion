@@ -60,7 +60,7 @@ export const WINDOW_SLOT = slot;
 export const TEST_PROFILE = slot === 2;
 
 /** Per-user state: settings and save slots. Never inside the app bundle. */
-export const USER_DIR = app.getPath('userData');
+const USER_DIR = app.getPath('userData');
 export const LEGACY_SAVE_DIR = join(USER_DIR, 'saves');
 export const SAVE_DIR = join(USER_DIR, 'saves-plus-2');
 export const SETTINGS_FILE = join(USER_DIR, 'settings.json');
