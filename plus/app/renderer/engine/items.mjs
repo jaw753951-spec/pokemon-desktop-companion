@@ -1325,8 +1325,9 @@ function emptyMove(pokemon) {
 }
 
 /**
- * How often an item find is a legendary's own item, while that legendary is
- * the one travelling and does not have it yet.
+ * How often an item find is a species' own item — a Blue Orb, a Mega Stone, a
+ * Light Ball — while that species is the one travelling and does not have it
+ * yet.
  *
  * A Blue Orb is no use to a Pikachu, and a bag that filled up with seventeen
  * memories and four drives for Pokémon the player never met would be clutter.
@@ -1456,7 +1457,7 @@ export function isEverydayMedicine(slug) {
  * How often a find is a TM, a ball or a potion at all is the pool's, as it
  * was.
  *
- * Only those lean. The Pokémon Center hands out potions by the dozen, so a
+ * Only those lean. The first run's Pokémon Centers hand out potions by the dozen, so a
  * find leaning across the whole medicine pocket gave up its potions to the
  * vitamins and mints, held one or none apiece as the cures are; kept to the
  * medicine a battle uses, what the potions give up goes to the cures and the

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
-import { gameData, moveOf, speciesIdBySlug } from '../../app/renderer/core/data.mjs';
+import { gameData, itemOf, moveOf, speciesIdBySlug } from '../../app/renderer/core/data.mjs';
 import { abilityName } from '../../app/renderer/engine/abilities.mjs';
 import { Battle, choosePolicyMove } from '../../app/renderer/engine/battle.mjs';
 import { WEATHER } from '../../app/renderer/engine/field.mjs';
@@ -22,12 +22,14 @@ import {
 import {
   COLLECTION_FIND_CHANCE,
   itemActions,
+  itemSuits,
   signatureFind,
   SIGNATURE_FIND_CHANCES,
   useItem,
 } from '../../app/renderer/engine/items.mjs';
 import { availableMoves, createPokemon, defaultMoves, gainFromDefeat, levelOf, maxHp, noteLearnedMoves, setMove } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle, Session } from '../../app/renderer/engine/session.mjs';
+import { priceOf } from '../../app/renderer/engine/shop.mjs';
 import { roadFind } from '../../app/renderer/scenes/fieldevents.mjs';
 
 const ready = await useRealGameData();
@@ -251,6 +253,31 @@ test("a legendary's own item is found only while it is the one travelling", opti
   assert.equal(signatureFind(fakeSession({ 'blue-orb': 1 }, kyogre)), null, 'not twice');
   assert.equal(signatureFind(fakeSession({}, make('tauros'))), null, 'nothing for a Tauros');
   assert.equal(signatureFind(fakeSession({}, make('gimmighoul'))), 'gimmighoul-coin', 'a coin for a Gimmighoul');
+
+  // The tools only one line can use are its own to find, and nobody else's.
+  for (const [slug, tools] of /** @type {Array<[string, string[]]>} */ ([
+    ['pikachu', ['light-ball']], ['cubone', ['thick-club']], ['marowak', ['thick-club']], ['marowak-alola', ['thick-club']],
+    ['farfetchd', ['stick']], ['farfetchd-galar', ['stick']], ['sirfetchd', ['stick']], ['chansey', ['lucky-punch']],
+    ['ditto', ['metal-powder', 'quick-powder']], ['latias', ['soul-dew']], ['latios', ['soul-dew']],
+    ['dialga', ['adamant-orb']], ['palkia', ['lustrous-orb']],
+  ])) {
+    const pokemon = make(slug, 100);
+    const found = [];
+    /** @type {Record<string, number>} */
+    const bag = {};
+    for (let item = signatureFind(fakeSession(bag, pokemon)); item; item = signatureFind(fakeSession(bag, pokemon))) {
+      bag[item] = 1;
+      found.push(item);
+    }
+    for (const tool of tools) {
+      assert.ok(found.includes(tool), `${slug} finds ${tool}`);
+      assert.ok(itemSuits(itemOf(tool).held, pokemon), `${tool} works for ${slug}`);
+    }
+  }
+  // Whatever else names the species it works for is one of these, or sold.
+  for (const [slug, item] of Object.entries(gameData().items)) {
+    if (item.held?.species?.length) assert.ok(signatureItems().has(slug) || priceOf(slug) !== null, `${slug} can be had`);
+  }
 
   // None of them is in the ordinary finds.
   const tiers = new Set(

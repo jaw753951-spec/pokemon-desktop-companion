@@ -11,14 +11,16 @@
  * |-----------|--------------------------------------------------------------|
  * | `hp`      | health at a quarter or less, once the bag's top-up has run    |
  * | `pp`      | every attacking move out of PP, or a quarter of all PP left   |
- * | `potions` | not one medicine in the bag that restores HP                  |
- * | `balls`   | not one Poké Ball of any kind in the bag                      |
+ * | `potions` | not one medicine in the bag that restores HP, on the first run |
+ * | `balls`   | not one Poké Ball of any kind in the bag, on the first run    |
  *
  * Each shortage calls **one** rest stop. It is remembered as answered until it
  * clears — health back up, a potion in the bag again — so a companion that
  * stays out of balls is not marched to a Center every minute; it takes the
  * shortage ending and coming back to call another. The visit itself clears all
- * four, since it heals, restores PP and hands out potions and balls.
+ * four, since it heals, restores PP and hands out potions and balls — until the
+ * save has a champion. From then on a Center only heals, so an empty bag calls
+ * none: there would be nothing there to fill it with.
  */
 import { moveOf } from '../core/data.mjs';
 import { maxHp, maxPp } from './pokemon.mjs';
@@ -45,6 +47,9 @@ export function shortages(session) {
 
   if (pokemon.hp <= maxHp(pokemon) * REST_HP) short.push('hp');
   if (lowOnPp(pokemon)) short.push('pp');
+
+  // A Center hands these out on the first run alone (see `restAtCenter`).
+  if (!session.firstRun) return short;
 
   const potions = session.pocket('medicine').some(({ item }) => item?.use?.hp !== undefined);
   if (!potions) short.push('potions');

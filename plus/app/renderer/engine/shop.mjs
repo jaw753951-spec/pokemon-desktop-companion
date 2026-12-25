@@ -7,16 +7,16 @@
  *
  * PokeAPI's item records carry no prices any more, so the prices here are the
  * main series' own where the games sell the thing — Scarlet and Violet's,
- * mostly — and set by the same scale where they never did: a held item at
- * the price of the battle items it stands beside. Evolution items and TMs
+ * mostly — and set by the same scale where they never did: a held item by
+ * how often its effect comes up and how much it does. Evolution items and TMs
  * cost well above the games' prices, a TM more the harder its move hits:
  * each is something kept for good, and cheap ones emptied the road of
- * anything worth finding. The legendaries' own items are not for sale; a find is the only way
- * to them. The Master Ball is, at 100,000 — the price of an Ability Patch, and
- * of a hundred trainers' worth of prize money early on, so a sure catch is
- * something saved up for rather than stocked by the dozen. The Mega Ring is
- * the one key item on the shelf, at the same 100,000, and it sits in the
- * shop's misc pocket since the shop has no key pocket of its own.
+ * anything worth finding. One species' own items are not for sale — the
+ * legendaries', and a Pikachu's Light Ball alike: a find while that species is
+ * travelling is the only way to them. Neither is the Master Ball, which is a
+ * find or a Champion's prize. The Mega Ring
+ * is the one key item on the shelf, at 100,000, and it sits in the shop's misc
+ * pocket since the shop has no key pocket of its own.
  */
 import { gameData, itemOf, moveOf } from '../core/data.mjs';
 import { evolvesSomething } from './bagorder.mjs';
@@ -43,6 +43,25 @@ export const PRIZE_PER_LEVEL = { trainer: 40, leader: 100, league: 200 };
  */
 const LOSS_PER_LEVEL = [8, 16, 24, 36, 48, 64, 80, 100, 120];
 
+/**
+ * What the held items cost that were all the one price: the kind's own (see
+ * `CATEGORY_PRICES`) buys an effect that wants a move, a weather or an Ability
+ * to go with it, and these are the ones worth less than that or more.
+ */
+const HELD_PRICES = Object.fromEntries(/** @type {Array<[number, string[]]>} */ ([
+  // Waits on one type of hit, a terrain, or something the foe seldom does.
+  [4000, [
+    'absorb-bulb', 'cell-battery', 'luminous-moss', 'snowball', 'adrenaline-orb', 'electric-seed', 'grassy-seed',
+    'misty-seed', 'psychic-seed', 'room-service', 'float-stone', 'destiny-knot', 'mental-herb', 'utility-umbrella',
+  ]],
+  // A type's own power, as a Charcoal is.
+  [5000, ['fairy-feather']],
+  // Does a little in any battle.
+  [10000, ['scope-lens', 'razor-claw', 'kings-rock', 'razor-fang', 'quick-claw', 'wide-lens', 'bright-powder', 'clear-amulet']],
+  // Does a good deal in most.
+  [15000, ['expert-belt', 'shell-bell', 'black-sludge', 'weakness-policy', 'focus-sash']],
+]).flatMap(([price, slugs]) => slugs.map((slug) => [slug, price])));
+
 /** Prices the games set, by item. */
 const PRICES = {
   potion: 200, 'super-potion': 700, 'hyper-potion': 1500, 'max-potion': 2500, 'full-restore': 3000,
@@ -56,15 +75,37 @@ const PRICES = {
     [`${stat}-wing`, 1000],
   ])),
   'fresh-start-mochi': 10000,
+  // The bigger the candy, the more experience for the money: 100, 800, 3,000,
+  // 10,000 and 30,000 of it. Against a Rare Candy's one level, an L is worth
+  // the same in the high fifties and an XL around seventy.
+  'exp-candy-xs': 1000, 'exp-candy-s': 4000, 'exp-candy-m': 10000, 'exp-candy-l': 20000, 'exp-candy-xl': 40000,
+  // The one mint that leaves every stat alone.
+  'serious-mint': 10000,
   'rare-candy': 20000, 'pp-up': 10000, 'pp-max': 30000, 'ability-capsule': 50000, 'ability-patch': 100000,
   'poke-ball': 200, 'great-ball': 600, 'ultra-ball': 800, 'premier-ball': 200,
-  'net-ball': 1000, 'dive-ball': 1000, 'nest-ball': 1000, 'repeat-ball': 1000, 'timer-ball': 1000,
-  'luxury-ball': 3000, 'dusk-ball': 1000, 'heal-ball': 300, 'quick-ball': 1000,
-  'beast-ball': 3000, 'master-ball': 100000,
-  'lure-ball': 3000, 'level-ball': 3000, 'moon-ball': 3000, 'heavy-ball': 3000, 'fast-ball': 3000,
-  'friend-ball': 3000, 'love-ball': 3000,
+  // A Quick Ball's condition is met on every first throw, and a Timer Ball's
+  // on every last; the rest wait on the place, the hour or the target.
+  'net-ball': 1000, 'dive-ball': 1000, 'nest-ball': 1000, 'repeat-ball': 1000, 'timer-ball': 1500,
+  'luxury-ball': 3000, 'dusk-ball': 1000, 'heal-ball': 300, 'quick-ball': 2000,
+  'beast-ball': 3000,
+  // Out-levelling the target is common; a Moon Stone's line, or the same
+  // species of the other gender, is not.
+  'lure-ball': 3000, 'level-ball': 4000, 'moon-ball': 2500, 'heavy-ball': 3000, 'fast-ball': 3000,
+  'friend-ball': 3000, 'love-ball': 2500,
+  // A berry for one condition, one for any, and one for a share of the HP.
+  'oran-berry': 300, 'cheri-berry': 300, 'chesto-berry': 300, 'pecha-berry': 300, 'rawst-berry': 300,
+  'aspear-berry': 300, 'persim-berry': 300, 'sitrus-berry': 1000, 'lum-berry': 1000, 'leppa-berry': 1500,
+  // Two and a half times the catch rate, and one and a half.
+  'golden-razz-berry': 3000, 'silver-razz-berry': 1000,
+  // Two stages of a stat against one, and one accurate move.
+  'starf-berry': 5000, 'micle-berry': 1500, 'jaboca-berry': 2000, 'rowap-berry': 2000,
+  // Doubling the point or two a defeat gives is less than eight on top.
+  'macho-brace': 3000,
+  // Only a drawback, short of a move or an Ability that turns it round.
+  'iron-ball': 2000, 'lagging-tail': 2000, 'sticky-barb': 2000,
+  ...HELD_PRICES,
   'choice-band': 20000, 'choice-specs': 20000, 'choice-scarf': 20000, 'life-orb': 20000,
-  leftovers: 20000, 'focus-sash': 10000, 'assault-vest': 20000, eviolite: 20000, 'rocky-helmet': 20000,
+  leftovers: 20000, 'assault-vest': 20000, eviolite: 20000, 'rocky-helmet': 20000,
   'lucky-egg': 30000, 'exp-share': 30000, 'soothe-bell': 10000, everstone: 3000,
 };
 
@@ -76,7 +117,6 @@ const CATEGORY_PRICES = {
   'catching-bonus': 1500, other: 3000,
   'held-items': 8000, choice: 20000,
   'type-enhancement': 5000, 'bad-held-items': 5000, 'effort-training': 6000, training: 10000,
-  'species-specific': 5000,
 };
 
 /**
@@ -92,6 +132,9 @@ const NOT_SOLD_CATEGORIES = new Set([
   'tm-materials', 'picnic', 'loot', 'collectibles', 'memories', 'plates',
 ]);
 
+/** The one ball that never misses, had only by finding it or winning it. */
+const NOT_SOLD = new Set(['master-ball']);
+
 /** Key items the shop sells after all, at these prices. */
 const SOLD_KEY_ITEMS = { 'mega-ring': 100000 };
 
@@ -106,7 +149,7 @@ export function shopPocketOf(slug, item) {
   return slug in SOLD_KEY_ITEMS ? 'misc' : item?.pocket;
 }
 
-/** Built once: the items a legendary's shape is keyed to. */
+/** Built once: the items that are one species' own. */
 let unique = /** @type {Set<string>|null} */ (null);
 
 /**
@@ -118,7 +161,7 @@ let unique = /** @type {Set<string>|null} */ (null);
 export function priceOf(slug) {
   const item = itemOf(slug);
   if (item && slug in SOLD_KEY_ITEMS) return SOLD_KEY_ITEMS[/** @type {keyof typeof SOLD_KEY_ITEMS} */ (slug)];
-  if (!item || item.works === false || NOT_SOLD_CATEGORIES.has(item.category)) return null;
+  if (!item || item.works === false || NOT_SOLD.has(slug) || NOT_SOLD_CATEGORIES.has(item.category)) return null;
   unique ??= new Set(signatureItems().keys());
   if (unique.has(slug)) return null;
   if (item.pocket === 'machines') return machinePrice(item.move);

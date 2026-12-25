@@ -565,14 +565,14 @@ function startBall(session, spawnAt) {
  * @type {Array<{upTo: number, min: number, max: number}>} cheapest first
  */
 export const FOUND_BALLS = [
-  { upTo: 1000, min: 3, max: 5 },
+  { upTo: 2000, min: 3, max: 5 },
   { upTo: 10000, min: 2, max: 3 },
   { upTo: Infinity, min: 1, max: 1 },
 ];
 
 /**
  * How many of a status cure or a PP restorer one find on the road is. The
- * Pokémon Center stocks the potions; these come from the road alone, and one
+ * Pokémon Center stocks the first run's potions; these come from the road alone, and one
  * at a time the bag was out of them most of the first journey.
  */
 export const FOUND_REMEDIES = { min: 2, max: 3 };
@@ -636,7 +636,8 @@ function firstRunSupply(session, count) {
 }
 
 /**
- * How many potions a rest stop hands over, and which one.
+ * How many potions a rest stop hands over, and which one, on the save's first
+ * run. After a champion a Center only heals (see `restAtCenter`).
  *
  * A stop that only heals is worth nothing to a companion already at full
  * health, and the healing items the bag can throw have to come from somewhere.
@@ -894,14 +895,17 @@ function startHeal(session, spawnAt) {
 }
 
 /**
- * What a Pokémon Center does for the companion: everything restored, and the
- * bag stocked with the potions and balls its level has use for.
+ * What a Pokémon Center does for the companion: everything restored, and on
+ * the save's first run the bag stocked with the potions and balls its level
+ * has use for. Once there is a champion there is money to buy them with, and
+ * the potions went on piling up by the hundred; a visit is then the rest alone.
  *
  * @param {import('../engine/session.mjs').Session} session
- * @returns {{potions: {item: string, count: number}, balls: {item: string, count: number}}} what was handed over
+ * @returns {Array<{item: string, count: number}>} what was handed over
  */
 export function restAtCenter(session) {
   session.heal();
+  if (!session.firstRun) return [];
 
   const level = levelOf(session.active);
   const supply = SUPPLIES.find((entry) => level < entry.level) ?? SUPPLIES[SUPPLIES.length - 1];
@@ -911,25 +915,18 @@ export function restAtCenter(session) {
   const balls = ballSupply(session.rng, level);
   balls.count = firstRunSupply(session, balls.count);
   session.addItem(balls.item, balls.count);
-  return { potions, balls };
+  return [potions, balls];
 }
 
-/** What the visit is for: everything restored, and the bag stocked. */
+/** What the visit is for: everything restored, and the first run's bag stocked. */
 function restAndResupply(session, app) {
-  const { potions, balls } = restAtCenter(session);
+  const supplies = restAtCenter(session);
 
   app.audio.playJingle(gameData().bgm.cues.heal ?? null);
   app.toast(
     [
       t('event.healed'),
-      t('event.supplied', {
-        name: localized(itemOf(potions.item)?.name, potions.item),
-        count: potions.count,
-      }),
-      t('event.supplied', {
-        name: localized(itemOf(balls.item)?.name, balls.item),
-        count: balls.count,
-      }),
+      ...supplies.map(({ item, count }) => t('event.supplied', { name: localized(itemOf(item)?.name, item), count })),
     ].join('\n'),
     3600,
   );

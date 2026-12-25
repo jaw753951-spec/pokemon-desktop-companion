@@ -32,8 +32,11 @@ import {
   gatherBob,
   keepInSight,
   lookClock,
+  restAtCenter,
 } from '../../app/renderer/scenes/fieldevents.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
+import { createPokemon, maxHp } from '../../app/renderer/engine/pokemon.mjs';
+import { Session } from '../../app/renderer/engine/session.mjs';
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
 
 test('the walk cycle is driven by distance, not by the clock', () => {
@@ -437,6 +440,23 @@ test('a ball found on the road is a handful, a dear one a couple, a Master Ball 
     assert.deepEqual(range(slug), [FOUND_REMEDIES.min, FOUND_REMEDIES.max], `${slug} comes by the handful`);
   }
   assert.deepEqual(range('protein'), [1, 1], 'a vitamin one at a time');
+});
+
+test('a Center stocks the bag on the first run, and only heals after a champion', async (t) => {
+  if (!(await useRealGameData())) return t.skip(NEEDS_ASSETS);
+  const visit = (/** @type {number[]} */ champions) => {
+    const active = createPokemon(new Rng(2), 6, 40, { ivFloor: 31 });
+    active.hp = 1;
+    const session = new Session({ slot: 0, save: /** @type {any} */ ({ seed: 1, party: { active, box: [] }, dex: { champions } }) });
+    const before = session.countOf('hyper-potion') + session.countOf('ultra-ball');
+    const given = restAtCenter(session);
+    assert.equal(session.active.hp, maxHp(session.active), 'healed either way');
+    return { given, more: session.countOf('hyper-potion') + session.countOf('ultra-ball') - before };
+  };
+  const first = visit([]);
+  assert.deepEqual(first.given.map(({ item }) => item), ['hyper-potion', 'ultra-ball']);
+  assert.ok(first.more > 18);
+  assert.deepEqual(visit([25]), { given: [], more: 0 });
 });
 
 test('the first run finds more of the supplies, and the rest as usual', async (t) => {

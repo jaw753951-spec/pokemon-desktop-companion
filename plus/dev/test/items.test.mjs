@@ -163,12 +163,14 @@ test('a TR is found on the road only when it teaches what no TM does', () => {
 
 test("a species' own tool the shop sells is found on the road, whoever is travelling", () => {
   const tiers = assignRarityTiers({
+    'deep-sea-tooth': item({ pocket: 'misc', category: 'species-specific' }),
     'light-ball': item({ pocket: 'misc', category: 'species-specific' }),
     unsold: item({ pocket: 'misc', category: 'species-specific' }),
     fine: item({ pocket: 'misc' }),
-  }, {}, new Map([['light-ball', 5000]]));
+  }, {}, new Map([['deep-sea-tooth', 10000], ['light-ball', 5000]]));
   const all = Object.values(tiers).flat();
-  assert.ok(all.includes('light-ball'), 'the shop sells it to anyone');
+  assert.ok(all.includes('deep-sea-tooth'), 'the shop sells it to anyone');
+  assert.ok(!all.includes('light-ball'), 'one only its own species finds stays out, whatever its price');
   assert.ok(!all.includes('unsold'), 'one the shop does not sell stays out');
 });
 

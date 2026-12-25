@@ -286,6 +286,26 @@ export const FORME_MOVE_RULES = new Map([
 export const FORME_MOVES = new Map([...FORME_MOVE_RULES.values()].flatMap((rule) => Object.entries(rule.moves)));
 
 /**
+ * The items that do something in one line's hands and nothing in any other's,
+ * with whose they are; a regional form is as good a holder as the first. A
+ * Deep Sea Tooth is not among them: a Clamperl evolves by it, and evolution
+ * items are sold and found by anyone.
+ *
+ * @type {Array<[string, string[]]>}
+ */
+const OWN_TOOLS = [
+  ['light-ball', ['pikachu']],
+  ['thick-club', ['cubone', 'marowak', 'marowak-alola']],
+  ['stick', ['farfetchd', 'farfetchd-galar', 'sirfetchd']],
+  ['lucky-punch', ['chansey']],
+  ['metal-powder', ['ditto']],
+  ['quick-powder', ['ditto']],
+  ['soul-dew', ['latias', 'latios']],
+  ['adamant-orb', ['dialga']],
+  ['lustrous-orb', ['palkia']],
+];
+
+/**
  * Every item that exists for one species' sake, with the species it is for —
  * which is what the finds hand out only while one of them is the Pokémon
  * travelling. The plates are among them: the finds never handed them out,
@@ -306,6 +326,7 @@ export function signatureItems(speciesTable = hasGameData() ? gameData().species
   for (const [item, bySpecies] of [...USE_FORMES, ...SET_FORMES]) {
     for (const species of bySpecies.keys()) add(item, species);
   }
+  for (const [item, holders] of OWN_TOOLS) for (const species of holders) add(item, species);
   // A Mega Stone is for the one species whose Mega form it opens.
   for (const species of Object.values(speciesTable ?? {})) {
     for (const form of species?.forms ?? []) if (form.megaStone) add(form.megaStone, species.slug);

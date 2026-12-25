@@ -727,8 +727,13 @@ test('the shop sells all but the unique, prices a trainer\'s prize, and a kept i
   assert.equal(session.money, 3000, 'a journey starts with the games\' 3,000');
 
   assert.equal(priceOf('potion'), 200);
-  assert.equal(priceOf('master-ball'), 100000, 'a Master Ball is sold, dearly');
+  assert.equal(priceOf('master-ball'), null, 'a Master Ball is not sold');
   assert.equal(priceOf('red-orb'), null, 'a legendary\'s own item is not sold');
+  for (const slug of ['light-ball', 'thick-club', 'stick', 'lucky-punch', 'metal-powder', 'quick-powder', 'soul-dew', 'adamant-orb', 'lustrous-orb']) {
+    assert.equal(priceOf(slug), null, `${slug} is one species' own`);
+    assert.equal(buy(session, slug), 'unsold');
+  }
+  assert.equal(priceOf('deep-sea-tooth'), 10000, 'a Clamperl evolves by it');
   assert.ok(shopStock().length > 300);
 
   // A potion is bought by the dozen; a Leftovers once.
@@ -785,6 +790,32 @@ test('the shop sells all but the unique, prices a trainer\'s prize, and a kept i
   assert.equal(prizeFor([fixed(1, 8), fixed(1, 12)], 'trainer'), 480);
   session.money = 10000;
   assert.equal(lossFor(session), 8 * 20);
+});
+
+test('what does more costs more', options, async () => {
+  const { priceOf } = await import('../../app/renderer/engine/shop.mjs');
+  const rising = (/** @type {string[]} */ ...slugs) => {
+    const prices = slugs.map((slug) => priceOf(slug) ?? 0);
+    for (let at = 1; at < prices.length; at++) assert.ok(prices[at] > prices[at - 1], `${slugs[at]} over ${slugs[at - 1]}: ${prices}`);
+  };
+  rising('exp-candy-xs', 'exp-candy-s', 'exp-candy-m', 'exp-candy-l', 'exp-candy-xl');
+  rising('poke-ball', 'great-ball', 'ultra-ball', 'dusk-ball', 'timer-ball', 'quick-ball');
+  rising('moon-ball', 'heavy-ball', 'level-ball');
+  rising('oran-berry', 'sitrus-berry');
+  rising('cheri-berry', 'lum-berry');
+  rising('silver-razz-berry', 'golden-razz-berry');
+  rising('micle-berry', 'liechi-berry', 'starf-berry');
+  rising('macho-brace', 'power-weight');
+  rising('serious-mint', 'adamant-mint');
+  rising('absorb-bulb', 'muscle-band', 'scope-lens', 'expert-belt', 'life-orb');
+  // The same effect under two names is the same price.
+  assert.equal(priceOf('fairy-feather'), priceOf('charcoal'));
+  assert.equal(priceOf('razor-claw'), priceOf('scope-lens'));
+
+  // A bigger candy is the better bargain, and never the other way round.
+  const { itemOf } = await import('../../app/renderer/core/data.mjs');
+  const rates = ['xs', 's', 'm', 'l', 'xl'].map((size) => (priceOf(`exp-candy-${size}`) ?? 0) / itemOf(`exp-candy-${size}`).use.experience);
+  assert.deepEqual(rates, [...rates].sort((a, b) => b - a));
 });
 
 test('an empty hand is restocked from the player\'s three ranks, and from nothing else', options, async () => {
