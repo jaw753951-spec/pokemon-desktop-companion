@@ -81,6 +81,14 @@ window.__gameSound = async ({ audio, length, fadeOut = 0.7 }) => {
     moments.get(when).push(action);
   }
 
+  /** How loud the first seconds of a recording are. */
+  function loudness(tape) {
+    const data = tape.getChannelData(0).subarray(0, Math.round(tape.sampleRate * 8));
+    let sum = 0;
+    for (const value of data) sum += value * value;
+    return Math.sqrt(sum / data.length) || 1;
+  }
+
   let playing = null;
   let cueEnds = -1;
   let cueName = null;
@@ -111,6 +119,9 @@ window.__gameSound = async ({ audio, length, fadeOut = 0.7 }) => {
       source.loopStart = song.duration;
       source.loopEnd = song.duration + loopOf(song).length;
       const level = context.createGain();
+      // As loud as another song and no louder, when the film asks for that.
+      const like = entry.args[1]?.match ? await songOf(entry.args[1].match) : null;
+      if (like?.tape) level.gain.value = Math.min(1, (0.8 * loudness(like.tape)) / loudness(tape)); // brass sounds louder than it measures
       source.connect(level);
       level.connect(engine.tapeGain);
       // One asked for under a cue starts when the cue is over, from its beginning.
@@ -151,6 +162,9 @@ window.__gameSound = async ({ audio, length, fadeOut = 0.7 }) => {
       if (!engine.buffers.has(path)) engine.buffers.set(path, loadAudioBuffer(/** @type {any} */ (context), path));
       await engine.buffers.get(path).catch(() => null);
       at(entry.t, () => engine.playCry(entry.args[0]));
+    } else if (entry.method === 'playEffect') {
+      await engine.preloadEffect(entry.args[0]).catch(() => null);
+      at(entry.t, () => engine.playEffect(entry.args[0], entry.args[1]));
     } else if (entry.method === 'blip') {
       at(entry.t, () => engine.blip(entry.args[0]));
     }

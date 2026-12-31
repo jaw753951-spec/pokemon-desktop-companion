@@ -6,7 +6,7 @@
  *     [--upright] [--no-captions] [--sound-only] [--music mus_route119]
  *     [--cut encounter [--seed 7] [--dry]]
  *     [--cut moment --plan catch|shiny|evolve|gym|road [--seed 3] [--desktop] [--companion 390] [--swap-move sleep-powder:sludge-bomb] [--dry]]
- *     [--cut episode [--journey trailer/journey] [--starter Squirtle] [--catch 263,25] [--order berry,ball,battle,berry] [--whole-fights] [--no-foe-berries] [--teach] [--leave-out 3] [--foe 2:37] [--events 6] [--budget 42] [--dry [--advance]]]
+ *     [--cut episode [--journey trailer/journey] [--starter Squirtle] [--catch 263,25] [--order berry,ball,battle,berry] [--whole-fights] [--no-foe-berries] [--teach] [--leave-out 3] [--end-after 2] [--foe 2:37] [--events 6] [--budget 42] [--dry [--advance]]]
  *
  * Boots the game's own main-process modules (as the screenshot harness does)
  * into a hidden 1920x1080 window, hands the page to `director.js`, and
@@ -27,7 +27,7 @@
  */
 import { app, BrowserWindow, screen } from 'electron';
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { readdir, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +37,7 @@ const ROOT = join(HERE, '..', '..', '..');
 
 const userData = await mkdtemp(join(tmpdir(), 'pdc-trailer-'));
 app.setPath('userData', userData);
+for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, (error) => { console.error('FAILED', error); app.exit(1); });
 
 const args = process.argv.slice(2);
 const option = (flag, fallback) => {
@@ -170,7 +171,15 @@ async function film(run, window, video) {
   const wallpaperFile = await readFile(option('--wallpaper', 'C:/Windows/Web/Wallpaper/Windows/img0.jpg')).catch(() => null);
   const wallpaper = wallpaperFile ? `data:image/jpeg;base64,${wallpaperFile.toString('base64')}` : 'none';
   const icon = `data:image/png;base64,${(await readFile(join(ROOT, 'dev', 'build', 'icon.png'))).toString('base64')}`;
-  const shots = await run(`window.__trailer.setup(${JSON.stringify({ wallpaper, icon, upright: UPRIGHT, captions: !BARE, cut: SHORT ?? 'trailer', seed: SEED, plan: PLAN, intro: DESKTOP, companion: Number(option('--companion', '0')) || null, level: Number(option('--level', '0')) || null, wild: Number(option('--wild', '0')) || null, moves: option('--moves', '').split(',').filter(Boolean), wildMoves: option('--wild-moves', '').split(',').filter(Boolean), wholeFights: args.includes('--whole-fights'), moveSwap: option('--swap-move', '').split(',').filter(Boolean).map((pair) => pair.split(':')), ...(JOURNEY ? { day: JOURNEY.day, resume: Boolean(JOURNEY.save), events: Number(option('--events', '6')), budget: Number(option('--budget', '42')), starter: option('--starter', 'Squirtle'), wanted: option('--catch', '').split(',').filter(Boolean).map(Number), order: option('--order', '').split(',').filter(Boolean), wholeFights: args.includes('--whole-fights'), noFoeBerries: args.includes('--no-foe-berries'), teach: args.includes('--teach'), leaveOut: option('--leave-out', '').split(',').filter(Boolean).map(Number), foeSwap: option('--foe', '').split(',').filter(Boolean).map((pair) => { const [at, species] = pair.split(':').map(Number); return { at, species }; }) } : {}) })})`);
+  // A picture for the companion to wear (`--costume santa.png`), for the cut that asks for one.
+  // And one for the top of the tree (`--topper star.png`).
+  const picture = async (file) => (file ? `data:image/png;base64,${(await readFile(file)).toString('base64')}` : null);
+  const costume = await picture(option('--costume', null));
+  const topper = await picture(option('--topper', null));
+  // And the presents left under it (`--gifts red.png,green.png`).
+  const flyer = await picture(option('--flyer', null));
+  const gifts = await Promise.all(option('--gifts', '').split(',').filter(Boolean).map(picture));
+  const shots = await run(`window.__trailer.setup(${JSON.stringify({ wallpaper, icon, costume, topper, gifts, flyer, upright: UPRIGHT, captions: !BARE, cut: SHORT ?? 'trailer', seed: SEED, plan: PLAN, intro: DESKTOP, companion: Number(option('--companion', '0')) || null, level: Number(option('--level', '0')) || null, wild: Number(option('--wild', '0')) || null, moves: option('--moves', '').split(',').filter(Boolean), wildMoves: option('--wild-moves', '').split(',').filter(Boolean), wholeFights: args.includes('--whole-fights'), moveSwap: option('--swap-move', '').split(',').filter(Boolean).map((pair) => pair.split(':')), ...(JOURNEY ? { day: JOURNEY.day, resume: Boolean(JOURNEY.save), events: Number(option('--events', '6')), budget: Number(option('--budget', '42')), starter: option('--starter', 'Squirtle'), wanted: option('--catch', '').split(',').filter(Boolean).map(Number), order: option('--order', '').split(',').filter(Boolean), wholeFights: args.includes('--whole-fights'), noFoeBerries: args.includes('--no-foe-berries'), teach: args.includes('--teach'), leaveOut: option('--leave-out', '').split(',').filter(Boolean).map(Number), endAfter: Number(option('--end-after', '0')) || null, foeSwap: option('--foe', '').split(',').filter(Boolean).map((pair) => { const [at, species] = pair.split(':').map(Number); return { at, species }; }) } : {}) })})`);
   console.log(shots.map((shot) => `${shot.name}:${shot.frames}`).join(' '));
 
   const encoder = DRY ? null : spawn(FFMPEG, [
@@ -287,6 +296,18 @@ async function mixShort(run, video, { audio: game, length, fadeOut }) {
     ? game.map((entry) => (entry.method === 'playMusic' && entry.args[0] === road ? { ...entry, args: [music] } : entry))
     : game;
   await run(`${await readFile(join(HERE, 'gamesound.js'), 'utf8')};true`);
+  // `--songs <folder>` holds songs the game does not carry, built as its own
+  // are (`bgm/` and `samples/`): the page is handed them, and asks for them
+  // where it would ask for the game's.
+  const songs = option('--songs', '');
+  if (songs) {
+    const held = {};
+    for (const kind of ['bgm', 'samples']) {
+      for (const file of await readdir(join(songs, kind))) held[`${kind}/${file}`] = await readFile(join(songs, kind, file), 'utf8');
+    }
+    await run(`{ const held = ${JSON.stringify(held)}; const ask = window.fetch.bind(window);
+      window.fetch = (from, ...rest) => { const key = Object.keys(held).find((name) => String(from?.url ?? from).endsWith('/' + name)); return key ? Promise.resolve(new Response(held[key])) : ask(from, ...rest); }; } true`);
+  }
   const wav = await run(`window.__gameSound(${JSON.stringify({ audio: log, length, fadeOut })})`);
   const audio = join(OUT_DIR, `soundtrack${CUT}.wav`);
   await writeFile(audio, Buffer.from(wav, 'base64'));

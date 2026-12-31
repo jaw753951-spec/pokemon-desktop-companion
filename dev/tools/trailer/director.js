@@ -106,7 +106,7 @@
 
   function muteAndLog() {
     const audio = app().audio;
-    for (const method of ['playCry', 'blip', 'playJingle', 'playMusic', 'playSample', 'stopMusic']) {
+    for (const method of ['playCry', 'blip', 'playJingle', 'playMusic', 'playSample', 'stopMusic', 'playEffect']) {
       audio[method] = (...args) => {
         if (method === 'playMusic') audio.wanted = args[0] ?? null;
         try { onSound?.(method, args); } catch (error) { console.error(error); }
@@ -114,7 +114,7 @@
         // click once: their blips laid together were louder than any other
         // sound (user, 2026-12-01).
         const doubled = method === 'blip' && audioLog.some((entry) => entry.t === filmTime && entry.method === 'blip');
-        if (recording && !doubled && !(hushed && method === 'playCry')) audioLog.push({ t: filmTime, method, args });
+        if (recording && !doubled && !(hushed && method === 'playCry')) audioLog.push({ t: filmTime, method, args: method === 'playEffect' ? [args[0], { volume: args[1]?.volume ?? 1, rate: args[1]?.rate ?? 1, seconds: Math.min(60, args[1]?.seconds ?? 60) }] : args });
         return Promise.resolve();
       };
     }
@@ -1657,6 +1657,14 @@
      * rest of the day rolls out as it would have (user, 2026-11-27).
      */
     leaveOut: /** @type {number[]} */ ([]),
+    /**
+     * The film's last event (`--end-after 2`): the walk out begins after it
+     * whatever the clock says, and the rest of the day goes on off camera
+     * (user, 2026-12-20: the day ends on its fight).
+     */
+    endAfter: /** @type {number | null} */ (null),
+    /** Whether the walk out is cut short, to fade before the road crosses into another area. */
+    tailShort: false,
     /** A trainer's Pokémon swapped for another species on film (`--foe 2:37`: the second, for a Vulpix), and whether it has been. */
     foeSwap: /** @type {{at: number, species: number}[]} */ ([]),
     foeSwapped: false,
@@ -1719,8 +1727,11 @@
   // A day that ends on a fight walks on a while and fades out slowly (user, 2026-11-22: 1.5 s, then 2.5 s of fade;
   // 2026-12-04: a second longer walk, 2.5 s).
   const endsOnFight = () => !journey.plan && journey.lastKind === 'battle';
-  const fadeOutSeconds = () => (endsOnFight() ? 2.5 : FADE_OUT_S);
-  const tailSeconds = () => (endsOnFight() ? 2.5 + fadeOutSeconds() : (journey.plan ? 3 : 2.5) - (journey.lastKind === 'capture' ? CATCH_TAIL_CUT_S : 0));
+  // A road about to cross after the day's last fight: a quick fade before it shuts, so the day ends
+  // where it was fought rather than in the next area (user, 2026-12-20). The crossing waits 1 s after a fight.
+  const SHORT_TAIL_S = 0.85;
+  const fadeOutSeconds = () => (journey.tailShort ? SHORT_TAIL_S : endsOnFight() ? 2.5 : FADE_OUT_S);
+  const tailSeconds = () => (journey.tailShort ? SHORT_TAIL_S : endsOnFight() ? 2.5 + fadeOutSeconds() : (journey.plan ? 3 : 2.5) - (journey.lastKind === 'capture' ? CATCH_TAIL_CUT_S : 0));
   /** How much shorter the walk out is after a catch (user, 2026-11-21: a second). */
   const CATCH_TAIL_CUT_S = 1;
   /** The film's fade from black as it opens, and to black as it closes. */
@@ -1784,6 +1795,10 @@
 
   /** The road clear: no event on it, nothing opened over it. */
   const roadClear = () => app().stack.length === 1 && !app().scene?.busy;
+  /** The road free of any event, and only the walk into the next area still to come (the area has run out of events). */
+  const onlyCrossingDue = () => app().stack.length === 1 && Boolean(app().scene?.busy) && !app().scene?.standing && (session().eventsHere ?? 1) <= 0 && !crossingShut();
+  /** Whether the film has what it came for, and the walk out begins after the event now ending. */
+  const filmEnough = () => journey.taught || (journey.endAfter && !journey.plan ? journey.done >= journey.endAfter : journey.order && !journey.plan ? journey.done >= journey.order.length : frameNumber / FPS >= journey.budget);
 
   /** Whether a wild Pokémon is one to throw a ball at: rare, shiny, or one people know. */
   async function worthCatching(pokemon) {
@@ -1797,13 +1812,24 @@
     const s = session();
     // An event asked to be left out: off the film until the road crosses or the next is asked for.
     journey.leaving = journey.filming && !journey.plan && journey.leaveOut.includes(journey.done + 1) ? s.area?.id ?? null : undefined;
+    // The film's last event (`--end-after`): the area it is counted toward is not left on film. The count
+    // is kept, so the road crosses with the next event, off camera, and the day walks out and fades where it
+    // was fought (user, 2026-12-20). Only the one call the road makes as this event starts is held back.
+    if (journey.filming && !journey.plan && journey.endAfter && journey.done + 1 === journey.endAfter) {
+      const count = s.countEvent;
+      s.countEvent = function () {
+        s.countEvent = count;
+        count.call(this);
+        return false;
+      };
+    }
     journey.checkpoint = JSON.stringify(s.toSave());
     journey.running = true;
     journey.seen = false;
     journey.roadCutDone = false;
     journey.since = frame;
     journey.current = {
-      filmed: journey.filming && !journey.away, level: await levelNow(), badges: s.badges.length, species: s.active.speciesId,
+      filmed: journey.filming && !journey.away, leftOut: journey.leaving !== undefined, level: await levelNow(), badges: s.badges.length, species: s.active.speciesId,
       evolved: false, fought: false, tray: new Set(s.tray), bag: { ...s.bag },
     };
     if (journey.plan) {
@@ -1976,7 +2002,8 @@
     journey.done++;
     journey.log.push(entry);
     console.log('event ' + journey.done + ': ' + JSON.stringify(entry));
-    if (event.filmed) {
+    // A left-out event is not what the film last showed, and nothing is caught or taught after it off the film.
+    if (event.filmed && !event.leftOut) {
       journey.lastKind = event.kind;
       journey.afterCenter = Boolean(event.center);
       // One of the beaten worth having, with a ball to throw at it.
@@ -1998,8 +2025,12 @@
   function afterJourneyEvent(frame) {
     journey.endedAt = frame;
     // A day asked for an order is filmed for exactly that many events, however long they take.
-    const enough = journey.taught || (journey.order && !journey.plan ? journey.done >= journey.order.length : frameNumber / FPS >= journey.budget);
+    const enough = filmEnough();
     if (journey.filming && !journey.away && (enough || journey.done >= journey.events)) {
+      journey.tailShort = endsOnFight() && onlyCrossingDue();
+      // The day's last event left out: the film comes back for the walk out and its fade,
+      // rather than ending on the frame before the event (user, 2026-12-20).
+      journey.leaving = undefined;
       journey.tail = frame;
       if (!journey.plan && SERIAL_EXTRAS) void closingCard();
     }
@@ -3106,7 +3137,9 @@
 
       const clear = roadClear();
       if (journey.running) {
-        if (!clear) {
+        // The film's last event over, and only a crossing to come: it ends here, before the road shuts.
+        const lastOnFilm = journey.seen && journey.filming && !journey.away && !journey.plan && !journey.capture && (journey.done + 1 >= journey.events || (journey.endAfter ? journey.done + 1 >= journey.endAfter : false)) && onlyCrossingDue();
+        if (!clear && !lastOnFilm) {
           if (!journey.seen) {
             journey.seen = true;
             journey.heldAt = frame;
@@ -3119,8 +3152,8 @@
           s.eventTimer = 0;
         }
       }
-      if (journey.running || journey.over || journey.capture || journey.teaching || !clear) return;
-      // The walk on after the last event filmed, and then the camera is off.
+      if (journey.running || journey.over || journey.capture || journey.teaching) return;
+      // The walk on after the last event filmed, and then the camera is off, whether or not the road is still busy.
       if (journey.tail >= 0) {
         if (frame - journey.tail < Math.round(tailSeconds() * FPS)) return;
         journey.tail = -1;
@@ -3129,6 +3162,7 @@
         showPanels(null);
         dropBattleHud();
       }
+      if (!clear) return;
       if (journey.done >= journey.events) {
         journey.final = JSON.stringify(s.toSave());
         journey.over = true;
@@ -3370,8 +3404,262 @@
   /** A day's shots: the first day opens on the choice of a partner, and every other on the road. */
   const episodeShots = () => (journey.resume ? [EPISODE_SHOT] : [STARTER_SHOT, { ...EPISODE_SHOT, into: { kind: 'shutter', out: 12, in: 14 } }]);
 
+  // -------------------------------------------------------------- christmas
+
+  /**
+   * The Christmas reel: the companion, in the hat drawn for it, comes on an
+   * unlit tree at night, lights it with a Thunderbolt used on the road, and
+   * steps from foot to foot beside it. Seconds into the film.
+   */
+  const XMAS = { stop: 5, notice: 5.3, bolt: 7.5, light: 8.6, near: 10.2, dance: 11.2, end: 24.2, ahead: 41, beside: 33 };
+  const christmas = { gifts: /** @type {string[]} */ ([]), presents: /** @type {HTMLImageElement[]} */ ([]), flyer: /** @type {string|null} */ (null), bird: /** @type {HTMLImageElement|null} */ (null), costume: /** @type {string|null} */ (null), deep: /** @type {HTMLCanvasElement|null} */ (null), topper: /** @type {string|null} */ (null), lit: 0, star: /** @type {HTMLImageElement|null} */ (null), tree: /** @type {HTMLImageElement|null} */ (null), veil: /** @type {HTMLElement|null} */ (null), drawn: '' };
+  const TREE = { height: 57, scale: 2, foot: 28 };
+  const BULB_COLOURS = ['#ff5a4d', '#ffd34d', '#5ad1ff', '#ff8ae0', '#8dff6a'];
+  /**
+   * The ornaments, foot first: the tree's own fruit, as its ripe frame draws
+   * it — edge, light, body and shade — hung again about the tree and coloured.
+   * [column, row] of the sprite where the fruit's corner goes.
+   */
+  const FRUIT = [' ## ', '#ox#', '#xs#', ' ## '];
+  const BULBS = [[10, 17], [4, 17], [3, 12], [9, 10]]
+    .map(([column, row], index) => ({ x: column * 2 - 16, y: row * 2 + 1, colour: ['#ff4a3d', '#ffd23f', '#4fc3ff', '#ff7ad9'][index % 4] }));
+  /** @type {Map<string, HTMLCanvasElement>} */
+  const fruits = new Map();
+
+  /** The tree's fruit in a colour. */
+  function fruitIn(colour) {
+    let canvas = fruits.get(colour);
+    if (canvas) return canvas;
+    canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 4;
+    const paint = canvas.getContext('2d');
+    const layer = (mark, fill, alpha = 1) => {
+      paint.globalAlpha = alpha;
+      paint.fillStyle = fill;
+      FRUIT.forEach((row, y) => [...row].forEach((at, x) => { if (mark.includes(at)) paint.fillRect(x, y, 1, 1); }));
+    };
+    layer('#', '#103900');
+    layer('oxs', colour);
+    layer('o', '#ffffff', 0.75);
+    layer('s', '#301030', 0.35);
+    fruits.set(colour, canvas);
+    return canvas;
+  }
+
+  /** The road's own Sitrus tree at twice its size, in a deeper green; made once. */
+  function deepTree() {
+    if (christmas.deep) return christmas.deep;
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 32;
+    const paint = canvas.getContext('2d');
+    paint.drawImage(christmas.tree, 64, 0, 16, 32, 0, 0, 16, 32);
+    paint.globalCompositeOperation = 'multiply';
+    paint.fillStyle = '#4f9a5c';
+    // The leaves only: the trunk below them keeps its own brown.
+    paint.fillRect(0, 0, 16, 23);
+    paint.globalCompositeOperation = 'destination-in';
+    paint.drawImage(christmas.tree, 64, 0, 16, 32, 0, 0, 16, 32);
+    christmas.deep = canvas;
+    return canvas;
+  }
+
+  /** The tree with its ornaments and star already on it, grey until it is struck. */
+  function drawTree(context, x, ground) {
+    if (!christmas.tree) return;
+    const top = ground - TREE.height;
+    context.imageSmoothingEnabled = false;
+    context.drawImage(deepTree(), x - 8 * TREE.scale, ground - (TREE.foot + 1) * TREE.scale, 16 * TREE.scale, 32 * TREE.scale);
+  }
+
+  /** The star, upright on the tree's own grid of dots. */
+  function drawStar(context, x, y) {
+    context.drawImage(christmas.star, x - 8, y - 8, 16, 16);
+  }
+
+  /** What shines, over the night: the bulbs lit so far, twinkling, the star last, and the glow of it all. */
+  function drawLights(context, x, ground) {
+    const top = ground - TREE.height;
+    const t = filmTime;
+    if (christmas.lit > 0) {
+      const glow = context.createRadialGradient(x, top + 32, 4, x, top + 32, 78);
+      glow.addColorStop(0, `rgba(255, 214, 120, ${0.2 * christmas.lit})`);
+      glow.addColorStop(0.5, `rgba(255, 180, 90, ${0.12 * christmas.lit})`);
+      glow.addColorStop(1, 'rgba(255, 170, 80, 0)');
+      context.fillStyle = glow;
+      context.fillRect(0, 0, 240, 153);
+    }
+    // The tree over its own glow, in its own green, as it comes alight.
+    if (christmas.lit > 0) {
+      context.globalAlpha = christmas.lit;
+      context.drawImage(deepTree(), x - 8 * TREE.scale, ground - (TREE.foot + 1) * TREE.scale, 16 * TREE.scale, 32 * TREE.scale);
+      context.globalAlpha = 1;
+    }
+    for (const bulb of BULBS) context.drawImage(fruitIn('#7c8084'), x + bulb.x, top + bulb.y, 8, 8);
+    if (christmas.star && christmas.lit < 1) {
+      context.filter = 'grayscale(1) brightness(0.62)';
+      drawStar(context, x, top + 7);
+      context.filter = 'none';
+    }
+    BULBS.forEach((bulb, index) => {
+      if (christmas.lit * (BULBS.length + 2) < index + 1) return;
+      const bright = (Math.floor(t * 2.4) + index) % 3 !== 0;
+      if (bright) {
+        const halo = context.createRadialGradient(x + bulb.x + 4, top + bulb.y + 4, 1, x + bulb.x + 4, top + bulb.y + 4, 8);
+        halo.addColorStop(0, bulb.colour);
+        halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        context.globalAlpha = 0.4;
+        context.fillStyle = halo;
+        context.fillRect(x + bulb.x - 5, top + bulb.y - 5, 20, 20);
+        context.globalAlpha = 1;
+      }
+      context.drawImage(fruitIn(bulb.colour), x + bulb.x, top + bulb.y, 8, 8);
+      context.globalAlpha = 1;
+    });
+    if (christmas.lit >= 1 && christmas.star) {
+      drawStar(context, x, top + 7);
+    }
+  }
+
+  /**
+   * Three Bombirdier over the tree, a present each in the pouch: which present,
+   * where it comes to lie from the tree's middle and how far down the road,
+   * and the bar of the dance's song it lands on. Their picture is a strip of
+   * three steps of the wing beat, and the front of the pouch alone at the end.
+   */
+  const FLIGHT = { speed: 48, fall: 0.55, bar: 240 / 182, width: 48, height: 53, beat: [0, 1, 2, 1], bob: [0, 0, -1], pouch: { x: 4.5, y: 17.5 } };
+  const DROPS = [
+    { gift: 0, to: -11, down: 0, bar: 3, top: 0 },
+    { gift: 0, to: 13, down: 0, bar: 4, top: 1 },
+    { gift: 1, to: 1, down: 4, bar: 5, top: -1 },
+  ];
+
+  function drawDelivery(context, x, ground) {
+    if (!christmas.bird) return;
+    const t = filmTime;
+    const snap = (value) => Math.round(value * 2) / 2;
+    context.imageSmoothingEnabled = false;
+    // Five dots by five, each as big as the tree's; in the pouch only the top three rows show.
+    const present = (drop, centre, top, rows = 5) => context.drawImage(christmas.presents[drop.gift], 0, 0, 5, rows, snap(centre - 5), snap(top), 10, rows * 2);
+    for (const drop of DROPS) {
+      const lands = XMAS.dance + drop.bar * FLIGHT.bar;
+      const lets = lands - FLIGHT.fall;
+      // A wing beat to every two beats of the song, each bird on its own step of it.
+      const stepAt = (at) => FLIGHT.beat[Math.floor(((at - XMAS.dance) * 4) / (FLIGHT.bar / 2) + drop.bar + 400) % 4];
+      const top = (at) => drop.top + FLIGHT.bob[stepAt(at)] / 2;
+      const centre = drop.to - FLIGHT.pouch.x + FLIGHT.speed * (t - lets);
+      const flying = centre > -90 && centre < 60;
+      const bird = (frame, y) => {
+        const left = snap(x + centre - FLIGHT.width / 4);
+        context.save();
+        // The picture looks left; they fly to the right.
+        context.translate(left * 2 + FLIGHT.width / 2, 0);
+        context.scale(-1, 1);
+        context.drawImage(christmas.bird, frame * FLIGHT.width, 0, FLIGHT.width, FLIGHT.height, left, y, FLIGHT.width / 2, FLIGHT.height / 2);
+        context.restore();
+      };
+      if (flying) bird(stepAt(t), drop.top);
+      if (t < lets) {
+        if (flying) {
+          present(drop, x + centre + FLIGHT.pouch.x, top(t) + FLIGHT.pouch.y, 3);
+          bird(4, top(t));
+        }
+        continue;
+      }
+      // Down in front of the tree, two small bounces, and there it stays.
+      const from = top(lets) + FLIGHT.pouch.y;
+      const rest = ground + drop.down - 10;
+      const since = t - lands;
+      const hop = (start, length, high) => (since > start && since < start + length ? 4 * high * ((since - start) / length) * (1 - (since - start) / length) : 0);
+      present(drop, x + drop.to, since < 0 ? from + (rest - from) * ((t - lets) / FLIGHT.fall) ** 2 : rest - hop(0, 0.24, 4) - hop(0.24, 0.15, 1.5));
+    }
+  }
+
+  const CHRISTMAS_SHOT = {
+    name: 'christmas',
+    seconds: XMAS.end,
+    async begin() {
+      const { gameData } = await load('./core/data.mjs');
+      closeAll();
+      await travelWith(25, 30);
+      const s = session();
+      s.area = gameData().areas.find((entry) => entry.id === 'route103');
+      s.eventTimer = 1e9;
+      clock.hour = 22;
+      document.getElementById('dragframe').style.display = 'none';
+      stage().style.boxShadow = 'none';
+      stage().style.borderRadius = '0';
+      smooth(false);
+      placeStage(0, 0, frameWidth() / 480);
+      await pokemonArt([25]);
+      await preload([`areas/route103/${timeKey(22)}.png`]);
+      app().scene.prepareMove('thunderbolt', app());
+      await settle(1500);
+      await preroll(1500);
+      const image = new Image();
+      image.src = christmas.costume;
+      await image.decode();
+      christmas.tree = await (await load('./core/assets.mjs')).loadImage('props/berry-trees/sitrus.png');
+      christmas.star = new Image();
+      christmas.star.src = christmas.topper;
+      await christmas.star.decode();
+      christmas.presents = await Promise.all(christmas.gifts.map(async (from) => {
+        const picture = new Image();
+        picture.src = from;
+        await picture.decode();
+        return picture;
+      }));
+      if (christmas.flyer) {
+        christmas.bird = new Image();
+        christmas.bird.src = christmas.flyer;
+        await christmas.bird.decode();
+      }
+      const scene = app().scene;
+      scene.wear(image);
+      christmas.lit = 0;
+      this.tree = scene.offset + XMAS.ahead + 34 * XMAS.stop;
+      this.set = {
+        at: this.tree, stop: this.tree - XMAS.ahead, weather: 'snow', key: () => 'tree',
+        draw: (context, x, ground) => drawTree(context, x, ground),
+        over: (context, x, ground) => { drawLights(context, x, ground); drawDelivery(context, x, ground); },
+      };
+      scene.dressRoad(this.set);
+      christmas.veil = document.createElement('div');
+      Object.assign(christmas.veil.style, { position: 'absolute', inset: '0', zIndex: '200', background: '#000', pointerEvents: 'none' });
+      (phone ?? document.body).append(christmas.veil);
+      await settle(300);
+      // The road's music is already playing when the take opens.
+      audioLog.push({ t: 0, method: 'playMusic', args: [s.area.music] });
+    },
+    before(frame) {
+      const t = frame / FPS;
+      const at = (seconds) => frame === Math.round(seconds * FPS);
+      const scene = app().scene;
+      app().dismissToast();
+      const hud = /** @type {HTMLElement|null} */ (document.querySelector('.hud'));
+      if (hud) hud.style.visibility = 'hidden';
+      if (at(XMAS.notice)) app().audio.playCry(25);
+      if (at(XMAS.bolt)) console.log('thunderbolt: ' + scene.useMove('thunderbolt', app(), { ahead: XMAS.ahead, height: 44 }));
+      christmas.lit = Math.min(1, Math.max(0, (t - XMAS.light) / 1.1));
+      if (at(XMAS.near)) this.set.stop = this.tree - XMAS.beside;
+      // The song's first beat comes 0.18 s after it is asked for: the first step is on it.
+      if (at(XMAS.dance - 0.18)) app().audio.playMusic('mus_game_corner', { match: session().area.music });
+      if (at(XMAS.dance)) scene.dance(true);
+      // The road's picture is eighteen field pixels taller than the frame: its
+      // lower part until the dance, and then up to the top of it.
+      const up = glide(t, [[XMAS.dance, 0], [XMAS.dance + 240 / 182, 1]]);
+      placeStage(0, -18 * 2 * (1 - up) * (frameWidth() / 480), frameWidth() / 480);
+      const dark = Math.max(1 - t / 0.5, 1 - (XMAS.end - t) / 0.6, 0);
+      christmas.veil.style.opacity = String(Math.min(1, dark));
+    },
+    look: () => 1.8,
+    // On the companion as it walks, and on it and the tree together once it has stopped.
+    pan: (frame) => glide(frame / FPS, [[3.2, 77 / 240], [5.2, 99 / 240]]),
+    tilt: () => 0.5,
+  };
+
   /** The cuts by name; the trailer is the one filmed when none is asked for. */
-  const CUTS = { trailer: TRAILER, encounter: ENCOUNTER };
+  const CUTS = { trailer: TRAILER, encounter: ENCOUNTER, christmas: [CHRISTMAS_SHOT] };
   let SHOTS = TRAILER;
 
   function timeKey(hour) {
@@ -3413,9 +3701,9 @@
     BAR,
 
     /** Boot a fresh run with Charmander on Route 101, and take the clock. */
-    async setup({ wallpaper, icon, upright: lying = false, captions: lines = true, cut = 'trailer', seed = 1, day = 1, resume = false, events = 6, budget = 42, starter = 'Squirtle', wanted = [], order = null, wholeFights = false, noFoeBerries = false, teach = false, leaveOut = [], foeSwap = [], plan = 'road', intro = false, companion = null, moveSwap = [], level = null, wild = null, moves = [], wildMoves = [] }) {
+    async setup({ wallpaper, icon, costume = null, topper = null, gifts = [], flyer = null, upright: lying = false, captions: lines = true, cut = 'trailer', seed = 1, day = 1, resume = false, events = 6, budget = 42, starter = 'Squirtle', wanted = [], order = null, wholeFights = false, noFoeBerries = false, teach = false, leaveOut = [], endAfter = null, foeSwap = [], plan = 'road', intro = false, companion = null, moveSwap = [], level = null, wild = null, moves = [], wildMoves = [] }) {
       encounter.seed = seed;
-      Object.assign(journey, { day, resume, events: Math.max(events, order?.length ?? 0), budget, starter, wanted, order: order?.length ? order : null, wholeFights, noFoeBerries, teach, leaveOut, foeSwap, foeSwapped: false, moves, wildMoves });
+      Object.assign(journey, { day, resume, events: Math.max(events, order?.length ?? 0), budget, starter, wanted, order: order?.length ? order : null, wholeFights, noFoeBerries, teach, leaveOut, endAfter, tailShort: false, foeSwap, foeSwapped: false, moves, wildMoves });
       if (cut === 'moment') {
         const script = momentPlan(plan, seed);
         // A companion asked for by name (`--companion 390`) walks as itself, not grown along its line.
@@ -3430,6 +3718,7 @@
       // The serial's first day is filmed from the choice of a partner on.
       const fresh = cut === 'episode' && !resume;
       wallpaperUrl = wallpaper;
+      Object.assign(christmas, { costume, topper, gifts, flyer });
       window.__trailerIcon = icon;
       upright = lying;
       captions = lines;

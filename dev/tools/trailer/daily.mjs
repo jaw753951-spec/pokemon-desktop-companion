@@ -100,7 +100,7 @@ let entry;
 if (kind === 'episode') {
   if (reel?.day) rewindJourney(reel.day);
   const next = read(join(JOURNEY, 'journey.json'), { days: [] }).days.length + 1;
-  flags = ['--cut', 'episode', '--seed', '11', ...(option('--order') ? ['--order', option('--order')] : []), ...(option('--leave-out') ? ['--leave-out', option('--leave-out')] : []), ...(option('--foe') ? ['--foe', option('--foe')] : []), ...['--whole-fights', '--no-foe-berries', '--teach'].filter((flag) => args.includes(flag))];
+  flags = ['--cut', 'episode', '--seed', '11', ...(option('--order') ? ['--order', option('--order')] : []), ...(option('--leave-out') ? ['--leave-out', option('--leave-out')] : []), ...(option('--end-after') ? ['--end-after', option('--end-after')] : []), ...(option('--foe') ? ['--foe', option('--foe')] : []), ...['--whole-fights', '--no-foe-berries', '--teach'].filter((flag) => args.includes(flag))];
   entry = { date: DATE, kind, day: next, file: `trailer/journey/day-${pad(next, 3)}.mp4` };
 } else {
   // Counted over the reels of this kind made so far, so the scripts come round in turn.

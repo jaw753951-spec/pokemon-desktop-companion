@@ -1,0 +1,758 @@
+The game-side hooks the Christmas reel was filmed with (2026-12-25), kept
+because they never went into the game: a costume for the companion, things
+stood on the road, dancing on the spot, a move used on the road
+(`prepareMove`/`useMove`, used by dev/tools/check-field-move.mjs), and a
+taller road (core/tall-road.mjs). Not every change in it is the reel's own:
+some are shop and item work that was in progress that day and later landed
+differently.
+
+It applies to the plus build as of commit 7086c59 (plus/app), not to app/:
+
+    git worktree add ../reel 7086c59
+    cd ../reel && git apply --ignore-whitespace <this file>
+
+Give ../reel/plus an `assets` and a `data` folder (links to this repository's
+built ones will do, as the reel folder had), then point the trailer tools at it
+with --game ../reel/plus.
+
+diff --git a/plus/app/renderer/core/assets.mjs b/plus/app/renderer/core/assets.mjs
+index 9081355..95ba54b 100644
+--- a/plus/app/renderer/core/assets.mjs
++++ b/plus/app/renderer/core/assets.mjs
+@@ -6,6 +6,7 @@
+  * as one wide image plus a frame count, and `Sprite` turns that into something
+  * the renderer can draw a single frame of.
+  */
++import { TALL_ROAD } from './tall-road.mjs';
+ import { url } from './bridge.mjs';
+ 
+ /** @type {Map<string, Promise<HTMLImageElement>>} */
+@@ -24,7 +25,8 @@ export function loadImage(path) {
+       image.crossOrigin = 'anonymous';
+       image.onload = () => resolve(image);
+       image.onerror = () => reject(new Error(`Failed to load image ${path}`));
+-      image.src = key;
++      // The same road cut two rows higher up its map, for the reel's raised camera.
++      image.src = path === 'areas/route103/night.png' ? TALL_ROAD : key;
+     });
+     images.set(key, pending);
+   }
+diff --git b/plus/app/renderer/core/tall-road.mjs b/plus/app/renderer/core/tall-road.mjs
+new file mode 100644
+index 0000000..c6a3e24
+--- /dev/null
++++ b/plus/app/renderer/core/tall-road.mjs
+@@ -0,0 +1,2 @@
++/** Route 103 by night, cut two rows higher up its map, for the reel's raised camera. */
++export const TALL_ROAD = 'data:image/png;base64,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';
+diff --git a/plus/app/renderer/engine/forms.mjs b/plus/app/renderer/engine/forms.mjs
+index a3237ba..cba038e 100644
+--- a/plus/app/renderer/engine/forms.mjs
++++ b/plus/app/renderer/engine/forms.mjs
+@@ -285,6 +285,26 @@ export const FORME_MOVE_RULES = new Map([
+ /** Every shape's own moves, by the shape. @type {Map<string, string[]>} */
+ export const FORME_MOVES = new Map([...FORME_MOVE_RULES.values()].flatMap((rule) => Object.entries(rule.moves)));
+ 
++/**
++ * The items that do something in one line's hands and nothing in any other's,
++ * with whose they are; a regional form is as good a holder as the first. A
++ * Deep Sea Tooth is not among them: a Clamperl evolves by it, and evolution
++ * items are sold and found by anyone.
++ *
++ * @type {Array<[string, string[]]>}
++ */
++const OWN_TOOLS = [
++  ['light-ball', ['pikachu']],
++  ['thick-club', ['cubone', 'marowak', 'marowak-alola']],
++  ['stick', ['farfetchd', 'farfetchd-galar', 'sirfetchd']],
++  ['lucky-punch', ['chansey']],
++  ['metal-powder', ['ditto']],
++  ['quick-powder', ['ditto']],
++  ['soul-dew', ['latias', 'latios']],
++  ['adamant-orb', ['dialga']],
++  ['lustrous-orb', ['palkia']],
++];
++
+ /**
+  * Every item that exists for one species' sake, with the species it is for —
+  * which is what the finds hand out only while one of them is the Pokémon
+@@ -306,6 +326,7 @@ export function signatureItems(speciesTable = hasGameData() ? gameData().species
+   for (const [item, bySpecies] of [...USE_FORMES, ...SET_FORMES]) {
+     for (const species of bySpecies.keys()) add(item, species);
+   }
++  for (const [item, holders] of OWN_TOOLS) for (const species of holders) add(item, species);
+   // A Mega Stone is for the one species whose Mega form it opens.
+   for (const species of Object.values(speciesTable ?? {})) {
+     for (const form of species?.forms ?? []) if (form.megaStone) add(form.megaStone, species.slug);
+diff --git a/plus/app/renderer/engine/items.mjs b/plus/app/renderer/engine/items.mjs
+index 1d31d6b..66e3caa 100644
+--- a/plus/app/renderer/engine/items.mjs
++++ b/plus/app/renderer/engine/items.mjs
+@@ -1325,8 +1325,9 @@ function emptyMove(pokemon) {
+ }
+ 
+ /**
+- * How often an item find is a legendary's own item, while that legendary is
+- * the one travelling and does not have it yet.
++ * How often an item find is a species' own item — a Blue Orb, a Mega Stone, a
++ * Light Ball — while that species is the one travelling and does not have it
++ * yet.
+  *
+  * A Blue Orb is no use to a Pikachu, and a bag that filled up with seventeen
+  * memories and four drives for Pokémon the player never met would be clutter.
+@@ -1456,7 +1457,7 @@ export function isEverydayMedicine(slug) {
+  * How often a find is a TM, a ball or a potion at all is the pool's, as it
+  * was.
+  *
+- * Only those lean. The Pokémon Center hands out potions by the dozen, so a
++ * Only those lean. The first run's Pokémon Centers hand out potions by the dozen, so a
+  * find leaning across the whole medicine pocket gave up its potions to the
+  * vitamins and mints, held one or none apiece as the cures are; kept to the
+  * medicine a battle uses, what the potions give up goes to the cures and the
+diff --git a/plus/app/renderer/engine/rest.mjs b/plus/app/renderer/engine/rest.mjs
+index eb09a06..f813251 100644
+--- a/plus/app/renderer/engine/rest.mjs
++++ b/plus/app/renderer/engine/rest.mjs
+@@ -11,14 +11,16 @@
+  * |-----------|--------------------------------------------------------------|
+  * | `hp`      | health at a quarter or less, once the bag's top-up has run    |
+  * | `pp`      | every attacking move out of PP, or a quarter of all PP left   |
+- * | `potions` | not one medicine in the bag that restores HP                  |
+- * | `balls`   | not one Poké Ball of any kind in the bag                      |
++ * | `potions` | not one medicine in the bag that restores HP, on the first run |
++ * | `balls`   | not one Poké Ball of any kind in the bag, on the first run    |
+  *
+  * Each shortage calls **one** rest stop. It is remembered as answered until it
+  * clears — health back up, a potion in the bag again — so a companion that
+  * stays out of balls is not marched to a Center every minute; it takes the
+  * shortage ending and coming back to call another. The visit itself clears all
+- * four, since it heals, restores PP and hands out potions and balls.
++ * four, since it heals, restores PP and hands out potions and balls — until the
++ * save has a champion. From then on a Center only heals, so an empty bag calls
++ * none: there would be nothing there to fill it with.
+  */
+ import { moveOf } from '../core/data.mjs';
+ import { maxHp, maxPp } from './pokemon.mjs';
+@@ -46,6 +48,9 @@ export function shortages(session) {
+   if (pokemon.hp <= maxHp(pokemon) * REST_HP) short.push('hp');
+   if (lowOnPp(pokemon)) short.push('pp');
+ 
++  // A Center hands these out on the first run alone (see `restAtCenter`).
++  if (!session.firstRun) return short;
++
+   const potions = session.pocket('medicine').some(({ item }) => item?.use?.hp !== undefined);
+   if (!potions) short.push('potions');
+   if (session.pocket('pokeballs').length === 0) short.push('balls');
+diff --git a/plus/app/renderer/engine/shop.mjs b/plus/app/renderer/engine/shop.mjs
+index 1d6e7b1..92f3730 100644
+--- a/plus/app/renderer/engine/shop.mjs
++++ b/plus/app/renderer/engine/shop.mjs
+@@ -7,16 +7,16 @@
+  *
+  * PokeAPI's item records carry no prices any more, so the prices here are the
+  * main series' own where the games sell the thing — Scarlet and Violet's,
+- * mostly — and set by the same scale where they never did: a held item at
+- * the price of the battle items it stands beside. Evolution items and TMs
++ * mostly — and set by the same scale where they never did: a held item by
++ * how often its effect comes up and how much it does. Evolution items and TMs
+  * cost well above the games' prices, a TM more the harder its move hits:
+  * each is something kept for good, and cheap ones emptied the road of
+- * anything worth finding. The legendaries' own items are not for sale; a find is the only way
+- * to them. The Master Ball is, at 100,000 — the price of an Ability Patch, and
+- * of a hundred trainers' worth of prize money early on, so a sure catch is
+- * something saved up for rather than stocked by the dozen. The Mega Ring is
+- * the one key item on the shelf, at the same 100,000, and it sits in the
+- * shop's misc pocket since the shop has no key pocket of its own.
++ * anything worth finding. One species' own items are not for sale — the
++ * legendaries', and a Pikachu's Light Ball alike: a find while that species is
++ * travelling is the only way to them. Neither is the Master Ball, which is a
++ * find or a Champion's prize. The Mega Ring
++ * is the one key item on the shelf, at 100,000, and it sits in the shop's misc
++ * pocket since the shop has no key pocket of its own.
+  */
+ import { gameData, itemOf, moveOf } from '../core/data.mjs';
+ import { evolvesSomething } from './bagorder.mjs';
+@@ -43,6 +43,25 @@ export const PRIZE_PER_LEVEL = { trainer: 40, leader: 100, league: 200 };
+  */
+ const LOSS_PER_LEVEL = [8, 16, 24, 36, 48, 64, 80, 100, 120];
+ 
++/**
++ * What the held items cost that were all the one price: the kind's own (see
++ * `CATEGORY_PRICES`) buys an effect that wants a move, a weather or an Ability
++ * to go with it, and these are the ones worth less than that or more.
++ */
++const HELD_PRICES = Object.fromEntries(/** @type {Array<[number, string[]]>} */ ([
++  // Waits on one type of hit, a terrain, or something the foe seldom does.
++  [4000, [
++    'absorb-bulb', 'cell-battery', 'luminous-moss', 'snowball', 'adrenaline-orb', 'electric-seed', 'grassy-seed',
++    'misty-seed', 'psychic-seed', 'room-service', 'float-stone', 'destiny-knot', 'mental-herb', 'utility-umbrella',
++  ]],
++  // A type's own power, as a Charcoal is.
++  [5000, ['fairy-feather']],
++  // Does a little in any battle.
++  [10000, ['scope-lens', 'razor-claw', 'kings-rock', 'razor-fang', 'quick-claw', 'wide-lens', 'bright-powder', 'clear-amulet']],
++  // Does a good deal in most.
++  [15000, ['expert-belt', 'shell-bell', 'black-sludge', 'weakness-policy', 'focus-sash']],
++]).flatMap(([price, slugs]) => slugs.map((slug) => [slug, price])));
++
+ /** Prices the games set, by item. */
+ const PRICES = {
+   potion: 200, 'super-potion': 700, 'hyper-potion': 1500, 'max-potion': 2500, 'full-restore': 3000,
+@@ -56,15 +75,37 @@ const PRICES = {
+     [`${stat}-wing`, 1000],
+   ])),
+   'fresh-start-mochi': 10000,
++  // The bigger the candy, the more experience for the money: 100, 800, 3,000,
++  // 10,000 and 30,000 of it. Against a Rare Candy's one level, an L is worth
++  // the same in the high fifties and an XL around seventy.
++  'exp-candy-xs': 1000, 'exp-candy-s': 4000, 'exp-candy-m': 10000, 'exp-candy-l': 20000, 'exp-candy-xl': 40000,
++  // The one mint that leaves every stat alone.
++  'serious-mint': 10000,
+   'rare-candy': 20000, 'pp-up': 10000, 'pp-max': 30000, 'ability-capsule': 50000, 'ability-patch': 100000,
+   'poke-ball': 200, 'great-ball': 600, 'ultra-ball': 800, 'premier-ball': 200,
+-  'net-ball': 1000, 'dive-ball': 1000, 'nest-ball': 1000, 'repeat-ball': 1000, 'timer-ball': 1000,
+-  'luxury-ball': 3000, 'dusk-ball': 1000, 'heal-ball': 300, 'quick-ball': 1000,
+-  'beast-ball': 3000, 'master-ball': 100000,
+-  'lure-ball': 3000, 'level-ball': 3000, 'moon-ball': 3000, 'heavy-ball': 3000, 'fast-ball': 3000,
+-  'friend-ball': 3000, 'love-ball': 3000,
++  // A Quick Ball's condition is met on every first throw, and a Timer Ball's
++  // on every last; the rest wait on the place, the hour or the target.
++  'net-ball': 1000, 'dive-ball': 1000, 'nest-ball': 1000, 'repeat-ball': 1000, 'timer-ball': 1500,
++  'luxury-ball': 3000, 'dusk-ball': 1000, 'heal-ball': 300, 'quick-ball': 2000,
++  'beast-ball': 3000,
++  // Out-levelling the target is common; a Moon Stone's line, or the same
++  // species of the other gender, is not.
++  'lure-ball': 3000, 'level-ball': 4000, 'moon-ball': 2500, 'heavy-ball': 3000, 'fast-ball': 3000,
++  'friend-ball': 3000, 'love-ball': 2500,
++  // A berry for one condition, one for any, and one for a share of the HP.
++  'oran-berry': 300, 'cheri-berry': 300, 'chesto-berry': 300, 'pecha-berry': 300, 'rawst-berry': 300,
++  'aspear-berry': 300, 'persim-berry': 300, 'sitrus-berry': 1000, 'lum-berry': 1000, 'leppa-berry': 1500,
++  // Two and a half times the catch rate, and one and a half.
++  'golden-razz-berry': 3000, 'silver-razz-berry': 1000,
++  // Two stages of a stat against one, and one accurate move.
++  'starf-berry': 5000, 'micle-berry': 1500, 'jaboca-berry': 2000, 'rowap-berry': 2000,
++  // Doubling the point or two a defeat gives is less than eight on top.
++  'macho-brace': 3000,
++  // Only a drawback, short of a move or an Ability that turns it round.
++  'iron-ball': 2000, 'lagging-tail': 2000, 'sticky-barb': 2000,
++  ...HELD_PRICES,
+   'choice-band': 20000, 'choice-specs': 20000, 'choice-scarf': 20000, 'life-orb': 20000,
+-  leftovers: 20000, 'focus-sash': 10000, 'assault-vest': 20000, eviolite: 20000, 'rocky-helmet': 20000,
++  leftovers: 20000, 'assault-vest': 20000, eviolite: 20000, 'rocky-helmet': 20000,
+   'lucky-egg': 30000, 'exp-share': 30000, 'soothe-bell': 10000, everstone: 3000,
+ };
+ 
+@@ -76,7 +117,6 @@ const CATEGORY_PRICES = {
+   'catching-bonus': 1500, other: 3000,
+   'held-items': 8000, choice: 20000,
+   'type-enhancement': 5000, 'bad-held-items': 5000, 'effort-training': 6000, training: 10000,
+-  'species-specific': 5000,
+ };
+ 
+ /**
+@@ -92,6 +132,9 @@ const NOT_SOLD_CATEGORIES = new Set([
+   'tm-materials', 'picnic', 'loot', 'collectibles', 'memories', 'plates',
+ ]);
+ 
++/** The one ball that never misses, had only by finding it or winning it. */
++const NOT_SOLD = new Set(['master-ball']);
++
+ /** Key items the shop sells after all, at these prices. */
+ const SOLD_KEY_ITEMS = { 'mega-ring': 100000 };
+ 
+@@ -106,7 +149,7 @@ export function shopPocketOf(slug, item) {
+   return slug in SOLD_KEY_ITEMS ? 'misc' : item?.pocket;
+ }
+ 
+-/** Built once: the items a legendary's shape is keyed to. */
++/** Built once: the items that are one species' own. */
+ let unique = /** @type {Set<string>|null} */ (null);
+ 
+ /**
+@@ -118,7 +161,7 @@ let unique = /** @type {Set<string>|null} */ (null);
+ export function priceOf(slug) {
+   const item = itemOf(slug);
+   if (item && slug in SOLD_KEY_ITEMS) return SOLD_KEY_ITEMS[/** @type {keyof typeof SOLD_KEY_ITEMS} */ (slug)];
+-  if (!item || item.works === false || NOT_SOLD_CATEGORIES.has(item.category)) return null;
++  if (!item || item.works === false || NOT_SOLD.has(slug) || NOT_SOLD_CATEGORIES.has(item.category)) return null;
+   unique ??= new Set(signatureItems().keys());
+   if (unique.has(slug)) return null;
+   if (item.pocket === 'machines') return machinePrice(item.move);
+diff --git a/plus/app/renderer/index.html b/plus/app/renderer/index.html
+index 0875d3f..6f3b4bd 100644
+--- a/plus/app/renderer/index.html
++++ b/plus/app/renderer/index.html
+@@ -24,7 +24,7 @@
+     <!-- Everything draws inside a fixed 480x270 stage that is scaled to the
+          window, so a source pixel always maps to a whole number of screen ones. -->
+     <div id="stage">
+-      <canvas id="scene" width="480" height="270"></canvas>
++      <canvas id="scene" width="480" height="306"></canvas>
+       <div id="overlay"></div>
+       <div id="toast" hidden></div>
+     </div>
+diff --git a/plus/app/renderer/render/companion-motion.mjs b/plus/app/renderer/render/companion-motion.mjs
+index 33ab18d..9be3502 100644
+--- a/plus/app/renderer/render/companion-motion.mjs
++++ b/plus/app/renderer/render/companion-motion.mjs
+@@ -77,7 +77,7 @@ function drawQuadrupedPose(context, sprite, x, bottom, width, height, pose, snap
+  *   snap: (value: number) => number,
+  * }} options `animateParts` moves the wings and tail of one standing still
+  */
+-export function drawCompanionPose(context, sprite, { x, top, width, height, pokemon = null, bodyShape = null, motion = companionMotion(pokemon), moving, animateParts = false, distance, stride, time, snap }) {
++export function drawCompanionPose(context, sprite, { x, top, width, height, pokemon = null, bodyShape = null, motion = companionMotion(pokemon), moving, animateParts = false, distance, stride, time, snap, dance = null }) {
+   const walking = onFoot(motion);
+   const frames = sprite.frames ?? 1;
+   if (motion === 'burrow' && sprite.width >= 8 && sprite.height >= 8) {
+@@ -90,6 +90,24 @@ export function drawCompanionPose(context, sprite, { x, top, width, height, poke
+     return;
+   }
+   const step = Math.floor(distance / stride);
++  if (dance) {
++    // The walk's own way of lifting a foot, on the spot and higher. It is
++    // always the picture's right foot: the field turns the picture round
++    // between steps, so on the road it is the right foot, looking left, and
++    // then the left foot, looking right.
++    const cut = Math.round(sprite.height * 0.79);
++    const split = Math.round(sprite.width * dance.split);
++    const upper = snap(height * cut / sprite.height);
++    const leftWidth = snap(width * split / sprite.width);
++    const feet = height - upper;
++    const phase = ((step % 4) + 4) % 4;
++    const raise = Math.min(feet - 1, dance.lift);
++    drawMotionBand(context, sprite, 0, 0, sprite.width, cut, x, top, width, upper);
++    drawMotionBand(context, sprite, 0, cut, split, sprite.height - cut, x, top + upper, leftWidth, feet);
++    drawMotionBand(context, sprite, split, cut, sprite.width - split, sprite.height - cut,
++      x + leftWidth, top + upper, width - leftWidth, feet - (phase % 2 === 0 ? raise : 0));
++    return;
++  }
+   const rig = fieldArticulation(pokemon ?? {}, bodyShape);
+   const gliding = motion === 'hover' || motion === 'swim' || motion === 'glide' || (motion === 'slither' && moving);
+   const walkPhase = ((Math.floor(distance / stride * 3) % 12) + 12) % 12 / 3;
+diff --git a/plus/app/renderer/render/field.mjs b/plus/app/renderer/render/field.mjs
+index c58ed3b..b3108ae 100644
+--- a/plus/app/renderer/render/field.mjs
++++ b/plus/app/renderer/render/field.mjs
+@@ -358,7 +358,7 @@ export function walkFrame(distance) {
+ export function drawWalker(
+   context,
+   sprite,
+-  { x, y, distance, moving, facing = 'right', scale = POKEMON_SCALE, lift = null, time = 0, pokemon = null, motion = companionMotion(pokemon), bodyShape = null, animateParts = false },
++  { x, y, distance, moving, facing = 'right', scale = POKEMON_SCALE, lift = null, time = 0, pokemon = null, motion = companionMotion(pokemon), bodyShape = null, animateParts = false, dance = null },
+ ) {
+   const raised = lift ?? 0;
+   const travelling = moving && lift === null;
+@@ -396,7 +396,7 @@ export function drawWalker(
+     context.translate(left * 2 + width, 0);
+     context.scale(-1, 1);
+   }
+-  drawCompanionPose(context, sprite, { x: left, top: bottom - height, width, height, pokemon, motion, bodyShape, moving: travelling, animateParts, distance, stride: STRIDE, time, snap });
++  drawCompanionPose(context, sprite, { x: left, top: bottom - height, width, height, pokemon, motion, bodyShape, moving: travelling, animateParts, distance, stride: STRIDE, time, snap, dance });
+   context.restore();
+ }
+ 
+diff --git a/plus/app/renderer/render/move-animation.mjs b/plus/app/renderer/render/move-animation.mjs
+index cef0dfb..bcfabbf 100644
+--- a/plus/app/renderer/render/move-animation.mjs
++++ b/plus/app/renderer/render/move-animation.mjs
+@@ -6,7 +6,7 @@ const CELL_SIZE=192;
+ /** How long a sound may ring past the end of its animation. */
+ const RING_S=0.5;
+ const X_SCALE=FIELD_WIDTH/512;
+-const Y_SCALE=FIELD_HEIGHT/320;
++const Y_SCALE=135/320;
+ let catalogue={};
+ const ready=loadJson('data','move-animations.json').then(data=>{catalogue=data;}).catch(()=>{});
+ const images=new Map();
+diff --git a/plus/app/renderer/render/weather.mjs b/plus/app/renderer/render/weather.mjs
+index 1b4aed5..aac08f1 100644
+--- a/plus/app/renderer/render/weather.mjs
++++ b/plus/app/renderer/render/weather.mjs
+@@ -24,7 +24,7 @@ import { FIELD_HEIGHT, FIELD_WIDTH } from '../../shared/constants.mjs';
+  */
+ const SKIES = {
+   rain: { marks: 30, speed: { x: -70, y: 320 }, length: 7, colour: 'rgba(168, 202, 240, 0.55)', wash: 'rgba(28, 44, 78, 0.22)' },
+-  snow: { marks: 22, speed: { x: -18, y: 46 }, length: 0, colour: 'rgba(238, 246, 255, 0.85)', wash: 'rgba(96, 122, 160, 0.18)' },
++  snow: { marks: 70, speed: { x: -18, y: 46 }, length: 0, colour: 'rgba(238, 246, 255, 0.85)', wash: 'rgba(96, 122, 160, 0.18)' },
+   sandstorm: { marks: 26, speed: { x: -260, y: 24 }, length: 11, colour: 'rgba(222, 196, 138, 0.5)', wash: 'rgba(168, 140, 86, 0.26)' },
+   sun: { marks: 0, speed: { x: 0, y: 0 }, length: 0, colour: 'rgba(0, 0, 0, 0)', wash: 'rgba(255, 216, 140, 0.16)' },
+   hail: { marks: 22, speed: { x: -40, y: 210 }, length: 3, colour: 'rgba(226, 244, 255, 0.8)', wash: 'rgba(96, 122, 160, 0.18)' },
+diff --git a/plus/app/renderer/scenes/field.mjs b/plus/app/renderer/scenes/field.mjs
+index f366763..5a59989 100644
+--- a/plus/app/renderer/scenes/field.mjs
++++ b/plus/app/renderer/scenes/field.mjs
+@@ -17,9 +17,10 @@ import {
+   CROSSING_MS,
+   timeOfDay,
+ } from '../../shared/constants.mjs';
+-import { loadImage, loadSprite } from '../core/assets.mjs';
++import { loadImage, loadSprite, Sprite } from '../core/assets.mjs';
+ import { artOf, gameData, speciesOf, spriteKey } from '../core/data.mjs';
+ import { nameOf, walkSteps } from '../engine/pokemon.mjs';
++import { MoveAnimation, preloadMoveAnimations } from '../render/move-animation.mjs';
+ import { megaStage } from '../render/mega-entrance.mjs';
+ import { companionMotion, motionFrame, onFoot } from '../render/companion-motion.mjs';
+ 
+@@ -37,9 +38,11 @@ import {
+   drawWalker,
+   groundY,
+   idleBob,
++  inFieldSpace,
+   nearOverpass,
+   nextBoost,
+   setGroundY,
++  STRIDE,
+   WALK_SPEED,
+ } from '../render/field.mjs';
+ import { backdropForArea } from '../render/backdrop.mjs';
+@@ -61,6 +64,16 @@ import { saveAndExit, saveAndQuit, settingsScene } from '../ui/settings.mjs';
+ /** How long the road is back after a fight before the walk to the next area shuts the screen. */
+ const CROSSING_AFTER_BATTLE_MS = 1000;
+ 
++/** How much of a move's backdrop is laid over the road when it is used there. */
++const CAST_DIM = 0.8;
++
++/** The dance: how fast it steps, how high a foot goes, and where the picture's two feet part. */
++// A foot every two beats of the song it dances to, at 182 to the minute.
++const DANCE_PACE = (2 * STRIDE) / (120 / 182);
++/** How far the picture is moved as it looks left, so it turns about its body and not about its tail. */
++const DANCE_TURN = 8.5;
++const DANCE = { lift: 2, split: 0.34 };
++
+ /** Field pixels to a step: one tile of the map. */
+ const STEP_PX = 16;
+ 
+@@ -170,6 +183,16 @@ export function fieldScene(session) {
+    */
+   let showActor = true;
+ 
++  /** For the reel: a picture worn in place of the companion's own. @type {Sprite|null} */
++  let costume = null;
++  /** For the reel: something stood on the road, where the walk stops for it, and the sky. */
++  let set = /** @type {{at: number, stop: number|null, key: () => string, draw: Function, over: Function|null, weather: string|null}|null} */ (null);
++  /** For the reel: how far the dance has gone, in the walk's measure; null when not dancing. */
++  let danced = /** @type {number|null} */ (null);
++
++  /** A move used on the road itself, and what to do once it is over. */
++  let cast = /** @type {{animation: MoveAnimation, done: (() => void)|null}|null} */ (null);
++
+   let hud = /** @type {ReturnType<typeof createHud>|null} */ (null);
+   /** The road's layers, under the game's canvas. @type {ReturnType<typeof createFieldLayers>|null} */
+   let layers = null;
+@@ -233,7 +256,7 @@ export function fieldScene(session) {
+         loadSprite(art.path, art.meta)
+           .then((sprite) => {
+             if (loadedSpriteId !== speciesId) return;
+-            companion = sprite;
++            companion = costume ?? sprite;
+             companionSpriteId = speciesId;
+             companionLook = look;
+           })
+@@ -701,14 +724,24 @@ export function fieldScene(session) {
+       // either way. Menus and battles sit above this scene, so a press on
+       // those never reaches here.
+       boost = nextBoost(boost, boosting, deltaMs);
+-      const walking = events?.walking ?? true;
++      if (cast) {
++        cast.animation.update(deltaMs);
++        if (!cast.animation.active) {
++          const { done } = cast;
++          cast = null;
++          done?.();
++        }
++      }
++      if (danced !== null) danced += (DANCE_PACE * deltaMs) / 1000;
++      const arrived = set?.stop != null && offset >= set.stop;
++      const walking = !cast && !arrived && danced === null && (events?.walking ?? true);
+       if (walking) {
+         const from = offset;
+         offset += (WALK_SPEED * boostPace(boost, HOLD_BOOST_WALK) * deltaMs) / 1000;
+         // Never past whatever is being walked up to: a long frame would carry
+         // the companion a few pixels beyond the spot, which at a door leaves
+         // it standing at the side of the doorway instead of in it.
+-        const stop = events?.stopAt;
++        const stop = set?.stop ?? events?.stopAt;
+         if (stop !== null && stop !== undefined && offset > stop) offset = stop;
+         if (offset > from) stepDistance += Math.min(offset - from, (WALK_SPEED * STEP_PACE * deltaMs) / 1000);
+         // A tile of road is a step, the way the games count them.
+@@ -768,6 +801,53 @@ export function fieldScene(session) {
+       layers?.sync(view());
+     },
+ 
++    /**
++     * A move being used on the road, over the road's own layers. Only there
++     * while one is, so the canvas is otherwise left alone.
++     */
++    get render() {
++      return (cast || set?.over) && !paused ? renderCast : undefined;
++    },
++
++    /** For the reel: dress the companion in a picture of its own. */
++    wear(image) {
++      costume = new Sprite(image, { width: image.naturalWidth, height: image.naturalHeight, frames: 1, delay: 1000, facing: 'left' });
++      companion = costume;
++      companionSpriteId = 'costume';
++    },
++
++    /** For the reel: stand something on the road. */
++    dressRoad(value) {
++      set = value;
++    },
++
++    /** For the reel: start or stop dancing on the spot. */
++    dance(on) {
++      danced = on ? 0 : null;
++    },
++
++    /** Load a move's pictures and sounds ahead of its use on the road. */
++    prepareMove(move, app) {
++      preloadMoveAnimations([{ moves: [{ move }] }], app.audio);
++    },
++
++    /**
++     * Have the companion use a move where it stands, on a spot `ahead` field
++     * pixels down the road, with the animation a battle plays. It stands still
++     * until the move is over.
++     *
++     * @returns {boolean} whether the move has an animation to play
++     */
++    useMove(move, app, { ahead = 60, height = 40, onDone = null } = {}) {
++      if (cast || !companion) return false;
++      const user = { x: COMPANION_X, y: groundY(), sprite: companion, scale: actorScale(companion, session.active) };
++      const target = { x: COMPANION_X + ahead, y: groundY(), sprite: { width: height, height }, scale: 1 };
++      const animation = MoveAnimation.start(move, 'player', false, user, target, user, target, app.audio);
++      if (!animation) return false;
++      cast = { animation, done: onDone };
++      return true;
++    },
++
+     setShown(shown) {
+       layers?.setShown(shown);
+     },
+@@ -808,6 +888,45 @@ export function fieldScene(session) {
+     },
+   };
+ 
++  /** @param {CanvasRenderingContext2D} context */
++  function renderCast(context) {
++    const over = (field) => {
++      if (!set?.over) return;
++      set.over(field, COMPANION_X + Math.round(set.at) - Math.round(offset), groundY());
++      field.save();
++      view().actor.draw(field);
++      field.restore();
++    };
++    if (!cast) {
++      inFieldSpace(context, over);
++      return;
++    }
++    const { animation } = cast;
++    inFieldSpace(context, (field) => {
++      over(field);
++      // A battle's backdrop goes behind the battlers; here it lies over the
++      // road, so it only darkens it, and the companion is drawn again on top.
++      const backdrop = animation.layers[0];
++      const { opacity } = backdrop;
++      const plane = backdrop.plane.opacity;
++      backdrop.opacity = opacity * CAST_DIM;
++      backdrop.plane.opacity = plane * CAST_DIM;
++      animation.drawLayer(field, 0);
++      backdrop.opacity = opacity;
++      backdrop.plane.opacity = plane;
++      animation.drawCells(field, 'back');
++      animation.drawCells(field, 'behind', animation.second);
++      animation.drawCells(field, 'above', animation.second);
++      animation.drawCells(field, 'behind', animation.first);
++      field.save();
++      view().actor.draw(field);
++      field.restore();
++      animation.drawCells(field, 'above', animation.first);
++      animation.drawCells(field, 'front');
++      animation.drawLayer(field, 1);
++    });
++  }
++
+   /**
+    * The road as it stands this frame, for its layers (see `fieldlayers.mjs`).
+    *
+@@ -830,18 +949,24 @@ export function fieldScene(session) {
+           x: COMPANION_X + Math.round(standing.worldX) - scroll,
+           draw: (/** @type {CanvasRenderingContext2D} */ context, /** @type {number} */ x) => drawProp(context, standing, x),
+         }
+-      : null;
++      : set
++        ? {
++            key: set.key(),
++            x: COMPANION_X + Math.round(set.at) - scroll,
++            draw: (/** @type {CanvasRenderingContext2D} */ context, /** @type {number} */ x) => set?.draw(context, x, groundY()),
++          }
++        : null;
+ 
+     const alpha = events?.actorAlpha ?? 1;
+     const shown = Boolean(companion && showActor && !events?.hidesActor && alpha > 0);
+-    const stop = events?.stopAt;
+-    const moving = !paused && (events?.walking ?? true) && (stop == null || offset < stop);
++    const stop = set?.stop ?? events?.stopAt;
++    const moving = !paused && !cast && danced === null && (events?.walking ?? true) && (stop == null || offset < stop);
+     const lift = events?.actorLift ?? null;
+     const carried = events?.carried ?? null;
+     const scale = actorScale(companion, session.active);
+     // Walking, it changes as it covers ground — the hop, the dust; standing,
+     // as it bobs, or as whatever it is busy with lifts it.
+-    const pose = moving ? `walk${stepDistance}` : lift !== null ? `lift${lift}` : `bob${idleBob(session.playtime)}`;
++    const pose = danced !== null ? `dance${Math.floor(danced)}` : moving ? `walk${stepDistance}` : lift !== null ? `lift${lift}` : `bob${idleBob(session.playtime)}`;
+     const { motion } = companionLook;
+     const actorKey = [
+       onFoot(motion) ? '' : motionFrame(session.playtime),
+@@ -855,7 +980,7 @@ export function fieldScene(session) {
+       hour,
+       background,
+       overlay,
+-      weather: weatherForArea(session.area),
++      weather: set?.weather ?? weatherForArea(session.area),
+       elapsed: session.playtime,
+       prop,
+       actor: {
+@@ -867,9 +992,10 @@ export function fieldScene(session) {
+           const walk = {
+             x: COMPANION_X,
+             y: groundY(),
+-            distance: stepDistance,
+-            moving,
++            distance: danced ?? stepDistance,
++            moving: moving || danced !== null,
+             ...companionLook,
++            ...(danced !== null ? { motion: 'walk', dance: DANCE, ...(Math.floor(danced / STRIDE) % 4 < 2 ? {} : { facing: 'left', x: COMPANION_X + DANCE_TURN }) } : {}),
+             // Standing still in front of a berry tree for ten seconds reads as
+             // a frozen game; the bob says it is picking.
+             lift,
+diff --git a/plus/app/renderer/scenes/fieldevents.mjs b/plus/app/renderer/scenes/fieldevents.mjs
+index 50923d3..fe3b1b1 100644
+--- a/plus/app/renderer/scenes/fieldevents.mjs
++++ b/plus/app/renderer/scenes/fieldevents.mjs
+@@ -565,14 +565,14 @@ function startBall(session, spawnAt) {
+  * @type {Array<{upTo: number, min: number, max: number}>} cheapest first
+  */
+ export const FOUND_BALLS = [
+-  { upTo: 1000, min: 3, max: 5 },
++  { upTo: 2000, min: 3, max: 5 },
+   { upTo: 10000, min: 2, max: 3 },
+   { upTo: Infinity, min: 1, max: 1 },
+ ];
+ 
+ /**
+  * How many of a status cure or a PP restorer one find on the road is. The
+- * Pokémon Center stocks the potions; these come from the road alone, and one
++ * Pokémon Center stocks the first run's potions; these come from the road alone, and one
+  * at a time the bag was out of them most of the first journey.
+  */
+ export const FOUND_REMEDIES = { min: 2, max: 3 };
+@@ -636,7 +636,8 @@ function firstRunSupply(session, count) {
+ }
+ 
+ /**
+- * How many potions a rest stop hands over, and which one.
++ * How many potions a rest stop hands over, and which one, on the save's first
++ * run. After a champion a Center only heals (see `restAtCenter`).
+  *
+  * A stop that only heals is worth nothing to a companion already at full
+  * health, and the healing items the bag can throw have to come from somewhere.
+@@ -894,14 +895,17 @@ function startHeal(session, spawnAt) {
+ }
+ 
+ /**
+- * What a Pokémon Center does for the companion: everything restored, and the
+- * bag stocked with the potions and balls its level has use for.
++ * What a Pokémon Center does for the companion: everything restored, and on
++ * the save's first run the bag stocked with the potions and balls its level
++ * has use for. Once there is a champion there is money to buy them with, and
++ * the potions went on piling up by the hundred; a visit is then the rest alone.
+  *
+  * @param {import('../engine/session.mjs').Session} session
+- * @returns {{potions: {item: string, count: number}, balls: {item: string, count: number}}} what was handed over
++ * @returns {Array<{item: string, count: number}>} what was handed over
+  */
+ export function restAtCenter(session) {
+   session.heal();
++  if (!session.firstRun) return [];
+ 
+   const level = levelOf(session.active);
+   const supply = SUPPLIES.find((entry) => level < entry.level) ?? SUPPLIES[SUPPLIES.length - 1];
+@@ -911,25 +915,18 @@ export function restAtCenter(session) {
+   const balls = ballSupply(session.rng, level);
+   balls.count = firstRunSupply(session, balls.count);
+   session.addItem(balls.item, balls.count);
+-  return { potions, balls };
++  return [potions, balls];
+ }
+ 
+-/** What the visit is for: everything restored, and the bag stocked. */
++/** What the visit is for: everything restored, and the first run's bag stocked. */
+ function restAndResupply(session, app) {
+-  const { potions, balls } = restAtCenter(session);
++  const supplies = restAtCenter(session);
+ 
+   app.audio.playJingle(gameData().bgm.cues.heal ?? null);
+   app.toast(
+     [
+       t('event.healed'),
+-      t('event.supplied', {
+-        name: localized(itemOf(potions.item)?.name, potions.item),
+-        count: potions.count,
+-      }),
+-      t('event.supplied', {
+-        name: localized(itemOf(balls.item)?.name, balls.item),
+-        count: balls.count,
+-      }),
++      ...supplies.map(({ item, count }) => t('event.supplied', { name: localized(itemOf(item)?.name, item), count })),
+     ].join('\n'),
+     3600,
+   );
+diff --git a/plus/app/renderer/scenes/starter.mjs b/plus/app/renderer/scenes/starter.mjs
+index 3d0e8d0..308da09 100644
+--- a/plus/app/renderer/scenes/starter.mjs
++++ b/plus/app/renderer/scenes/starter.mjs
+@@ -139,7 +139,7 @@ async function begin(app, slot, speciesId) {
+  * @param {import('../engine/pokemon.mjs').Pokemon} starter
+  * @param {any} autoBattle the move settings it starts with
+  */
+-function newSave(rng, starter, autoBattle) {
++export function newSave(rng, starter, autoBattle) {
+   const areas = gameData().areas;
+   return {
+     seed: rng.seed,
+diff --git a/plus/app/renderer/styles.css b/plus/app/renderer/styles.css
+index 55165bd..1f0fdc1 100644
+--- a/plus/app/renderer/styles.css
++++ b/plus/app/renderer/styles.css
+@@ -103,7 +103,7 @@ canvas {
+   /* Over the frame behind it, so a click on the game is a click on the game. */
+   z-index: 1;
+   width: 480px;
+-  height: 270px;
++  height: 306px;
+   transform-origin: top left;
+   overflow: hidden;
+   border-radius: 6px;
+@@ -115,7 +115,7 @@ canvas {
+   position: absolute;
+   inset: 0;
+   width: 480px;
+-  height: 270px;
++  height: 306px;
+ }
+ 
+ #overlay {
+diff --git a/plus/app/shared/constants.mjs b/plus/app/shared/constants.mjs
+index dccd09a..a385550 100644
+--- a/plus/app/shared/constants.mjs
++++ b/plus/app/shared/constants.mjs
+@@ -5,7 +5,7 @@
+  * it, so a pixel is always a pixel no matter how large the companion is.
+  */
+ export const VIEW_WIDTH = 480;
+-export const VIEW_HEIGHT = 270;
++export const VIEW_HEIGHT = 306;
+ 
+ /**
+  * The field is drawn at twice the size of everything else.
