@@ -65,7 +65,7 @@
     "extraFiles": [
       {
         "from": "dev/build/extra",
-        "to": "."
+        "to": "licenses"
       }
     ],
     "win": {
