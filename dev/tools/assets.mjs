@@ -22,6 +22,7 @@ import { buildItems } from './build/items.mjs';
 import { buildActors } from './build/actors.mjs';
 import { buildAudio } from './build/audio.mjs';
 import { buildBattle } from './build/battle.mjs';
+import { buildPlus } from './build/plus.mjs';
 import { verifyAssets } from './build/verify.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -36,6 +37,7 @@ const STEPS = {
   areas: buildAreas,
   battle: buildBattle,
   audio: buildAudio,
+  plus: buildPlus,
   verify: verifyAssets,
 };
 

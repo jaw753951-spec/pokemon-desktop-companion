@@ -27,6 +27,7 @@ export const saves = {
   list: () => api().saves.list(),
   read: (slot) => api().saves.read(slot),
   write: (slot, save) => api().saves.write(slot, save),
+  ownership: (slot, pokemon, origin, tradeId) => api().saves.ownership(slot, pokemon, origin, tradeId),
   remove: (slot) => api().saves.remove(slot),
 };
 

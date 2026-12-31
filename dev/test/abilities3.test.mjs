@@ -7,30 +7,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
-import { speciesIdBySlug } from '../../app/renderer/core/data.mjs';
-import { abilityInert, abilityWorks } from '../../app/renderer/engine/abilities.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { WEATHER } from '../../app/renderer/engine/field.mjs';
-import { createPokemon, maxHp, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { maxHp } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle } from '../../app/renderer/engine/session.mjs';
 
 const ready = await useRealGameData();
 const options = { skip: ready ? false : NEEDS_ASSETS };
 
-/** @param {string} slug @param {number} level @param {string[]} moves @param {string} [ability] */
-function make(slug, level, moves = [], ability) {
-  const pokemon = createPokemon(new Rng(1), /** @type {number} */ (speciesIdBySlug(slug)), level, { ivFloor: 31 });
-  pokemon.nature = 'hardy';
-  pokemon.heldItem = null;
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  if (ability) pokemon.ability = ability;
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const make = (slug, level, moves = [], ability = null) => settled(slug, level, moves, { ability });
 
 /** @param {any} player @param {any} foe @param {Record<string, any>} [extra] */
 const fight = (player, foe, extra = {}) =>
@@ -131,13 +118,6 @@ test('a Harvest always regrows under the sun', options, () => {
   battle.player.marks.freshBerry = { slug: 'sitrus-berry', turn: 0 };
   battle.regrowBerry(battle.player, []);
   assert.equal(exeggutor.heldItem, 'sitrus-berry');
-});
-
-test('the abilities a single battle never lets act say so', options, () => {
-  for (const slug of ['plus', 'healer', 'telepathy', 'stalwart', 'commander']) {
-    assert.ok(abilityWorks(slug) && abilityInert(slug), slug);
-  }
-  assert.ok(!abilityInert('intimidate'));
 });
 
 test('a wild Pokémon held by a Shadow Tag or a Mean Look cannot Teleport away', options, () => {

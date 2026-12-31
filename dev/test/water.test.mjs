@@ -6,7 +6,7 @@ import { Rng } from '../../app/renderer/core/rng.mjs';
 import { gameData } from '../../app/renderer/core/data.mjs';
 import { createPokemon } from '../../app/renderer/engine/pokemon.mjs';
 import { rollTrainer } from '../../app/renderer/engine/encounter.mjs';
-import { nearOverpass, waterDrop } from '../../app/renderer/render/field.mjs';
+import { nearOverpass } from '../../app/renderer/render/field.mjs';
 import { eventGround } from '../../app/renderer/scenes/fieldevents.mjs';
 import { aboveTopLayer, stripRuns } from '../tools/build/areas.mjs';
 
@@ -42,14 +42,6 @@ test('every area leaves some road for an event to start on', withData, () => {
     for (let x = 0; x < area.width; x += 2) if (!nearOverpass(area, eventGround(x))) open++;
     assert.ok(open / (area.width / 2) > 0.1, `${area.id}: ${open} open spots`);
   }
-});
-
-test('a stretch is over water only when all of it is, and says how far out', () => {
-  const area = /** @type {{width: number, water: Array<[number, number, number]>}} */ ({ width: 100, water: [[40, 60, 32]] });
-  assert.equal(waterDrop(area, 50, 10), 32);
-  assert.equal(waterDrop(area, 45, 10), null, 'reaches past the span');
-  assert.equal(waterDrop(area, 150, 10), 32, 'a later copy of the strip');
-  assert.equal(waterDrop({ width: 100 }, 50, 10), null, 'no water at all');
 });
 
 test('a Swimmer is only ever met where there is water', withData, async () => {

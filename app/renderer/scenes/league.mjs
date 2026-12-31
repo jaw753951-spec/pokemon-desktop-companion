@@ -7,16 +7,19 @@
  * league rather than a pick-and-mix. Between rounds the companion is fully
  * restored and you choose whether to go straight on or to prepare: the bag,
  * with the shop where the box would be, opened over the challenge, which
- * closing brings you back from.
+ * closing brings you back from. A companion already crowned may come back for
+ * the same climb, without the prize money, or the ceremony and the prize at
+ * the top of it.
  */
 import { VIEW_HEIGHT, VIEW_WIDTH } from '../../shared/constants.mjs';
+import { loadImage } from '../core/assets.mjs';
 import { url } from '../core/bridge.mjs';
 import { gameData, speciesOf } from '../core/data.mjs';
 import { stableHash } from '../core/rng.mjs';
 import { button, el, setChildren } from '../core/dom.mjs';
 import { name as localized, t } from '../core/i18n.mjs';
-import { createPokemon, nameOf } from '../engine/pokemon.mjs';
-import { capRoster, evolveToLevel, giveTrainerItems, LEAGUE_PARTY_CAP } from '../engine/encounter.mjs';
+import { createPokemon, fullyHeal, nameOf } from '../engine/pokemon.mjs';
+import { capRoster, evolveToLevel, giveMegaStone, giveTrainerItems, LEAGUE_PARTY_CAP } from '../engine/encounter.mjs';
 import { backdropForLeagueRound, drawBackdrop, loadRoom } from '../render/backdrop.mjs';
 import { inFieldSpace } from '../render/field.mjs';
 import { alreadyOwned, earn, formatMoney, lossFor, prizeFor } from '../engine/shop.mjs';
@@ -56,15 +59,24 @@ const PORTRAIT_HEIGHT = 172;
 export const LEAGUE_LEVELS = [70, 72, 74, 76, 80];
 
 /**
+ * From the third journey on, the League is a harder climb: higher levels,
+ * near-perfect individual values and trained effort values, up to Lv.88 for
+ * the champion.
+ */
+export const HARD_LEAGUE_LEVELS = [74, 77, 80, 83, 88];
+
+/**
  * The level for one round of a league of so many, the last always the
  * champion's.
  *
  * @param {number} index
  * @param {number} count
+ * @param {boolean} [hard] the third journey or later
  */
-export function leagueLevel(index, count) {
-  const last = LEAGUE_LEVELS.length - 1;
-  return index >= count - 1 ? LEAGUE_LEVELS[last] : LEAGUE_LEVELS[Math.min(index, last - 1)];
+export function leagueLevel(index, count, hard = false) {
+  const levels = hard ? HARD_LEAGUE_LEVELS : LEAGUE_LEVELS;
+  const last = levels.length - 1;
+  return index >= count - 1 ? levels[last] : levels[Math.min(index, last - 1)];
 }
 
 /**
@@ -83,21 +95,28 @@ export function leagueScene({ session, onLeave, onCrowned }) {
   // up where it stood: the same league, at the round reached.
   let index = Math.min(Math.max(0, session.leagueRun?.round ?? 0), rounds.length - 1);
   let busy = false;
-  /** The room this round is challenged in, drawn behind the challenge screen. */
-  let room = /** @type {HTMLImageElement|null} */ (null);
-  let loadedRoom = '';
+  /**
+   * The room each round is challenged in, drawn behind the challenge screen,
+   * by the round's number; nothing for one still on its way in.
+   * @type {Map<number, HTMLImageElement|null>}
+   */
+  const rooms = new Map();
 
-  const portrait = /** @type {HTMLImageElement} */ (el('img.league-portrait', { alt: '' }));
+  // Asked for as `loadImage` asks, so a portrait `prepare` has already
+  // brought in is there the moment it is named.
+  const portrait = /** @type {HTMLImageElement} */ (el('img.league-portrait', { alt: '', crossOrigin: 'anonymous' }));
   /** The scale of the portrait being shown, set with its picture. */
   let portraitScale = PORTRAIT_SCALE;
   // Shown larger than its own size, by its scale, and no more than the frame
   // it stands in holds: at its own size it stood a third the height of the
   // room it was waiting in.
-  portrait.addEventListener('load', () => {
+  const sizePortrait = () => {
+    if (!portrait.complete || !portrait.naturalHeight) return;
     const scale = Math.min(portraitScale, PORTRAIT_HEIGHT / Math.max(1, portrait.naturalHeight));
     portrait.style.width = `${Math.round(portrait.naturalWidth * scale)}px`;
     portrait.style.height = `${Math.round(portrait.naturalHeight * scale)}px`;
-  });
+  };
+  portrait.addEventListener('load', sizePortrait);
   // Feet on one line, whoever is standing there, so nothing moves between rounds.
   const figure = el('div.league-figure', {}, [portrait]);
   // Who is waiting, on one plate: what they are, small, over their name.
@@ -112,7 +131,7 @@ export function leagueScene({ session, onLeave, onCrowned }) {
     mount(app) {
       app.audio.playMusic(gameData().bgm.cues.league ?? null);
       render(app);
-      refreshRoom();
+      void prepare(index);
 
       return el('div.screen.league-screen', {}, [
         // Named first, over the figure, as a card names who is on it.
@@ -123,6 +142,7 @@ export function leagueScene({ session, onLeave, onCrowned }) {
     },
 
     render(context) {
+      const room = rooms.get(index);
       if (!room) {
         context.fillStyle = 'rgba(8, 10, 20, 0.88)';
         context.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
@@ -148,7 +168,8 @@ export function leagueScene({ session, onLeave, onCrowned }) {
     portrait.hidden = !art;
     if (art) {
       portraitScale = gameData().actors?.portraits?.[art.name]?.gba ? GBA_PORTRAIT_SCALE : PORTRAIT_SCALE;
-      portrait.src = url('assets', `trainers/portraits/${art.name}.png`);
+      portrait.src = url('assets', portraitPath(art));
+      sizePortrait();
     }
     // Somebody nobody drew is a shape, not another person's face.
     portrait.classList.toggle('silhouette', Boolean(art && !art.own));
@@ -175,14 +196,19 @@ export function leagueScene({ session, onLeave, onCrowned }) {
     ]);
   }
 
-  /** The room the round about to be fought is challenged in. */
-  function refreshRoom() {
-    const id = backdropForLeagueRound(index, rounds.length);
-    if (id === loadedRoom) return;
-    loadedRoom = id;
-    loadRoom(id).then((image) => {
-      if (loadedRoom === id) room = image;
-    });
+  /**
+   * Bring in what a round's challenge screen shows — its room and whoever is
+   * waiting in it — so the screen can come up with both already there.
+   *
+   * @param {number} at the round's number
+   */
+  async function prepare(at) {
+    const art = portraitFor(rounds[at]);
+    const [room] = await Promise.all([
+      loadRoom(backdropForLeagueRound(at, rounds.length)),
+      art && loadImage(portraitPath(art)).catch(() => null),
+    ]);
+    rooms.set(at, room);
   }
 
   /** @param {import('../core/app.mjs').App} app */
@@ -192,13 +218,17 @@ export function leagueScene({ session, onLeave, onCrowned }) {
 
     const round = rounds[index];
     const last = index === rounds.length - 1;
+    // The next room is fetched while this one's fight is on.
+    const upcoming = last ? null : prepare(index + 1);
 
-    const foes = buildParty(session, round, leagueLevel(index, rounds.length));
+    const hard = session.laterRun;
+    const foes = buildParty(session, round, leagueLevel(index, rounds.length, hard), hard);
     app.push(
       battleScene({
         session,
         foes,
         trainer: round,
+        leagueRound: true,
         // Each of the four and the champion stands in their room before
         // their first ball, as a gym leader does in the gym.
         presented: true,
@@ -207,14 +237,18 @@ export function leagueScene({ session, onLeave, onCrowned }) {
         // outside has no business on the field.
         weather: null,
         music: gameData().bgm.cues[last ? 'battleChampion' : 'battleEliteFour'],
-        onFinish: (result) => {
-          app.pop();
-          busy = false;
-          // Back to the hall's own music; without this the round's battle
-          // theme carried on looping over the challenge screen.
-          app.audio.playMusic(gameData().bgm.cues.league ?? null);
+        // The battle is taken down last, once whatever comes after it is
+        // ready to be seen. Taken down first, it left the room just fought in
+        // on screen for as long as the save and the next room took.
+        onFinish: async (result) => {
+          if (result.outcome === 'draw') {
+            session.heal();
+            await saveCheckpoint(app);
+            backToHall(app);
+            return;
+          }
 
-          if (result.outcome === 'lost') {
+          if (result.outcome !== 'won') {
             // A loss ends the challenge rather than the run: the companion is
             // sent back to the field on its last hit point, and to the rest
             // stop the field will now put in its way.
@@ -222,13 +256,16 @@ export function leagueScene({ session, onLeave, onCrowned }) {
             const paid = lossFor(session);
             if (paid > 0) earn(session, -paid);
             session.blackOut();
+            await saveCheckpoint(app);
+            app.pop();
             app.toast([t('battle.lost'), paid > 0 ? t('money.paid', { amount: formatMoney(paid) }) : null].filter(Boolean).join('\n'));
             onLeave();
             return;
           }
 
-          // The League pays the best prizes there are.
-          const prize = prizeFor(foes, 'league');
+          // The League pays the best prizes there are — once: a companion
+          // already crowned climbs it again for the fights alone.
+          const prize = session.champion ? 0 : prizeFor(foes, 'league');
           if (prize > 0) {
             earn(session, prize);
             app.toast(t('money.prize', { amount: formatMoney(prize) }), 2600);
@@ -241,35 +278,75 @@ export function leagueScene({ session, onLeave, onCrowned }) {
           const berry = restockBerry(session, session.active);
 
           if (last) {
-            crown(app);
+            await crown(app);
             return;
           }
 
+          if (session.leagueRun) session.leagueRun.round = index + 1;
+          await Promise.all([saveCheckpoint(app), upcoming]);
           index++;
-          if (session.leagueRun) session.leagueRun.round = index;
+          backToHall(app);
           app.toast(berry
             ? `${t('league.healed')}\n${t('items.restocked', { name: localized(gameData().items[berry]?.name, berry) })}`
             : t('league.healed'));
-          render(app);
-          refreshRoom();
         },
       }),
     );
   }
 
+  /**
+   * From a finished battle to the challenge screen, set for the round ahead.
+   * @param {import('../core/app.mjs').App} app
+   */
+  function backToHall(app) {
+    busy = false;
+    render(app);
+    app.pop();
+    // Without this the round's battle theme carried on looping over it.
+    app.audio.playMusic(gameData().bgm.cues.league ?? null);
+  }
+
   /** @param {import('../core/app.mjs').App} app */
-  function crown(app) {
+  async function saveCheckpoint(app) {
+    try {
+      await session.save();
+    } catch (error) {
+      console.error(error);
+      app.toast(t('save.leagueFailed'), 4000);
+    }
+  }
+
+  /**
+   * The champion is beaten: from the battle to the Hall of Fame — or, for a
+   * companion that already stands in it, straight home.
+   * @param {import('../core/app.mjs').App} app
+   */
+  async function crown(app) {
     const reward = championPrize(session);
+    if (!reward) {
+      session.leagueRun = null;
+      await saveCheckpoint(app);
+      shutter({
+        onShut: () => {
+          app.pop();
+          app.toast(t('league.wentHome'));
+          onCrowned();
+        },
+      });
+      return;
+    }
     session.addItem(reward);
     session.champion = true;
     session.champions.add(session.active.speciesId);
     session.leagueRegion = league.region;
     session.leagueRun = null;
+    await saveCheckpoint(app);
 
     // The champion is entered into the Hall of Fame before anything else is
     // said, as the games do; the prize and the way home are read out after,
     // once the shutter has closed on the ceremony and opened on the road.
     const name = nameOf(session.active);
+    app.pop();
     app.push(hallOfFameScene({
       pokemon: session.active,
       league,
@@ -287,15 +364,21 @@ export function leagueScene({ session, onLeave, onCrowned }) {
 
 /**
  * What a title in the League is worth: a Shiny Charm the first time, and a
- * Master Ball every time after — one charm is all anybody keeps, and the
- * League is the only place it comes from.
+ * Master Ball for every companion crowned after — one charm is all anybody
+ * keeps, and the League is the only place it comes from. Nothing for one that
+ * holds the title already and came back to defend it.
  *
  * @param {import('../engine/session.mjs').Session} session before it is crowned
+ * @returns {string|null}
  */
 export function championPrize(session) {
-  const first = !session.champion && !alreadyOwned(session, 'shiny-charm') && Boolean(gameData().items['shiny-charm']);
+  if (session.champion) return null;
+  const first = !alreadyOwned(session, 'shiny-charm') && Boolean(gameData().items['shiny-charm']);
   return first ? 'shiny-charm' : 'master-ball';
 }
+
+/** @param {{name: string}} art */
+const portraitPath = (art) => `trainers/portraits/${art.name}.png`;
 
 /**
  * The picture to put a name to.
@@ -407,17 +490,34 @@ function generatedLeague(session) {
  * @param {import('../engine/session.mjs').Session} session
  * @param {any} trainer
  * @param {number} level the round's, from `leagueLevel`
+ * @param {boolean} [hard] the third journey or later: stronger, trained teams
  */
-export function buildParty(session, trainer, level) {
+export function buildParty(session, trainer, level, hard = false) {
   const roster = (trainer.party ?? []).filter((id) => speciesOf(id));
 
   const species = roster.length
     ? capRoster(roster, LEAGUE_PARTY_CAP)
     : strongestOfType(session, trainer.type, LEAGUE_PARTY_CAP).map((id) => evolveToLevel(id, level));
-  const party = species.map((id) => createPokemon(session.rng, id, level, { ivFloor: 14 }));
+  const party = species.map((id) => {
+    const pokemon = createPokemon(session.rng, id, level, { ivFloor: hard ? 24 : 14 });
+    if (!hard) return pokemon;
+    const { atk, spa } = speciesOf(id).stats;
+    const offense = atk >= spa ? 'atk' : 'spa';
+    const champion = level === HARD_LEAGUE_LEVELS.at(-1);
+    pokemon.evs = champion
+      ? { hp: 96, atk: 0, def: 48, spa: 0, spd: 48, spe: 80, [offense]: 128 }
+      : { hp: 80, atk: 0, def: 40, spa: 0, spd: 40, spe: 64, [offense]: 108 };
+    fullyHeal(pokemon);
+    return pokemon;
+  });
   // The Elite Four and the champion save the berry for the Pokémon they lead
   // with last, as every one of them does in Emerald.
-  return giveTrainerItems(session.rng, party, 'champion');
+  giveTrainerItems(session.rng, party, 'champion');
+  // They carry a ring as well, and Mega Evolve their ace — the last they send
+  // out — or nobody: an ace with no Mega form keeps its berry, and nobody
+  // ahead of it takes the stone in its place.
+  giveMegaStone(session.rng, party.slice(-1));
+  return party;
 }
 
 /**

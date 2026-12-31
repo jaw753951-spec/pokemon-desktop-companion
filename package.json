@@ -62,6 +62,12 @@
         ]
       }
     ],
+    "extraFiles": [
+      {
+        "from": "dev/build/extra",
+        "to": "."
+      }
+    ],
     "win": {
       "target": [
         {

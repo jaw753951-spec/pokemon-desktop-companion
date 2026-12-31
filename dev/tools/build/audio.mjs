@@ -74,7 +74,7 @@ const WITHOUT_PULSE = new Set(['mus_obtain_berry']);
  *
  * @param {<T>(task: () => Promise<T>) => Promise<T>} pool
  */
-async function loadInstruments(pool) {
+export async function loadInstruments(pool) {
   const text = async (path) => (await fetchBuffer(`${EMERALD}/${path}`)).toString('utf8');
   const songs = parseMidiConfig(await text('sound/songs/midi/midi.cfg'));
   const index = await text('sound/voice_groups.inc');
@@ -93,6 +93,64 @@ async function loadInstruments(pool) {
     waveFiles.map(([, label, file]) => pool(async () => waves.set(label, waveSteps(await fetchBuffer(`${EMERALD}/${file}`))))),
   );
   return { songs, groups, keysplits, wave: (label) => waves.get(label) ?? null };
+}
+
+/**
+ * A song with every track given the instrument its voicegroup has for it, and
+ * the volume it is played at. The samples it needs are added to `samples`.
+ *
+ * @param {string} name
+ * @param {ReturnType<typeof parseMidi>} song
+ * @param {Awaited<ReturnType<typeof loadInstruments>>} library
+ * @param {Set<string>} samples
+ * @param {(message: string) => void} log
+ */
+export function convertSong(name, song, library, samples, log) {
+  const options = library.songs.get(name);
+  if (!options) log(`  ${name}: no voicegroup in midi.cfg`);
+  const tracks = song.tracks.flatMap((track) => {
+    const instrument = options
+      ? instrumentFor(library, options.group, track.program, track.notes.map((note) => note.n))
+      : null;
+    if (options && !instrument) log(`  ${name}: program ${track.program} is not a sound in ${options.group}`);
+    for (const voice of [instrument?.voice, ...(instrument?.split ?? []).map((range) => range.voice), ...Object.values(instrument?.kit ?? {})]) {
+      if (voice?.w === 'sample') samples.add(voice.s);
+    }
+    if (WITHOUT_PULSE.has(name) && instrument?.voice?.w === 'square') return [];
+    return [{ channel: track.channel, program: track.program, ...instrument, notes: track.notes }];
+  });
+  // The cartridge's master volume, and the trim that levels it with the
+  // rest (see `bgm-levels.mjs`).
+  const volume = Math.round(((options?.volume ?? 127) / 127) * 10 ** ((BGM_TRIM_DB[name] ?? 0) / 20) * 1000) / 1000;
+  return { ...song, volume, tracks };
+}
+
+/**
+ * Write the samples songs are played on, each as the game plays it (see
+ * `parseSample`). Returns the ones that would not download.
+ *
+ * @param {Set<string>} samples
+ * @param {string} assetDir
+ * @param {<T>(task: () => Promise<T>) => Promise<T>} pool
+ */
+export async function writeSamples(samples, assetDir, pool) {
+  /** @type {string[]} */
+  const missing = [];
+  await Promise.all(
+    [...samples].map((sample) =>
+      pool(async () => {
+        // The one numbered sample has a zero in its file's name.
+        const file = sample.replace(/^unknown_(\d)$/, 'unknown_0$1');
+        const source = await fetchBuffer(`${EMERALD}/sound/direct_sound_samples/${file}.wav`, { allowMissing: true });
+        if (!source) {
+          missing.push(sample);
+          return;
+        }
+        await writeOut(join(assetDir, 'samples', `${sample}.json`), JSON.stringify(parseSample(source)));
+      }),
+    ),
+  );
+  return missing;
 }
 
 /**
@@ -130,23 +188,7 @@ export async function buildAudio({ assetDir, dataDir, log, pool }) {
           missing.push(name);
           return;
         }
-        const options = library.songs.get(name);
-        if (!options) log(`  ${name}: no voicegroup in midi.cfg`);
-        const tracks = song.tracks.flatMap((track) => {
-          const instrument = options
-            ? instrumentFor(library, options.group, track.program, track.notes.map((note) => note.n))
-            : null;
-          if (options && !instrument) log(`  ${name}: program ${track.program} is not a sound in ${options.group}`);
-          for (const voice of [instrument?.voice, ...(instrument?.split ?? []).map((range) => range.voice), ...Object.values(instrument?.kit ?? {})]) {
-            if (voice?.w === 'sample') samples.add(voice.s);
-          }
-          if (WITHOUT_PULSE.has(name) && instrument?.voice?.w === 'square') return [];
-          return [{ channel: track.channel, program: track.program, ...instrument, notes: track.notes }];
-        });
-        // The cartridge's master volume, and the trim that levels it with the
-        // rest (see `bgm-levels.mjs`).
-        const volume = Math.round(((options?.volume ?? 127) / 127) * 10 ** ((BGM_TRIM_DB[name] ?? 0) / 20) * 1000) / 1000;
-        await writeOut(join(assetDir, 'bgm', `${name}.json`), JSON.stringify({ ...song, volume, tracks }));
+        await writeOut(join(assetDir, 'bgm', `${name}.json`), JSON.stringify(convertSong(name, song, library, samples, log)));
         built[name] = {
           duration: song.duration,
           tracks: song.tracks.length,
@@ -158,19 +200,7 @@ export async function buildAudio({ assetDir, dataDir, log, pool }) {
 
   // The samples, each as the game plays it (see `parseSample`). One that will
   // not download is left to the synth's stand-in for it.
-  const unsampled = [];
-  await Promise.all(
-    [...samples].map((sample) =>
-      pool(async () => {
-        const source = await fetchBuffer(`${EMERALD}/sound/direct_sound_samples/${sample}.wav`, { allowMissing: true });
-        if (!source) {
-          unsampled.push(sample);
-          return;
-        }
-        await writeOut(join(assetDir, 'samples', `${sample}.json`), JSON.stringify(parseSample(source)));
-      }),
-    ),
-  );
+  const unsampled = await writeSamples(samples, assetDir, pool);
 
   // Cues whose track is missing fall back to one that exists, so the game never
   // asks the audio layer for a file that was never written.

@@ -75,10 +75,12 @@ export async function verifyAssets({ assetDir, dataDir, log }) {
   );
   note(retired.length === 0, `items from a retired system kept: ${summarize(retired.map(([slug]) => slug))}`);
   note(items['exp-share'] === undefined, 'the Exp. Share has nothing to share with');
-  // Anything the engine does read must say what it does.
+  // Anything the engine does read must say what it does. A Mega Stone says it
+  // through the form that it unlocks, and the Mega Ring through them all.
+  const megaStones = new Set(Object.values(species).flatMap((entry) => (entry.forms ?? []).map((form) => form.megaStone)));
   const silent = Object.entries(items).filter(
     ([slug, item]) => item.works && !item.use && !item.held && !item.capture && !item.charm && !item.calls && item.pocket !== 'pokeballs' && item.pocket !== 'machines'
-      && !evolutionItem(species, slug),
+      && !evolutionItem(species, slug) && !megaStones.has(slug) && slug !== 'mega-ring',
   );
   note(silent.length === 0, `items marked as working with no effect: ${summarize(silent.map(([slug]) => slug))}`);
   note(Object.keys(machines).length > 100, `machines: only ${Object.keys(machines).length}`);

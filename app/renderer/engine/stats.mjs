@@ -9,6 +9,12 @@
 /** The six stat keys, in the order the games display them. */
 export const STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 
+/** The types a Hidden Power can be, in the order the games count them. */
+export const HIDDEN_POWER_TYPES = [
+  'fighting', 'flying', 'poison', 'ground', 'rock', 'bug', 'ghost', 'steel',
+  'fire', 'water', 'grass', 'electric', 'psychic', 'ice', 'dragon', 'dark',
+];
+
 /** Stat stages run -6..+6 and multiply by these. */
 const STAGE_MULTIPLIERS = [
   2 / 8, 2 / 7, 2 / 6, 2 / 5, 2 / 4, 2 / 3,
@@ -164,8 +170,15 @@ function fluctuating(n) {
  * @param {number} experience
  */
 export function levelForExperience(growthRate, experience) {
+  // Halving rather than climbing: a battle asks this several times a turn, and
+  // the box once for every Pokémon in it.
   let level = 1;
-  while (level < 100 && experience >= experienceForLevel(growthRate, level + 1)) level++;
+  let above = 101;
+  while (above - level > 1) {
+    const middle = (level + above) >> 1;
+    if (experience >= experienceForLevel(growthRate, middle)) level = middle;
+    else above = middle;
+  }
   return level;
 }
 

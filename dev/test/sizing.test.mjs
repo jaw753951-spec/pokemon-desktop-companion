@@ -77,7 +77,7 @@ test('a strip that times its frames unequally plays them for their own lengths',
 });
 
 test('the companion takes half of everything, and a weakness costs it half again', () => {
-  const player = /** @type {any} */ ({ side: 'player' });
+  const player = /** @type {any} */ ({ side: 'player', companion: true });
   const foe = /** @type {any} */ ({ side: 'foe' });
 
   assert.equal(COMPANION_DAMAGE_TAKEN, 0.5);
@@ -93,6 +93,8 @@ test('the companion takes half of everything, and a weakness costs it half again
   assert.equal(companionArmour(foe, 1), 1);
   assert.equal(companionArmour(foe, 2), 1);
   assert.equal(companionArmour(null, 2), 1);
+  // Nor is one of the host's party in a battle between friends.
+  assert.equal(companionArmour(/** @type {any} */ ({ side: 'player', companion: false }), 2), 1);
 });
 
 test('every berry grows on a tree, and always the same one', () => {

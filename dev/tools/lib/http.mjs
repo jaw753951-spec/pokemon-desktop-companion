@@ -6,7 +6,7 @@
  * more sockets than the host tolerates (semaphore).
  */
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 const CACHE_DIR = process.env.PDC_CACHE_DIR || join(process.cwd(), '.cache', 'http');
@@ -128,12 +128,3 @@ export async function writeOut(path, body) {
   await writeFile(path, body);
 }
 
-/** @param {string} path */
-export async function exists(path) {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-}

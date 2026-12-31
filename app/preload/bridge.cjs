@@ -11,6 +11,12 @@ const { contextBridge, ipcRenderer } = require('electron');
 const invoke = (channel, payload) => ipcRenderer.invoke(channel, payload);
 
 contextBridge.exposeInMainWorld('pdc', {
+  friends: {
+    command: (command) => invoke('friends:command', command),
+    copy: (code) => invoke('friends:copy', code),
+    share: (on) => invoke('friends:share', on),
+    place: (rect) => invoke('friends:place', rect),
+  },
   settings: {
     get: () => invoke('settings:get'),
     set: (patch) => invoke('settings:set', patch),
@@ -20,6 +26,7 @@ contextBridge.exposeInMainWorld('pdc', {
     list: () => invoke('saves:list'),
     read: (slot) => invoke('saves:read', slot),
     write: (slot, save) => invoke('saves:write', { slot, save }),
+    ownership: (slot, pokemon, origin, tradeId) => invoke('saves:ownership', { slot, pokemon, origin, tradeId }),
     remove: (slot) => invoke('saves:delete', slot),
   },
   window: {

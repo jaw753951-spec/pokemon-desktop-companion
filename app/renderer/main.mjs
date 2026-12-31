@@ -10,6 +10,7 @@ import { el } from './core/dom.mjs';
 import { setLanguage, t } from './core/i18n.mjs';
 import { noticeScene } from './scenes/notice.mjs';
 import { titleScene } from './scenes/title.mjs';
+import { installFriends } from './friends.mjs';
 
 async function boot() {
   const overlay = /** @type {HTMLElement} */ (document.getElementById('overlay'));
@@ -34,6 +35,7 @@ async function boot() {
   audio.setVolumes(settings);
 
   const app = new App({ settings, audio });
+  installFriends(app);
   // The screenshot harness in tools/ drives the game through this; nothing in
   // the app itself reads it.
   /** @type {any} */ (globalThis).__pdcApp = app;

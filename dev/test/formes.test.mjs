@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { gameData, speciesIdBySlug, spriteKey } from '../../app/renderer/core/data.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
@@ -32,21 +33,7 @@ const CRAMORANT = 845;
 const GEODUDE = 74;
 const OGERPON = 1017;
 
-/** A Pokémon with settled genes, the ability the test asks for, and fixed IVs. */
-function fixed(speciesId, level, moves = [], ability = null) {
-  const pokemon = createPokemon(new Rng(1), speciesId, level, { ivFloor: 31, shiny: false, hiddenAbility: true });
-  pokemon.nature = 'hardy';
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  // A hidden-ability draw is the only way a Zen Mode or a Forecast comes out
-  // of the roll; a named ability keeps the test honest even where the pool
-  // differs.
-  if (ability) pokemon.ability = ability;
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const fixed = (speciesId, level, moves = [], ability = null) => settled(speciesId, level, moves, { ability, roll: { hiddenAbility: true } });
 
 /** A battle whose player is the given Pokémon and whose foe never fights back. */
 function fight(player, extra = {}) {

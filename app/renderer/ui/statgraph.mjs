@@ -32,8 +32,6 @@ export function statHexagon({ base, actual, effort = {} }) {
     10,
     ...AXES.map((stat) => Math.max(actual[stat] ?? 0, base[stat] ?? 0)),
   ) * 1.12;
-  const baseMax = ceiling;
-  const actualMax = ceiling;
 
   const svg = element('svg', {
     viewBox: `0 0 ${SIZE} ${SIZE}`,
@@ -59,14 +57,14 @@ export function statHexagon({ base, actual, effort = {} }) {
   }
 
   svg.append(element('polygon', {
-    points: hexPoints(AXES.map((stat) => clamp01((base[stat] ?? 0) / baseMax))),
+    points: hexPoints(AXES.map((stat) => clamp01((base[stat] ?? 0) / ceiling))),
     fill: 'rgba(125, 151, 189, 0.28)',
     stroke: 'rgba(125, 151, 189, 0.8)',
     'stroke-width': '1',
   }));
 
   svg.append(element('polygon', {
-    points: hexPoints(AXES.map((stat) => clamp01((actual[stat] ?? 0) / actualMax))),
+    points: hexPoints(AXES.map((stat) => clamp01((actual[stat] ?? 0) / ceiling))),
     fill: 'rgba(216, 68, 60, 0.3)',
     stroke: 'var(--accent)',
     'stroke-width': '1.5',
@@ -131,7 +129,6 @@ export function statTable(actual, { hp, nature, evs = {} }) {
     const value = document.createElement('span');
     value.className = 'stat-value';
     value.textContent = stat === 'hp' ? `${Math.max(0, Math.round(hp))}/${actual.hp ?? 0}` : String(actual[stat] ?? 0);
-
     row.append(label, value);
     table.append(row);
   }

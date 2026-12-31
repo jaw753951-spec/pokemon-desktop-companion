@@ -115,12 +115,12 @@ export const HOLD_BOOST_LOOK = 2;
  *
  * Switching the pace the instant the pointer moved made the road lurch: full
  * speed on the frame it went down, a dead stop on the frame it came up. It
- * now takes a moment to get going and glides back down to a walk when it is
- * let go — long enough to read as momentum, short enough that the pace is
- * still plainly the one the player's hand is asking for.
+ * now takes a moment to get going, and about as short a one to be back at a
+ * walk when it is let go: a dozen frames, enough to take the jolt out of it
+ * and too few to read as running on.
  */
 export const HOLD_BOOST_RAMP_MS = 150;
-export const HOLD_BOOST_GLIDE_MS = 800;
+export const HOLD_BOOST_GLIDE_MS = 200;
 
 /**
  * Damage the player's own Pokémon takes, as a share of what the formula says.
@@ -142,6 +142,14 @@ export const COMPANION_DAMAGE_TAKEN = 0.5;
  * Resisted and neutral hits are the chart's own.
  */
 export const COMPANION_WEAKNESS = 1.5;
+
+/**
+ * Moves a species learns by level here and by no level in the games' data: a
+ * Rayquaza its Dragon Ascent, which the games' story teaches it, at the top.
+ *
+ * @type {Record<string, Array<[number, string]>>}
+ */
+export const LEVEL_MOVES = { rayquaza: [[100, 'dragon-ascent']] };
 
 /**
  * How long to wait before trying again when a roll came due while an event was
@@ -220,6 +228,9 @@ export const CAPTURE_ATTEMPTS = 3;
 
 /** Badges needed before the Pokémon League opens. */
 export const BADGES_FOR_LEAGUE = 8;
+
+/** The level nothing grows past, and the one a champion may go back to the League from. */
+export const MAX_LEVEL = 100;
 
 /**
  * The level each badge is due by, first to eighth.

@@ -10,7 +10,7 @@
 import { BrowserWindow, powerMonitor, screen } from 'electron';
 import { join } from 'node:path';
 
-import { RENDERER_DIR } from './paths.mjs';
+import { RENDERER_DIR, TEST_PROFILE } from './paths.mjs';
 import { VIEW_HEIGHT, VIEW_WIDTH, windowZoom } from '../shared/constants.mjs';
 
 /** @type {BrowserWindow|null} */
@@ -51,7 +51,15 @@ let intended = null;
  */
 export function createWindow(settings) {
   const { width, height } = windowSize(settings.scale);
-  const position = clampToDisplay(settings.windowX, settings.windowY, width, height);
+  let position = clampToDisplay(settings.windowX, settings.windowY, width, height);
+  if (TEST_PROFILE && settings.windowX === null && settings.windowY === null) {
+    const area = screen.getPrimaryDisplay().workArea;
+    position = {
+      x: Math.round(Math.min(area.x + area.width - width, position.x + width + 12)),
+      y: position.y,
+    };
+    if (position.x < area.x + width + 6) position.y += height + 12;
+  }
   intended = { width, height };
 
   current = new BrowserWindow({
@@ -67,14 +75,16 @@ export function createWindow(settings) {
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    skipTaskbar: true,
+    // On the taskbar while it runs, like any other program.
+    skipTaskbar: false,
     autoHideMenuBar: true,
     useContentSize: true,
     webPreferences: {
       preload: join(RENDERER_DIR, '..', 'preload', 'bridge.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      devTools: false,
       backgroundThrottling: false,
     },
   });
@@ -89,14 +99,15 @@ export function createWindow(settings) {
   // screen. The options above take those away from the window's own controls,
   // but a window manager can still force them — a keyboard shortcut, a menu
   // on the window, a double-click some desktops honour on any window — so
-  // each is undone the moment it happens. A minimized companion would be lost
-  // besides: it has no taskbar entry to bring it back by.
+  // each is undone the moment it happens.
   current.on('minimize', () => current?.restore());
   current.on('maximize', () => current?.unmaximize());
   current.on('enter-full-screen', () => current?.setFullScreen(false));
   // Nor is it ever resized but by the scale setting.
   current.on('resize', holdSize);
 
+  current.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  current.webContents.on('will-navigate',event=>event.preventDefault());
   current.loadFile(join(RENDERER_DIR, 'index.html'));
   current.on('closed', () => {
     current = null;
@@ -247,32 +258,17 @@ export function windowSize(scale) {
   return { width: Math.round(VIEW_WIDTH * zoom), height: Math.round(VIEW_HEIGHT * zoom) };
 }
 
+/** The top centre of the primary screen, which is where a companion belongs. */
+function topCentre(width) {
+  const { workArea } = screen.getPrimaryDisplay();
+  return { x: Math.round(workArea.x + (workArea.width - width) / 2), y: workArea.y + 8 };
+}
 
-/**
- * Keep the window on a real display. Defaults to the top centre of the primary
- * screen, which is where a companion belongs.
- */
+/** Keep the window on a real display, or put it at the top centre. */
 function clampToDisplay(x, y, width, height) {
-  const displays = screen.getAllDisplays();
-  const primary = screen.getPrimaryDisplay();
-
-  if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) {
-    return {
-      x: Math.round(primary.workArea.x + (primary.workArea.width - width) / 2),
-      y: primary.workArea.y + 8,
-    };
-  }
-
-  const fits = displays.some((display) => {
-    const area = display.workArea;
-    return x + width > area.x && x < area.x + area.width && y + height > area.y && y < area.y + area.height;
-  });
-  if (fits) return { x: Math.round(x), y: Math.round(y) };
-
-  return {
-    x: Math.round(primary.workArea.x + (primary.workArea.width - width) / 2),
-    y: primary.workArea.y + 8,
-  };
+  const fits = Number.isFinite(x) && Number.isFinite(y) && screen.getAllDisplays().some(({ workArea: area }) =>
+    x + width > area.x && x < area.x + area.width && y + height > area.y && y < area.y + area.height);
+  return fits ? { x: Math.round(x), y: Math.round(y) } : topCentre(width);
 }
 
 /**
@@ -286,20 +282,12 @@ function clampToDisplay(x, y, width, height) {
  * @param {number} height
  */
 function keepOnDisplay(x, y, width, height) {
-  const displays = screen.getAllDisplays();
-  const primary = screen.getPrimaryDisplay();
-
-  if (!Number.isFinite(x) || !Number.isFinite(y)) {
-    return {
-      x: Math.round(primary.workArea.x + (primary.workArea.width - width) / 2),
-      y: primary.workArea.y + 8,
-    };
-  }
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return topCentre(width);
 
   // The display holding most of the window today is the one it belongs on.
-  let best = null;
+  let best = screen.getPrimaryDisplay().workArea;
   let bestOverlap = -1;
-  for (const display of displays) {
+  for (const display of screen.getAllDisplays()) {
     const area = display.workArea;
     const overlapX = Math.max(0, Math.min(x + width, area.x + area.width) - Math.max(x, area.x));
     const overlapY = Math.max(0, Math.min(y + height, area.y + area.height) - Math.max(y, area.y));
@@ -309,7 +297,6 @@ function keepOnDisplay(x, y, width, height) {
       best = area;
     }
   }
-  if (!best) best = primary.workArea;
 
   return {
     x: Math.round(Math.max(best.x, Math.min(x, best.x + best.width - width))),

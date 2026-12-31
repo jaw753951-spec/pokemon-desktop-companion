@@ -163,12 +163,14 @@ test('a TR is found on the road only when it teaches what no TM does', () => {
 
 test("a species' own tool the shop sells is found on the road, whoever is travelling", () => {
   const tiers = assignRarityTiers({
+    'deep-sea-tooth': item({ pocket: 'misc', category: 'species-specific' }),
     'light-ball': item({ pocket: 'misc', category: 'species-specific' }),
     unsold: item({ pocket: 'misc', category: 'species-specific' }),
     fine: item({ pocket: 'misc' }),
-  }, {}, new Map([['light-ball', 5000]]));
+  }, {}, new Map([['deep-sea-tooth', 10000], ['light-ball', 5000]]));
   const all = Object.values(tiers).flat();
-  assert.ok(all.includes('light-ball'), 'the shop sells it to anyone');
+  assert.ok(all.includes('deep-sea-tooth'), 'the shop sells it to anyone');
+  assert.ok(!all.includes('light-ball'), 'one only its own species finds stays out, whatever its price');
   assert.ok(!all.includes('unsold'), 'one the shop does not sell stays out');
 });
 
@@ -189,13 +191,20 @@ test('an item the engine reads states what it does', withData, () => {
     }
   }
 
+  // A Mega Stone works through the Mega form that names it, and the Mega Ring
+  // kept in the bag is what lets the companion Mega Evolve at all.
+  const megaStones = new Set(['mega-ring']);
+  for (const entry of Object.values(gameData().species)) {
+    for (const form of entry.forms ?? []) if (form.megaStone) megaStones.add(form.megaStone);
+  }
+
   // Everything marked as working has a rule the engine can follow — a use
   // effect, a held one, a charm kept in the bag, a key item leading to a rare
-  // Pokémon, an evolution, or a pocket that is its own effect.
+  // Pokémon, an evolution, a Mega Evolution, or a pocket that is its own effect.
   for (const [slug, item] of Object.entries(items)) {
     if (!item.works) continue;
     const explained =
-      item.use || item.held || item.capture || item.charm || item.calls || item.pocket === 'pokeballs' || item.pocket === 'machines' || evolutionItems.has(slug);
+      item.use || item.held || item.capture || item.charm || item.calls || item.pocket === 'pokeballs' || item.pocket === 'machines' || evolutionItems.has(slug) || megaStones.has(slug);
     assert.ok(explained, `${slug} claims to work with nothing behind it`);
   }
 
@@ -488,9 +497,11 @@ test('a Shiny Charm raises the odds on the road, is not sold, and is the first t
   const area = session.area ?? { tags: ['grass'], encounters: [] };
   assert.equal(rollWildPokemon(new Rng(2), area, session.active, null, new Set(), 1).shiny, true);
 
-  // Every title after the first pays a Master Ball.
-  session.champion = true;
+  // Every companion crowned after the first is paid a Master Ball, and one
+  // that is champion already and beats the League again gets no prize.
   assert.equal(championPrize(session), 'master-ball');
+  session.champion = true;
+  assert.equal(championPrize(session), null);
 });
 
 test('the key pocket shows the travelling Pokémon\'s own badges, the crown last', withData, async () => {

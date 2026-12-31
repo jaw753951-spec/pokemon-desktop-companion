@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Battler, EMERGE_MS, SHINY_MS, SHINY_WAIT_FRAMES } from '../../app/renderer/render/battler.mjs';
+import { Battler, EMERGE_MS, SHINY_MS, SHINY_WAIT_FRAMES, SWAP_MS } from '../../app/renderer/render/battler.mjs';
 import { idleBob } from '../../app/renderer/render/field.mjs';
 
 /** A canvas context that remembers where the pen went. */
@@ -196,7 +196,7 @@ test('an attack is one push forward and a hit one push back, level and at its ow
     const battler = new Battler({ sprite: /** @type {any} */ (sprite), x: 100, y: 90, facing, scale: 2 });
     battler.setPose(pose);
     const moves = [];
-    while (!battler.poseDone) {
+    while (battler.pose !== 'idle') {
       const transform = battler.transform();
       assert.equal(transform.dy, 0, 'a push stays on the ground');
       assert.equal(transform.scale, 1, 'a push does not resize the picture');
@@ -327,4 +327,68 @@ test('a sparkle part way through carries on when the picture is swapped', () => 
   for (let frame = 0; frame < SHINY_WAIT_FRAMES - half + 1; frame++) swapped.update(FRAME);
   assert.equal(chimes, 1);
   assert.ok(goldPixels(swapped).length > 0);
+});
+
+/** A doll to stand in for that sprite, looking left as the real one does. */
+const doll = /** @type {any} */ ({ width: 60, height: 64, facing: 'left', frameAt: () => 0, draw() {} });
+const behind = (facing = 1) => {
+  const battler = new Battler({ sprite: /** @type {any} */ (sprite), x: facing > 0 ? 62 : 175, y: 90, facing: /** @type {any} */ (facing) });
+  battler.raiseDoll(doll, { drop: true });
+  battler.update(1000);
+  return battler;
+};
+
+test('a substitute drops onto the spot, and faces the way its Pokémon did', () => {
+  for (const facing of [1, -1]) {
+    const battler = new Battler({ sprite: /** @type {any} */ (sprite), x: 100, y: 90, facing: /** @type {any} */ (facing) });
+    battler.raiseDoll(doll, { drop: true });
+    assert.equal(battler.sprite, doll);
+    assert.ok(battler.travel().dy < -90, 'from off the top');
+    battler.update(1000);
+    assert.deepEqual(battler.travel(), { dx: 0, dy: 0, clip: false, shown: true });
+    assert.equal(battler.flip, facing > 0);
+  }
+});
+
+test('a Pokémon comes out from behind its substitute to act, and goes back', () => {
+  for (const facing of [1, -1]) {
+    const battler = behind(facing);
+    assert.equal(battler.stepOut(), true);
+    battler.update(SWAP_MS / 2 - 1);
+    assert.equal(battler.sprite, doll);
+    // Off its own edge of the screen, away from its opponent.
+    assert.ok(battler.travel().dx * facing < -60, String(battler.travel().dx));
+    battler.update(2);
+    assert.equal(battler.sprite, sprite);
+    battler.update(SWAP_MS);
+    assert.equal(battler.travel().dx, 0);
+    assert.equal(battler.stepOut(), false, 'nothing left to wait for');
+    battler.stepBehind();
+    battler.update(SWAP_MS);
+    assert.equal(battler.sprite, doll);
+  }
+});
+
+test('a broken substitute gives the spot back, and is not gone behind again', () => {
+  const battler = behind();
+  battler.loseDoll();
+  battler.update(SWAP_MS);
+  assert.equal(battler.sprite, sprite);
+  battler.stepBehind();
+  battler.update(SWAP_MS);
+  assert.equal(battler.sprite, sprite);
+});
+
+test('a Pokémon with a substitute leaves on a Fly itself, and no doll stands there meanwhile', () => {
+  const battler = behind();
+  battler.goAway('sky');
+  assert.equal(battler.sprite, sprite);
+  battler.stepBehind();
+  battler.update(1000);
+  assert.ok(battler.gone);
+  battler.comeBack();
+  battler.update(1000);
+  battler.stepBehind();
+  battler.update(SWAP_MS);
+  assert.equal(battler.sprite, doll);
 });

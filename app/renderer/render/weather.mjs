@@ -27,6 +27,7 @@ const SKIES = {
   snow: { marks: 22, speed: { x: -18, y: 46 }, length: 0, colour: 'rgba(238, 246, 255, 0.85)', wash: 'rgba(96, 122, 160, 0.18)' },
   sandstorm: { marks: 26, speed: { x: -260, y: 24 }, length: 11, colour: 'rgba(222, 196, 138, 0.5)', wash: 'rgba(168, 140, 86, 0.26)' },
   sun: { marks: 0, speed: { x: 0, y: 0 }, length: 0, colour: 'rgba(0, 0, 0, 0)', wash: 'rgba(255, 216, 140, 0.16)' },
+  winds: { marks: 24, speed: { x: -420, y: 30 }, length: 16, colour: 'rgba(206, 246, 224, 0.5)', wash: 'rgba(60, 130, 104, 0.18)' },
   hail: { marks: 22, speed: { x: -40, y: 210 }, length: 3, colour: 'rgba(226, 244, 255, 0.8)', wash: 'rgba(96, 122, 160, 0.18)' },
 };
 

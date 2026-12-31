@@ -2,8 +2,9 @@
  * The Box tab: every Pokémon caught so far, in the grid the main series uses.
  *
  * Selecting one offers the same four actions the games do — take it along,
- * move it to another space, release it, or back out — and a fifth: marking it
- * a favourite, which keeps it in the top rows under a yellow star.
+ * move it to another space, release it, or back out — and two more: marking
+ * it a favourite, which keeps it in the top rows under a yellow star, and
+ * looking it over, which opens its details in a panel beside the grid.
  *
  * The box has no limit: it grows a row at a time as it fills.
  *
@@ -11,19 +12,32 @@
  * or a nickname — gathered at the top of the grid. Moving one shows the
  * whole box again, to choose its new space in, until it is put down.
  */
-import { artPath, speciesOf } from '../core/data.mjs';
+import { artPath, moveOf, speciesOf } from '../core/data.mjs';
+import { standingTypes } from '../engine/forms.mjs';
+import { typeChip } from './typechip.mjs';
 import { button, el, scrollable, setChildren, shinyMark } from '../core/dom.mjs';
 import { name as localized, t } from '../core/i18n.mjs';
-import { levelOf, matchesName, nameOf } from '../engine/pokemon.mjs';
+import { levelOf, matchesName, nameOf, statsOf } from '../engine/pokemon.mjs';
 import { BOX_SORTS } from '../engine/session.mjs';
 import { championIcon } from './badges.mjs';
-import { pictureLoader } from './pictureloader.mjs';
 import { chooseAction, confirm } from './dialog.mjs';
+import { nicknameButton } from './nickname-button.mjs';
+import { pictureLoader } from './pictureloader.mjs';
+import { walkerPortrait } from './portrait.mjs';
 
 /** Spaces to a row, as the grid lays them out, and the rows always shown. */
 const ROW = 10;
 const MIN_ROWS = 5;
 
+/**
+ * What the box keeps between re-renders.
+ *
+ * @typedef {{
+ *   moving?: number|null,
+ *   boxQuery?: string,
+ *   trade?: any,
+ * }} BoxState
+ */
 /**
  * The box is laid out once when the tab opens, and from then on put right
  * where it changed rather than built again: moving, marking, sorting or
@@ -38,12 +52,18 @@ const MIN_ROWS = 5;
  *
  * @param {import('../core/app.mjs').App} app
  * @param {import('../engine/session.mjs').Session} session
- * @param {{moving?: number|null, boxQuery?: string}} state
+ * @param {BoxState} state
  * @returns {HTMLElement}
  */
 export function boxTab(app, session, state) {
   const grid = scrollable(el('div.box-grid'));
   const hint = el('div.box-hint');
+  const detail = scrollable(el('aside.box-detail', { hidden: true }));
+  let selected = null;
+  const select = (pokemon) => {
+    selected = pokemon;
+    update();
+  };
   const sort = el('div.box-sort');
   // Made once and never rebuilt, so the caret stays where it is as the grid
   // narrows under each letter.
@@ -68,10 +88,13 @@ export function boxTab(app, session, state) {
 
   const update = () => {
     const moving = state.moving ?? null;
+    if (selected && !session.box.includes(selected)) selected = null;
+    detail.hidden = !selected || moving !== null;
+    setChildren(detail, detail.hidden ? [] : [pokemonDetails(app, session, selected, state, update, () => select(null))]);
     const [hintText, sortButtons] = header(app, session, state, update);
     hint.textContent = hintText;
     setChildren(sort, sortButtons);
-    sort.hidden = moving !== null;
+    sort.hidden = moving !== null || !!state.trade;
     search.hidden = moving !== null;
     // Only while nothing is being moved: a Pokémon is put down in the whole box.
     const query = moving === null ? (state.boxQuery ?? '').trim() : '';
@@ -91,8 +114,9 @@ export function boxTab(app, session, state) {
       }
       const path = artPath(pokemon) ?? '';
       let node = drawn.get(pokemon);
-      if (!node || node.dataset.art !== path) node = filledSpace(app, session, pokemon, path, state, update);
+      if (!node || node.dataset.art !== path) node = filledSpace(app, session, pokemon, path, state, update, select);
       dress(node, pokemon, moving === index);
+      node.classList.toggle('box-selected', pokemon === selected);
       next.set(pokemon, node);
       children.push(node);
     }
@@ -106,7 +130,7 @@ export function boxTab(app, session, state) {
   };
   update();
 
-  return el('div.tab-body.box-tab', {}, [head, grid]);
+  return el('div.tab-body.box-tab', {}, [head, el('div.box-content', {}, [grid, detail])]);
 }
 
 /**
@@ -115,7 +139,7 @@ export function boxTab(app, session, state) {
  *
  * @param {import('../core/app.mjs').App} app
  * @param {import('../engine/session.mjs').Session} session
- * @param {{moving?: number|null}} state
+ * @param {BoxState} state
  * @param {() => void} update
  * @returns {[string, HTMLElement[]]}
  */
@@ -171,7 +195,7 @@ async function sortMenu(app, session, update) {
  * @param {import('../core/app.mjs').App} app
  * @param {import('../engine/session.mjs').Session} session
  * @param {number} index
- * @param {{moving?: number|null}} state
+ * @param {BoxState} state
  * @param {() => void} update
  */
 function emptySpace(app, session, index, state, update) {
@@ -196,10 +220,10 @@ function emptySpace(app, session, index, state, update) {
  * @param {import('../engine/session.mjs').Session} session
  * @param {any} pokemon
  * @param {string} path its picture
- * @param {{moving?: number|null}} state
+ * @param {BoxState} state
  * @param {() => void} update
  */
-function filledSpace(app, session, pokemon, path, state, update) {
+function filledSpace(app, session, pokemon, path, state, update, select) {
   // Its picture is put up by the box's `pictureLoader` once it is near the
   // window.
   const picture = /** @type {HTMLImageElement} */ (el('img', { alt: '', decoding: 'async', dataset: { path } }));
@@ -217,7 +241,11 @@ function filledSpace(app, session, pokemon, path, state, update) {
         update();
         return;
       }
-      openMenu(app, session, index, update, state);
+      app.audio.blip('select');
+      // Putting one up for a trade is all a trade opens the box for: its
+      // details, with the button that offers it.
+      if (state.trade) return select(pokemon);
+      void openMenu(app, session, pokemon, update, state, select);
     },
   }, [picture]);
 }
@@ -247,21 +275,87 @@ function dress(node, pokemon, moving) {
 /**
  * @param {import('../core/app.mjs').App} app
  * @param {import('../engine/session.mjs').Session} session
- * @param {number} index
+ * @param {import('../engine/pokemon.mjs').Pokemon} pokemon
+ * @param {BoxState} state
  * @param {() => void} update
- * @param {{moving?: number|null}} state
+ * @param {() => void} close
  */
-async function openMenu(app, session, index, update, state) {
-  const pokemon = session.box[index];
-  if (!pokemon) return;
+function pokemonDetails(app, session, pokemon, state, update, close) {
   const label = nameOf(pokemon);
 
-  const choice = await chooseAction(app, label, [
+  const stats = statsOf(pokemon);
+  const moves = (pokemon.moves ?? []).filter((slot) => slot?.move);
+  // Opened from a friend trade: the one thing to do with it is put it up.
+  const trade = state.trade;
+  const tradeNote = trade ? trade.blocked?.(pokemon) ?? null : null;
+  const tradeActions = trade
+    ? el('div.box-detail-actions', {}, [
+        tradeNote
+          ? el('span.meta', { text: tradeNote })
+          : button(trade.label, () => trade.addPokemon(pokemon), { className: 'small primary' }),
+      ])
+    : null;
+  return el('div', {}, [
+    el('div.box-detail-title', {}, [
+      el('strong', { text: pokemon.nickname || label, title: label }),
+      shinyMark(pokemon), nicknameButton(app, session, pokemon, update),
+    ]),
+    walkerPortrait(pokemon, { maxHeight: 78, label, animateParts: true }),
+    el('div', { text: t('slot.level', { level: levelOf(pokemon) }) }),
+    el('div.pokemon-types', {}, standingTypes(pokemon).map((type) => typeChip(type))),
+    tradeActions,
+    el('div', { text: t('pokemon.hp') + ' ' + Math.max(0, Math.round(pokemon.hp)) + '/' + stats.hp }),
+    el('dl.box-detail-stats', {}, ['atk', 'def', 'spa', 'spd', 'spe'].flatMap((key) => [
+      el('dt', { text: t(`stat.${key}`) }),
+      el('dd', { text: String(stats[key]) }),
+    ])),
+    el('div.box-detail-moves', {}, [
+      el('strong', { text: t('pokemon.moves') }),
+      ...moves.map((slot) => {
+        const move = moveOf(slot.move);
+        const name = localized(move?.name, slot.move);
+        const power = move?.power > 0 ? move.power : '—';
+        return el('div', { text: name + ' · ' + t('move.power') + ' ' + power });
+      }),
+    ]),
+    // What to do with it is asked from the menu its space opens.
+    trade ? null : el('div.box-detail-actions', {}, [
+      button(t('common.close'), close, { className: 'small' }),
+    ]),
+  ]);
+}
+
+/**
+ * The menu a Pokémon's space opens: what to do with it, or a look at it.
+ *
+ * @param {import('../core/app.mjs').App} app
+ * @param {import('../engine/session.mjs').Session} session
+ * @param {any} pokemon
+ * @param {() => void} update
+ * @param {BoxState} state
+ * @param {(pokemon: any) => void} select opens its details beside the grid
+ */
+async function openMenu(app, session, pokemon, update, state, select) {
+  const choice = await chooseAction(app, nameOf(pokemon), [
     { value: 'switch', label: t('box.switch') },
     { value: 'move', label: t('box.move') },
     { value: 'favorite', label: pokemon.favorite ? t('box.unfavorite') : t('box.makeFavorite') },
+    { value: 'info', label: t('box.info') },
     { value: 'release', label: t('box.release'), danger: true },
   ]);
+  if (!choice) return;
+  if (choice === 'info') {
+    select(pokemon);
+    return;
+  }
+  const index = session.box.indexOf(pokemon);
+  if (index !== -1) await runBoxAction(app, session, index, update, state, choice);
+}
+
+async function runBoxAction(app, session, index, update, state, choice) {
+  const pokemon = session.box[index];
+  if (!pokemon) return;
+  const label = nameOf(pokemon);
 
   if (choice === 'favorite') {
     app.audio.blip('confirm');

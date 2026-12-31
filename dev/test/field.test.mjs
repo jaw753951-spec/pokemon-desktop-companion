@@ -12,7 +12,6 @@ import {
   POKEMON_SCALE,
   ROOF_MARGIN,
   STRIDE,
-  walkFrame,
 } from '../../app/renderer/render/field.mjs';
 import { HOLD_BOOST_GLIDE_MS, HOLD_BOOST_WALK } from '../../app/shared/constants.mjs';
 import {
@@ -24,53 +23,20 @@ import {
   foundCount,
   isSupply,
   CENTER_STEPS,
-  centerBeat,
   GYM_STEPS,
   visitBeat,
   closingDoorFrame,
   doorStep,
+  bobLanding,
   gatherBob,
   keepInSight,
   lookClock,
+  restAtCenter,
 } from '../../app/renderer/scenes/fieldevents.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
+import { createPokemon, maxHp } from '../../app/renderer/engine/pokemon.mjs';
+import { Session } from '../../app/renderer/engine/session.mjs';
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
-
-test('the walk cycle is driven by distance, not by the clock', () => {
-  // Standing on the same spot must not advance the legs, however long the
-  // frame took — that is the difference between a walk and an idle animation.
-  assert.deepEqual(walkFrame(0), walkFrame(0));
-  assert.deepEqual(walkFrame(3), walkFrame(0));
-  assert.notDeepEqual(walkFrame(STRIDE), walkFrame(0));
-});
-
-test('a step lands every stride, and the cycle has four beats', () => {
-  const beats = [0, 1, 2, 3].map((step) => walkFrame(step * STRIDE));
-
-  // Plant, step, plant, step: the picture hops on the odd beats.
-  assert.deepEqual(
-    beats.map((beat) => beat.lift),
-    [0, 1, 0, 1],
-  );
-});
-
-test('the cycle repeats forever and never leaves the walk', () => {
-  for (const distance of [0, 8, 37, 1000, 123456.7]) {
-    const frame = walkFrame(distance);
-    assert.ok([0, 1].includes(frame.lift), `lift ${frame.lift}`);
-  }
-
-  // Four strides on, the sprite is back where the cycle started.
-  assert.deepEqual(walkFrame(4 * STRIDE), walkFrame(0));
-  assert.deepEqual(walkFrame(400 * STRIDE), walkFrame(0));
-});
-
-test('a negative distance still resolves to a real beat', () => {
-  // The offset only ever grows in play, but a rewound or restored save must
-  // not put the renderer into an undefined frame.
-  assert.deepEqual(walkFrame(-STRIDE), walkFrame(3 * STRIDE));
-  assert.ok(walkFrame(-1));
-});
 
 // ------------------------------------------------------- hurrying the road
 
@@ -112,7 +78,7 @@ test('the Center visit plays its door script, walks past, and then ends', () => 
   const beats = [];
   let passing = false;
   for (let step = 0; step < 100; step++) {
-    const next = centerBeat(step, passing);
+    const next = visitBeat(CENTER_STEPS, step, passing);
     if (!next) break;
     passing = next.phase === 'passing';
     beats.push(next);
@@ -126,8 +92,8 @@ test('the Center visit plays its door script, walks past, and then ends', () => 
   // And the beat after the walk-past is nothing at all: an event that never
   // returns null leaves the runner busy for good, and no event — or area
   // change — can happen for the rest of the session.
-  assert.equal(centerBeat(CENTER_STEPS.length, true), null);
-  assert.equal(centerBeat(CENTER_STEPS.length + 5, true), null);
+  assert.equal(visitBeat(CENTER_STEPS, CENTER_STEPS.length, true), null);
+  assert.equal(visitBeat(CENTER_STEPS, CENTER_STEPS.length + 5, true), null);
 });
 
 test('the companion is healed exactly once per visit', () => {
@@ -214,7 +180,6 @@ test('a companion bobs while it gathers and stands still otherwise', () => {
   // Nothing running, and phases that are not a gather, leave it on the ground.
   assert.equal(gatherBob(null), 0);
   assert.equal(gatherBob({ phase: 'approach', elapsed: 200 }), 0);
-  assert.equal(gatherBob({ phase: 'show', elapsed: 200 }), 0);
   assert.equal(gatherBob({ phase: 'battle', elapsed: 200 }), 0);
 
   const heights = [];
@@ -231,6 +196,18 @@ test('a companion bobs while it gathers and stands still otherwise', () => {
   // one hop.
   const rises = heights.filter((height, index) => index > 0 && height > heights[index - 1]).length;
   assert.ok(rises > 3, `expected a repeating bob, saw ${rises} rises`);
+});
+
+test('the bob of a gather carries on, unbroken, while the find is held up', () => {
+  for (let elapsed = 0; elapsed <= 2000; elapsed += 20) {
+    assert.equal(gatherBob({ phase: 'show', elapsed }), gatherBob({ phase: 'gather', elapsed }));
+  }
+  // And comes down before the walk is taken up again, within the one beat.
+  for (const shown of [0, 100, 460, 461, 8000, 13011]) {
+    const landing = bobLanding({ phase: 'show', shown });
+    assert.ok(landing >= shown && landing - shown < 460, String(shown));
+    assert.equal(gatherBob({ phase: 'show', shown: landing }), 0);
+  }
 });
 
 test('holding to hurry a gather makes it end sooner, not shake', () => {
@@ -291,8 +268,8 @@ test('a bobbing companion leaves its shadow on the ground', () => {
   assert.ok(idle.size > 1, 'with no lift it bobs on its own clock');
 });
 
-test('one picture hops as it walks and bobs as it stands, and never leans', () => {
-  const tops = (options) => {
+test('one picture lifts its feet in turn as it walks and bobs as it stands', () => {
+  const draw = (options) => {
     const calls = [];
     const context = {
       globalAlpha: 1,
@@ -301,29 +278,50 @@ test('one picture hops as it walks and bobs as it stands, and never leans', () =
       drawImage(...args) { calls.push(args); },
     };
     drawWalker(/** @type {any} */ (context), /** @type {any} */ ({ image: {}, width: 20, height: 24 }), { x: 60, y: 100, ...options });
-    // One whole picture per draw — no rows sheared apart — from its only frame.
-    assert.equal(calls.length, 1);
+    // Whole, or on the move as a body and two feet — always from its only frame.
+    assert.equal(calls.length, options.moving && options.lift == null ? 3 : 1);
     assert.equal(calls[0][1], 0);
-    return calls[0][6];
+    const [, left, right] = calls;
+    return { left: calls[0][5], top: calls[0][6], height: calls[0][8], feet: [left, right].map((foot) => foot && foot[6] + foot[8]) };
   };
   // Drawn at the road's scale: the sprite is 24 of its own pixels tall.
   const ground = 100 - 24 * POKEMON_SCALE;
+  const still = draw({ distance: 0, moving: false, time: 0 });
+  assert.equal(still.top, ground);
+  const full = still.height;
 
-  // Walking: a pixel's hop on each step, by distance, whatever the clock says.
-  assert.equal(tops({ distance: 0, moving: true, time: 230 }), ground);
-  assert.equal(tops({ distance: STRIDE, moving: true, time: 0 }), ground - 1);
+  // Walking, by distance whatever the clock says: both feet down, one up,
+  // both down, the other up, without the body leaning.
+  for (const time of [0, 230]) {
+    for (const step of [0, 2]) {
+      assert.deepEqual(draw({ distance: step * STRIDE, moving: true, time }).feet, [100, 100]);
+    }
+    const [left, planted] = draw({ distance: STRIDE, moving: true, time }).feet;
+    assert.ok(left < planted && planted === 100);
+    const [down, right] = draw({ distance: 3 * STRIDE, moving: true, time }).feet;
+    assert.ok(right < down && down === 100);
+  }
+  // Between two steps the whole of it rises under a pixel.
+  const mid = draw({ distance: STRIDE / 2, moving: true, time: 0 });
+  assert.ok(mid.top < ground && mid.top >= ground - 1);
+  assert.equal(mid.left, still.left);
 
-  // Standing: the bob, by the clock, up only and by whole pixels.
+  // Standing: the bob, by the clock, up only and by whole pixels — at full
+  // height and never leaning.
   const standing = new Set();
   for (let time = 0; time < 1000; time += 20) {
-    const top = tops({ distance: 0, moving: false, time });
-    assert.equal(ground - top, idleBob(time));
-    standing.add(top);
+    const picture = draw({ distance: 0, moving: false, time });
+    assert.equal(ground - picture.top, idleBob(time));
+    assert.equal(picture.height, full);
+    assert.equal(picture.left, still.left);
+    standing.add(picture.top);
   }
   assert.deepEqual([...standing].sort((a, b) => a - b), [ground - 2, ground - 1, ground]);
 
-  // A companion lifted by what it is busy with takes that lift, not its bob.
-  assert.equal(tops({ distance: 0, moving: false, time: 230, lift: 3 }), ground - 3);
+  // A companion lifted by what it is busy with takes that lift, not its bob
+  // or its step.
+  assert.equal(draw({ distance: 0, moving: false, time: 230, lift: 3 }).top, ground - 3);
+  assert.equal(draw({ distance: STRIDE, moving: true, time: 230, lift: 3 }).top, ground - 3);
 });
 
 // -------------------------------------------------- the scene stack's clocks
@@ -416,6 +414,23 @@ test('a ball found on the road is a handful, a dear one a couple, a Master Ball 
     assert.deepEqual(range(slug), [FOUND_REMEDIES.min, FOUND_REMEDIES.max], `${slug} comes by the handful`);
   }
   assert.deepEqual(range('protein'), [1, 1], 'a vitamin one at a time');
+});
+
+test('a Center stocks the bag on the first run, and only heals after a champion', async (t) => {
+  if (!(await useRealGameData())) return t.skip(NEEDS_ASSETS);
+  const visit = (/** @type {number[]} */ champions) => {
+    const active = createPokemon(new Rng(2), 6, 40, { ivFloor: 31 });
+    active.hp = 1;
+    const session = new Session({ slot: 0, save: /** @type {any} */ ({ seed: 1, party: { active, box: [] }, dex: { champions } }) });
+    const before = session.countOf('hyper-potion') + session.countOf('ultra-ball');
+    const given = restAtCenter(session);
+    assert.equal(session.active.hp, maxHp(session.active), 'healed either way');
+    return { given, more: session.countOf('hyper-potion') + session.countOf('ultra-ball') - before };
+  };
+  const first = visit([]);
+  assert.deepEqual(first.given.map(({ item }) => item), ['hyper-potion', 'ultra-ball']);
+  assert.ok(first.more > 18);
+  assert.deepEqual(visit([25]), { given: [], more: 0 });
 });
 
 test('the first run finds more of the supplies, and the rest as usual', async (t) => {

@@ -29,6 +29,8 @@ export const WEATHER = {
   SANDSTORM: 'sandstorm',
   HAIL: 'hail',
   SNOW: 'snow',
+  /** A Delta Stream's strong winds, which only that ability calls. */
+  WINDS: 'winds',
 };
 
 /** Snow or hail: the same sky to everything that only asks whether it is snowing. @param {string|null} weather */
@@ -129,7 +131,7 @@ export class Field {
     this.weatherTurns = 0;
     /**
      * Whether the weather is a primal one — a Primordial Sea's heavy rain, a
-     * Desolate Land's extremely harsh sun. It lasts for as long as the
+     * Desolate Land's extremely harsh sun, a Delta Stream's strong winds. It lasts for as long as the
      * Pokémon that called it stays out, and no ordinary weather can take its
      * place.
      */
@@ -143,6 +145,11 @@ export class Field {
      * @type {Record<'player'|'foe', {physical: number, special: number}>}
      */
     this.screens = { player: { physical: 0, special: 0 }, foe: { physical: 0, special: 0 } };
+    /**
+     * Which of those an Aurora Veil put up, which end as one.
+     * @type {Record<'player'|'foe', string[]>}
+     */
+    this.veils = { player: [], foe: [] };
     /**
      * What is on the ground on each side, in layers.
      * @type {Record<'player'|'foe', Record<string, number>>}
@@ -191,6 +198,7 @@ export class Field {
       record.foe = player;
     };
     swap(this.screens);
+    swap(this.veils);
     swap(this.hazards);
     swap(this.tailwind);
     swap(this.sides);
@@ -235,6 +243,16 @@ export class Field {
     if ((this.hazards[side][hazard] ?? 0) >= limit) return false;
     this.hazards[side][hazard] = (this.hazards[side][hazard] ?? 0) + 1;
     return true;
+  }
+
+  /** The rooms standing, in no order that means anything. */
+  get rooms() {
+    /** @type {string[]} */
+    const standing = [];
+    if (this.trickRoom > 0) standing.push('trick');
+    if (this.magicRoom > 0) standing.push('magic');
+    if (this.wonderRoom > 0) standing.push('wonder');
+    return standing;
   }
 
   /**
@@ -292,9 +310,30 @@ export class Field {
     for (const one of kinds) {
       if (this.screens[side][one] > 0) continue;
       this.screens[side][one] = turns;
+      if (kind === 'both') this.veils[side].push(one);
       changed = true;
     }
     return changed;
+  }
+
+  /**
+   * Take a side's screens down, each kind that `falls` allows.
+   *
+   * @param {'player'|'foe'} side
+   * @param {(kind: 'physical'|'special') => boolean} [falls]
+   * @returns {string[]} what came down, as `setScreen` names it
+   */
+  endScreens(side, falls = () => true) {
+    /** @type {string[]} */
+    const down = [];
+    for (const kind of /** @type {const} */ (['physical', 'special'])) {
+      if (this.screens[side][kind] <= 0 || !falls(kind)) continue;
+      this.screens[side][kind] = 0;
+      const value = this.veils[side].includes(kind) ? 'both' : kind;
+      if (!down.includes(value)) down.push(value);
+    }
+    this.veils[side] = this.veils[side].filter((kind) => this.screens[side][/** @type {'physical'|'special'} */ (kind)] > 0);
+    return down;
   }
 
   /**
@@ -327,11 +366,9 @@ export class Field {
       this.terrain = null;
     }
     for (const side of /** @type {const} */ (['player', 'foe'])) {
-      for (const kind of /** @type {const} */ (['physical', 'special'])) {
-        if (this.screens[side][kind] > 0 && --this.screens[side][kind] <= 0) {
-          expired.push({ kind: 'screen', value: kind, side });
-        }
-      }
+      const last = (/** @type {'physical'|'special'} */ kind) => this.screens[side][kind] === 1;
+      for (const value of this.endScreens(side, last)) expired.push({ kind: 'screen', value, side });
+      for (const kind of /** @type {const} */ (['physical', 'special'])) if (this.screens[side][kind] > 0) this.screens[side][kind] -= 1;
     }
     return expired;
   }
@@ -413,7 +450,8 @@ export function weatherHealing(weather, moveName, listed) {
   if (moveName === 'shore-up') return weather === WEATHER.SANDSTORM ? 200 / 3 : listed;
   if (!SUN_HEALS.has(moveName)) return listed;
   if (weather === WEATHER.SUN) return 200 / 3;
-  if (weather) return 25;
+  // Strong winds hide no sun: it is worth what it is under a clear sky.
+  if (weather && weather !== WEATHER.WINDS) return 25;
   return listed;
 }
 
@@ -475,18 +513,22 @@ const freshHazards = () => ({ spikes: 0, toxicSpikes: 0, stealthRock: 0, stickyW
  * @param {Record<string, number>} hazards
  * @param {{types: string[], grounded: boolean}} arriving
  * @param {(attacking: string, defending: string[]) => number} effectiveness
- * @returns {{damage: number, status: string|null, toxic: boolean, stat: string|null, absorbs: boolean}} `toxic` when two
- *   layers make the poison the bad kind
+ * @returns {{damage: number, hurts: Array<{hazard: string, damage: number}>, status: string|null, toxic: boolean, stat: string|null, absorbs: boolean}} `damage` in all, `hurts` by
+ *   what does it, `toxic` when two layers make the poison the bad kind
  */
 export function hazardToll(hazards, arriving, effectiveness) {
-  const toll = { damage: 0, status: /** @type {string|null} */ (null), toxic: false, stat: /** @type {string|null} */ (null), absorbs: false };
+  /** @type {Array<{hazard: string, damage: number}>} */
+  const hurts = [];
+  const toll = { damage: 0, hurts, status: /** @type {string|null} */ (null), toxic: false, stat: /** @type {string|null} */ (null), absorbs: false };
 
-  if (hazards.stealthRock > 0) {
-    toll.damage += ROCK_DAMAGE * effectiveness('rock', arriving.types);
-  }
+  const hurt = (/** @type {string} */ hazard, /** @type {number} */ damage) => {
+    if (damage > 0) hurts.push({ hazard, damage });
+    toll.damage += damage;
+  };
+  if (hazards.stealthRock > 0) hurt('stealthRock', ROCK_DAMAGE * effectiveness('rock', arriving.types));
   if (!arriving.grounded) return toll;
 
-  toll.damage += SPIKE_DAMAGE[Math.min(hazards.spikes, SPIKE_DAMAGE.length - 1)] ?? 0;
+  hurt('spikes', SPIKE_DAMAGE[Math.min(hazards.spikes, SPIKE_DAMAGE.length - 1)] ?? 0);
   if (hazards.stickyWeb > 0) toll.stat = 'spe';
 
   if (hazards.toxicSpikes > 0) {

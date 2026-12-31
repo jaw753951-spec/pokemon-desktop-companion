@@ -15,6 +15,7 @@ import {
   effortTotal,
   experienceForLevel,
   experienceYield,
+  HIDDEN_POWER_TYPES,
   levelForExperience,
   settledEffort,
   STATS,
@@ -29,6 +30,8 @@ import {
  * @property {Record<string, number>} ivs
  * @property {Record<string, number>} [evs] effort, 0..252 a stat and 510 in all; none yet is none at all
  * @property {Array<{move: string, pp: number, ppUp?: number}>} moves
+ * @property {Record<string, number>} [ppUps] what PP Ups have bought for moves
+ *   it has since put away, given back when one returns; see {@link freshSlot}
  * @property {number} hp remaining hit points
  * @property {string|null} status `brn`, `psn`, `par`, `slp`, `frz` or null
  * @property {boolean} [toxic] whether a poison is the bad kind a Toxic gives
@@ -50,6 +53,8 @@ import {
  *   a white-striped Basculin
  * @property {Record<string, number>} [moveUses] how many times it has used a
  *   move some evolution counts — Rage Fist, for a Primeape
+ * @property {string} [hiddenPower] the type its Hidden Power was before a Bottle
+ *   Cap touched its genes, which it keeps; see {@link hiddenPowerType}
  * @property {string} [standing] the shape a key item left it in — a Sky Forme
  *   Shaymin's, a fused Necrozma's — kept until the item is used again
  * @property {Pokemon} [rider] the partner fused into that shape, out of the
@@ -70,6 +75,9 @@ import {
  *   whatever the battle has changed it into inside one, let go of after
  * @property {number} [evolutionStopped] the level it was stopped from evolving
  *   at, which it is not asked again until it has left behind
+ * @property {boolean} [megaRing] a friend's Pokémon brought to a battle
+ *   between friends with its trainer's Mega Ring
+ * @property {{id: string}} [ownership] the record of how it was obtained
  */
 
 /**
@@ -211,16 +219,18 @@ export function genderedSpecies(speciesId, gender) {
  * the hidden ability among them and no better or worse odds than the rest:
  * the cartridges gate hidden abilities behind raids and Ability Patches, and
  * this game has no raids and only a rare, dear Patch, so a Pokémon walking
- * around out there is where most of them come from.
+ * around out there is where most of them come from. So is the `special` kind
+ * the games keep to one Pokémon of a species — a Greninja's Battle Bond, a
+ * Zygarde's Power Construct, a Rockruff's Own Tempo — which no trainer's has.
  *
  * @param {import('../core/rng.mjs').Rng} rng
  * @param {any} species
- * @param {boolean} hiddenAbility whether the hidden ability is in the draw
+ * @param {boolean} hiddenAbility whether the hidden and special abilities are in the draw
  */
 function pickAbility(rng, species, hiddenAbility) {
   const pool = hiddenAbility
     ? species.abilities
-    : species.abilities.filter((entry) => !entry.hidden);
+    : species.abilities.filter((entry) => !entry.hidden && !entry.special);
   if (pool.length) return rng.pick(pool).name;
   return species.abilities[0]?.name ?? 'none';
 }
@@ -542,14 +552,26 @@ export function statsOf(pokemon, forme = pokemon.forme) {
 export const maxHp = (pokemon) => statsOf(pokemon).hp;
 
 /**
- * What a Pokémon is called on screen: the name it was given, or its species'.
+ * A name as it may be given: control and direction characters taken out,
+ * trimmed, and cut at forty characters.
  *
- * @param {Pokemon|null|undefined} pokemon
+ * @param {unknown} value
  * @returns {string}
  */
+export function normalizedNickname(value) {
+  if (typeof value !== 'string') return '';
+  const clean = value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  let result = '';
+  for (const char of clean) {
+    if (result.length + char.length > 40) break;
+    result += char;
+  }
+  return result;
+}
+
 export function nameOf(pokemon) {
   if (!pokemon) return '';
-  return pokemon.nickname || localized(speciesOf(pokemon.speciesId)?.name, '');
+  return normalizedNickname(pokemon.nickname) || localized(speciesOf(pokemon.speciesId)?.name, '');
 }
 
 /**
@@ -798,15 +820,40 @@ export function learnOnEvolution(pokemon) {
  * @param {string} move
  */
 export function setMove(pokemon, slot, move) {
-  const pp = moveOf(move)?.pp ?? 5;
-  // A new move in the slot starts at its own ceiling: what a PP Up bought
-  // belonged to the move that was there, not to the slot.
-  const entry = { move, pp, ppUp: 0 };
+  keepPpUps(pokemon);
+  const entry = freshSlot(pokemon, move);
   if (slot < pokemon.moves.length) pokemon.moves[slot] = entry;
   else pokemon.moves.push(entry);
   pokemon.moves = pokemon.moves.slice(0, 4);
   // A Keldeo's shape follows whether it knows Secret Sword.
   settleForme(pokemon);
+}
+
+/**
+ * Note what PP Ups have bought for the moves a Pokémon knows, before any of
+ * them is put away. It belongs to the move, not to the slot: the next move in
+ * the slot starts at its own ceiling, and this one's is there when it returns.
+ *
+ * @param {Pokemon} pokemon
+ */
+export function keepPpUps(pokemon) {
+  for (const { move, ppUp } of pokemon.moves) {
+    if (ppUp) pokemon.ppUps = { ...pokemon.ppUps, [move]: ppUp };
+  }
+}
+
+/**
+ * A move as it goes into a slot: at full PP, with whatever PP Ups had bought
+ * for it the last time this Pokémon knew it.
+ *
+ * @param {Pokemon} pokemon
+ * @param {string} move
+ * @returns {{move: string, pp: number, ppUp: number}}
+ */
+export function freshSlot(pokemon, move) {
+  const slot = { move, pp: moveOf(move)?.pp ?? 5, ppUp: pokemon.ppUps?.[move] ?? 0 };
+  slot.pp = maxPp(slot);
+  return slot;
 }
 
 /**
@@ -892,8 +939,12 @@ export function pendingEvolution(pokemon, context = {}) {
   const trades = [];
   /** @type {Array<{to: number, weight: number}>} */
   const levelled = [];
+  // The one an ability leads to is the only one for whoever has it: a
+  // Rockruff with Own Tempo waits for dusk, and no other hour will do.
+  const byAbility = (species.evolutions ?? []).some((evolution) => evolution.ability && evolution.ability === pokemon.ability);
   for (const evolution of species.evolutions ?? []) {
     if (!speciesOf(evolution.to)) continue;
+    if (byAbility && !evolution.ability) continue;
     // Another region's rule — an Exeggcute in Alola — has no place here.
     if (evolution.region) continue;
 
@@ -992,6 +1043,24 @@ function personalityOf(pokemon) {
   return Math.abs(Math.floor(genes + (pokemon.caughtAt ?? 0) / 1000));
 }
 
+
+/** The genes a Hidden Power is read from, the least telling first. */
+const HIDDEN_POWER_GENES = ['hp', 'atk', 'def', 'spe', 'spa', 'spd'];
+
+/**
+ * The type of a Pokémon's Hidden Power: whether each of its genes is odd, read
+ * together as one number from 0 to 63 and shared out over sixteen types. It is
+ * never Normal, nor Fairy. As in the games, no screen says which it is: the
+ * move is shown as the Normal move it is on paper.
+ *
+ * @param {Pokemon} pokemon
+ * @returns {string}
+ */
+export function hiddenPowerType(pokemon) {
+  if (pokemon.hiddenPower) return pokemon.hiddenPower;
+  const odd = HIDDEN_POWER_GENES.reduce((sum, stat, bit) => sum + ((pokemon.ivs?.[stat] ?? 0) & 1) * 2 ** bit, 0);
+  return HIDDEN_POWER_TYPES[Math.floor((odd * 15) / 63)];
+}
 
 /**
  * PokeAPI's gender numbers: 1 female, 2 male.

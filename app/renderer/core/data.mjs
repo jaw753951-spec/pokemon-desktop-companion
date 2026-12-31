@@ -4,6 +4,7 @@
  * Everything here is read-only reference data — species, moves, items, areas,
  * the type chart — as opposed to the save, which holds the player's state.
  */
+import { LEVEL_MOVES } from '../../shared/constants.mjs';
 import { loadJson } from './bridge.mjs';
 import { resolveParticles } from './korean.mjs';
 
@@ -69,7 +70,7 @@ export async function loadGameData() {
   // Imported here rather than at the top: the engine reads this module, and
   // the formes table is only wanted once everything has loaded.
   const { signatureItems } = await import('../engine/forms.mjs');
-  nameItemUsers(items, species, signatureItems());
+  nameItemUsers(items, species, signatureItems(species));
   // Moves take the same patch: the newest ones come through with only the
   // English description, and the Korean screen showed it as it was.
   mendItems(moves, moveTexts);
@@ -179,7 +180,8 @@ const DIGIT_READINGS = ['영', '일', '이', '삼', '사', '오', '육', '칠', 
 /**
  * The same patch for the Pokédex, whose records are filed by number: the
  * sheet names a species by its slug, and every record with that slug — a
- * regional variety shares its species' entry — takes it.
+ * regional variety shares its species' entry — takes it. The moves of
+ * `LEVEL_MOVES` go on its learnset with it.
  *
  * @param {Record<string, any>} species
  * @param {Record<string, {name?: Record<string, string>, text?: Record<string, string>}>} authored
@@ -187,6 +189,12 @@ const DIGIT_READINGS = ['영', '일', '이', '삼', '사', '오', '육', '칠', 
 export function mendSpecies(species, authored) {
   const bySlug = Object.fromEntries(Object.values(species ?? {}).map((entry) => [entry.slug, entry]));
   mendItems(bySlug, authored);
+  for (const [slug, moves] of Object.entries(LEVEL_MOVES)) {
+    const learnset = bySlug[slug]?.learnset;
+    for (const [level, move] of moves) {
+      if (learnset?.level && !learnset.level.some(([, known]) => known === move)) learnset.level.push([level, move]);
+    }
+  }
 }
 
 /**
@@ -202,6 +210,9 @@ export function setGameData(next) {
   data = next;
   slugIndex = null;
 }
+
+/** Whether the game data has been loaded yet. */
+export const hasGameData = () => data !== null;
 
 /** @returns {GameData} */
 export function gameData() {

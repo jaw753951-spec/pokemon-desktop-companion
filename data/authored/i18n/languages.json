@@ -17,6 +17,46 @@
       "source": "en",
       "grammar": null,
       "fallback": null
+    },
+    {
+      "code": "ja",
+      "label": "日本語",
+      "strings": "i18n/ja.json",
+      "source": "ja",
+      "grammar": null,
+      "fallback": "en"
+    },
+    {
+      "code": "es",
+      "label": "Español",
+      "strings": "i18n/es.json",
+      "source": "es",
+      "grammar": null,
+      "fallback": "en"
+    },
+    {
+      "code": "fr",
+      "label": "Français",
+      "strings": "i18n/fr.json",
+      "source": "fr",
+      "grammar": null,
+      "fallback": "en"
+    },
+    {
+      "code": "de",
+      "label": "Deutsch",
+      "strings": "i18n/de.json",
+      "source": "de",
+      "grammar": null,
+      "fallback": "en"
+    },
+    {
+      "code": "it",
+      "label": "Italiano",
+      "strings": "i18n/it.json",
+      "source": "it",
+      "grammar": null,
+      "fallback": "en"
     }
   ]
 }

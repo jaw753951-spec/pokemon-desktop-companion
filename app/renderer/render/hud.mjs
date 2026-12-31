@@ -22,6 +22,7 @@ const BADGE_SLOTS = 8;
  *   onShop: () => void,
  *   onLeague: () => void,
  *   onTraySelect: (index: number) => void,
+ *   onFriends?: () => void,
  * }} handlers
  */
 export function createHud(handlers) {
@@ -130,6 +131,8 @@ export function createHud(handlers) {
       gap: '4px',
     },
   }, [
+    // Friends, beside the shop.
+    button(t('friends.hud'), handlers.onFriends, { className: 'small' }),
     button(t('field.shop'), handlers.onShop, { className: 'small' }),
     el('div.hud-window', { style: { padding: '2px 8px' } }, [areaLabel]),
   ]);
@@ -293,3 +296,4 @@ const barFill = (color) => ({
   background: color,
   transition: 'width 220ms ease-out',
 });
+

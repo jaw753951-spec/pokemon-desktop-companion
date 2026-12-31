@@ -36,6 +36,12 @@ import { setLanguage } from './i18n.mjs';
  *   scene's road, for the tools that film it
  * @property {any} [standing] the event standing on the field scene's road,
  *   read-only, for the tools that film it
+ * @property {boolean} [friendField] the field scene, which the friend room
+ *   opens over and steps back out to
+ * @property {(open: boolean) => void} [setFriendMenu] whether the friend
+ *   room's menu is open over the field
+ * @property {boolean} [hasDecisiveResult] a battle between friends that has
+ *   been decided, which a dropped line no longer calls off
  */
 
 export class App {
@@ -57,7 +63,6 @@ export class App {
     /** @type {any} */
     this.session = null;
 
-    this.lastFrame = 0;
     this.toastTimer = 0;
     /** Whether anything was drawn on the canvas last frame, so it needs clearing. */
     this.canvasUsed = true;

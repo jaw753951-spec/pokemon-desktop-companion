@@ -9,30 +9,20 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { bagOf, settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { artOf, gameData, speciesIdBySlug, speciesOf, spriteKey } from '../../app/renderer/core/data.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { SCHOOLING_LEVEL, settleForme, standingTypes } from '../../app/renderer/engine/forms.mjs';
 import { formeMoveNeed, itemActions, useItem } from '../../app/renderer/engine/items.mjs';
-import { availableMoves, createPokemon, evolveInto, maxHp, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { availableMoves, evolveInto, maxPp, setMove } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle, Session } from '../../app/renderer/engine/session.mjs';
 import { battlerArt } from '../../app/renderer/render/battler.mjs';
 
 const ready = await useRealGameData();
 const options = { skip: ready ? false : NEEDS_ASSETS };
 
-/** @param {string} slug @param {number} [level] @param {string[]} [moves] */
-function make(slug, level = 60, moves = []) {
-  const pokemon = createPokemon(new Rng(1), /** @type {number} */ (speciesIdBySlug(slug)), level, { ivFloor: 31 });
-  pokemon.heldItem = null;
-  settleForme(pokemon);
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const make = (slug, level = 60, moves = []) => settled(slug, level, moves);
 
 /** @param {any} player @param {any} [foe] */
 function fight(player, foe = make('geodude', 20, ['defense-curl'])) {
@@ -42,36 +32,17 @@ function fight(player, foe = make('geodude', 20, ['defense-curl'])) {
 /** A Calyrex's two steeds, waiting in the box. */
 const steeds = () => [make('glastrier', 70), make('spectrier', 70)];
 
-/** @param {Record<string, number>} contents @param {any} pokemon @param {any[]} [box] */
-function bag(contents, pokemon, box = []) {
-  return /** @type {any} */ ({
-    bag: { ...contents },
-    active: pokemon,
-    box,
-    machines: [],
-    storeInBox(/** @type {any} */ stored) {
-      const free = this.box.indexOf(null);
-      if (free >= 0) this.box[free] = stored;
-      else this.box.push(stored);
-      return true;
-    },
-    returnRider: Session.prototype.returnRider,
-    release: Session.prototype.release,
-    countOf(slug) {
-      return this.bag[slug] ?? 0;
-    },
-    addItem(slug, count = 1) {
-      this.bag[slug] = (this.bag[slug] ?? 0) + count;
-    },
-    removeItem(slug, count = 1) {
-      const held = this.bag[slug] ?? 0;
-      if (held < count) return false;
-      if (held === count) delete this.bag[slug];
-      else this.bag[slug] = held - count;
-      return true;
-    },
-  });
-}
+const bag = (contents, pokemon, box = []) => bagOf(contents, pokemon, {
+  box,
+  storeInBox(/** @type {any} */ stored) {
+    const free = this.box.indexOf(null);
+    if (free >= 0) this.box[free] = stored;
+    else this.box.push(stored);
+    return true;
+  },
+  returnRider: Session.prototype.returnRider,
+  release: Session.prototype.release,
+});
 
 test('every forme looks like itself, in a picture of its own', options, () => {
   const sprites = gameData().sprites;
@@ -236,6 +207,20 @@ test('a full moveset asks what the new move goes over, and a Rotom cannot skip i
   useItem(catalog, 'rotom-catalog');
   assert.equal(rotom.forme ?? null, null);
   assert.deepEqual(rotom.moves.map((slot) => slot.move), ['thunder-shock']);
+});
+
+test('a move a change of shape takes away comes back with its PP Ups', options, () => {
+  const calyrex = make('calyrex', 70, ['psychic']);
+  const reins = bag({ 'reins-of-unity': 1 }, calyrex, steeds());
+  useItem(reins, 'reins-of-unity');
+  const lance = calyrex.moves[1];
+  assert.equal(lance.move, 'glacial-lance');
+  lance.ppUp = 0.6;
+  for (let turn = 0; turn < 6 && (turn === 0 || calyrex.moves[1]?.move !== 'glacial-lance'); turn++) useItem(reins, 'reins-of-unity');
+  assert.equal(calyrex.moves[1].move, 'glacial-lance');
+  assert.notEqual(calyrex.moves[1], lance);
+  assert.equal(calyrex.moves[1].ppUp, 0.6);
+  assert.equal(calyrex.moves[1].pp, maxPp(calyrex.moves[1]));
 });
 
 test('a Calyrex rides only a steed from the box, which leaves the box until they part', options, () => {

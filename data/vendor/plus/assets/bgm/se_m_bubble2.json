@@ -1,0 +1,1 @@
+{"duration":0.136,"tracks":[{"channel":0,"program":24,"voice":{"w":"sample","s":"sc88pro_rnd_snare","key":60,"env":[255,0,255,127]},"notes":[{"t":0.034,"d":0.102,"n":79,"v":0.866,"g":[[0.023,5.813],[0.045,-6.375]]}]},{"channel":0,"program":4,"voice":{"w":"noise","key":60,"period":0,"env":[0,1,0,1]},"notes":[{"t":0,"d":0.02,"n":72,"v":0.3,"s":[[0,0.3]]}]}],"volume":1}

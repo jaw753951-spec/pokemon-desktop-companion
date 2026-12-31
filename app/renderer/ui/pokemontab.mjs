@@ -8,18 +8,18 @@
  * unlocked.
  */
 import { MOVE_FLAG_SET } from '../../shared/move-flags.mjs';
-import { abilityOf, gameData, moveOf, speciesOf } from '../core/data.mjs';
+import { abilityOf, gameData, itemOf, moveOf, speciesOf } from '../core/data.mjs';
 import { button, el, scrollable, shinyMark, statusMark } from '../core/dom.mjs';
 import { name as localized, t } from '../core/i18n.mjs';
 import { abilityName } from '../engine/abilities.mjs';
 import { standingTypes } from '../engine/forms.mjs';
 import { unequipItem } from '../engine/items.mjs';
-import { itemOf } from '../core/data.mjs';
-import { experienceProgress, levelOf, maxHp, maxPp, movesByRecency, noteLearnedMoves, setMove, statsOf } from '../engine/pokemon.mjs';
+import { experienceProgress, freshSlot, levelOf, maxHp, maxPp, movesByRecency, noteLearnedMoves, setMove, statsOf } from '../engine/pokemon.mjs';
 import { computeStat, STATS } from '../engine/stats.mjs';
 import { autoBattleScene } from './autobattle.mjs';
 import { chooseFromList, describe } from './dialog.mjs';
 import { moveCard, moveSummary } from './movecard.mjs';
+import { nicknameButton } from './nickname-button.mjs';
 import { walkerPortrait } from './portrait.mjs';
 import { statHexagon, statTable } from './statgraph.mjs';
 import { typeChip } from './typechip.mjs';
@@ -43,7 +43,7 @@ export function pokemonTab(app, session, refresh, state = {}) {
   const progress = experienceProgress(pokemon);
   const name = localized(species?.name, '');
   // The companion as it walks the road, in the one picture it has everywhere.
-  const walker = walkerPortrait(pokemon, { maxHeight: PORTRAIT_MAX_HEIGHT, label: name });
+  const walker = walkerPortrait(pokemon, { maxHeight: PORTRAIT_MAX_HEIGHT, label: name, animateParts: true });
 
   return el('div.tab-body.pokemon-tab', {}, [
     el('div.pokemon-left', {}, [
@@ -55,12 +55,14 @@ export function pokemonTab(app, session, refresh, state = {}) {
     scrollable(
       el('div.pokemon-right', {}, [
         el('div.pokemon-heading', {}, [
-          el('span.pokemon-nickname', { text: pokemon.nickname || localized(species?.name, '') }),
+          el('span.pokemon-nickname', { text: pokemon.nickname || name, title: name }),
           genderMark(pokemon),
           shinyMark(pokemon),
+          nicknameButton(app, session, pokemon, refresh),
           statusMark(pokemon.status, t(`status.${pokemon.status}.short`)),
           el('span.pokemon-level', { text: t('slot.level', { level }) }),
         ]),
+        heldLine(app, session, refresh),
         // A masked Ogerpon is the mask's type as well as Grass.
         el('div.pokemon-types', {}, standingTypes(pokemon).map((type) => typeChip(type))),
 
@@ -79,7 +81,6 @@ export function pokemonTab(app, session, refresh, state = {}) {
           el('span', { text: localized(gameData().natures?.[pokemon.nature]?.name, pokemon.nature ?? '—') }),
         ]),
         abilityLine(app, pokemon),
-        heldLine(app, session, refresh),
 
         el('div.section-title', { text: t('pokemon.moves') }),
         el('div.move-grid', {}, [0, 1, 2, 3].map((slot) => moveSlot(app, session, slot, refresh, state))),
@@ -165,7 +166,7 @@ function baselineStats(pokemon, level) {
 }
 
 /** The tallest the portrait may stand above the stat hexagon, in pixels. */
-const PORTRAIT_MAX_HEIGHT = 70;
+const PORTRAIT_MAX_HEIGHT = 94;
 
 /**
  * The panel under the four slots: what the chosen move does, and the way to
@@ -344,7 +345,7 @@ async function openReplace(app, session, slot, refresh) {
   const choices = moves.map((move) => ({
     value: move,
     label: localized(moveOf(move)?.name, move),
-    detail: moveSummary(move, pokemon.moves.find((entry) => entry?.move === move) ?? null),
+    detail: moveSummary(move, pokemon.moves.find((entry) => entry?.move === move) ?? freshSlot(pokemon, move)),
     fresh: fresh.has(move),
     disabled: known.has(move),
   }));

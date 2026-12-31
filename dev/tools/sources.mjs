@@ -16,6 +16,13 @@ export const POKEAPI = 'https://raw.githubusercontent.com/PokeAPI/api-data/maste
 export const SPRITES = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites';
 export const CRIES = 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries';
 export const EMERALD = 'https://raw.githubusercontent.com/pret/pokeemerald/master';
+
+/**
+ * The same decompilation carried on by the Rom Hacking Hideout, for the
+ * battlefields of the terrains and the rooms, which Emerald came before.
+ * Pinned: what is drawn there is still changing.
+ */
+export const EXPANSION = 'https://raw.githubusercontent.com/rh-hideout/pokeemerald-expansion/3a07690f43feca8accc1869de10a970f5eb40b18';
 export const FIRERED = 'https://raw.githubusercontent.com/pret/pokefirered/master';
 export const PLATINUM = 'https://raw.githubusercontent.com/pret/pokeplatinum/main';
 

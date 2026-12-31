@@ -9,38 +9,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { gameData, moveOf, speciesIdBySlug } from '../../app/renderer/core/data.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { WEATHER } from '../../app/renderer/engine/field.mjs';
-import { settleForme } from '../../app/renderer/engine/forms.mjs';
 import { learnsMachine } from '../../app/renderer/engine/items.mjs';
-import { availableMoves, createPokemon, gainFromDefeat, maxHp, pendingEvolution, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { availableMoves, gainFromDefeat, maxHp, pendingEvolution } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle } from '../../app/renderer/engine/session.mjs';
 
 const ready = await useRealGameData();
 const options = { skip: ready ? false : NEEDS_ASSETS };
 
-/** @param {string} slug @param {number} level @param {string[]} [moves] @param {string|null} [item] */
-function make(slug, level, moves = [], item = null) {
-  const pokemon = createPokemon(new Rng(1), /** @type {number} */ (speciesIdBySlug(slug)), level, { ivFloor: 31 });
-  pokemon.nature = 'hardy';
-  pokemon.heldItem = item;
-  settleForme(pokemon);
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const make = (slug, level, moves = [], item = null) => settled(slug, level, moves, { item });
 
 /** @param {any} player @param {any[]} foes @param {boolean} [trainerBattle] */
 const fight = (player, foes, trainerBattle = false) =>
   new Battle({ rng: new Rng(5), player, foes, policy: defaultAutoBattle(), trainerBattle });
 
 test('a one-hit KO at something higher fails without a roll, rather than missing', options, () => {
-  const battle = fight(make('dugtrio', 30, ['fissure']), [make('geodude', 40, ['defense-curl'])]);
+  const geodude = make('geodude', 40, ['defense-curl']);
+  // Its Sturdy would turn the move away before the levels are looked at.
+  geodude.ability = 'rock-head';
+  const battle = fight(make('dugtrio', 30, ['fissure']), [geodude]);
   const fissure = moveOf('fissure');
   for (let roll = 0; roll < 20; roll++) assert.equal(battle.rollAccuracy(battle.player, /** @type {any} */ (battle.foe), fissure), true);
   const log = battle.takeTurn();
@@ -86,7 +77,7 @@ test('each line carries the sky as it stood then, so the screen changes on the l
     weather: WEATHER.RAIN,
     trainerBattle: true,
   });
-  assert.deepEqual(battle.startingField, { weather: WEATHER.RAIN, primal: false, terrain: null });
+  assert.deepEqual(battle.startingField, { weather: WEATHER.RAIN, primal: false, terrain: null, rooms: [] });
   const log = battle.takeTurn();
   const drought = log.find((entry) => entry.kind === 'weather');
   assert.equal(drought?.field?.weather, WEATHER.SUN);
@@ -101,8 +92,8 @@ test('each line carries the sky as it stood then, so the screen changes on the l
   const turn = primal.takeTurn();
   const lit = turn.find((entry) => entry.kind === 'weather' && entry.data?.primal);
   const lifted = turn.find((entry) => entry.kind === 'weatherEnded' && entry.data?.primal);
-  assert.deepEqual(lit?.field, { weather: WEATHER.SUN, primal: true, terrain: null });
-  assert.deepEqual(lifted?.field, { weather: null, primal: false, terrain: null });
+  assert.deepEqual(lit?.field, { weather: WEATHER.SUN, primal: true, terrain: null, rooms: [] });
+  assert.deepEqual(lifted?.field, { weather: null, primal: false, terrain: null, rooms: [] });
 });
 
 test('a wild Pokémon picks its moves at random; a trainer\'s weighs them', options, () => {

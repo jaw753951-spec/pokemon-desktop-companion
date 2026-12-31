@@ -6,15 +6,17 @@
  * and WebAudio. Game data and assets are served over the `pdc://` protocol
  * instead, so the renderer can `fetch` them like any web app.
  */
-import { app, ipcMain, net, protocol } from 'electron';
+import { app, clipboard, ipcMain, net, protocol } from 'electron';
 import { readFileSync } from 'node:fs';
 import { join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { ASSET_DIR, AUTHORED_DIR, DATA_DIR } from './paths.mjs';
-import { deleteSlot, listSlots, readSlot, writeSlot } from './save.mjs';
+import { placeMenu } from './menu.mjs';
+import { ASSET_DIR, AUTHORED_DIR, DATA_DIR, RENDERER_DIR } from './paths.mjs';
+import { deleteSlot, listSlots, readSlot, writeSlot, issueOwnership } from './save.mjs';
 import { loadSettings, saveSettings, SCALE_STEPS } from './settings.mjs';
 import { applyScale, beginDrag, dragTo, endDrag } from './window.mjs';
+import { friendCommand, placeFriendScreen, shareScreen, tradeAcquisitionIndex } from './friends.mjs';
 
 /** Roots the `pdc://` protocol will serve, by host name. */
 const ROOTS = { assets: ASSET_DIR, data: DATA_DIR, authored: AUTHORED_DIR };
@@ -65,12 +67,23 @@ export function registerProtocolHandler() {
 }
 
 export function registerHandlers() {
+  handle('friends:command', (command) => friendCommand(command));
+  handle('friends:share', (on, sender) => shareScreen(sender, !!on));
+  handle('friends:place', (rect, sender) => {
+    const ok = rect && ['x', 'y', 'width', 'height'].every(k => Number.isFinite(rect[k])) && rect.width > 0 && rect.height > 0;
+    placeFriendScreen(sender, ok ? rect : null);
+  });
+  handle('friends:copy', (code) => {
+    if (typeof code !== 'string' || code.length > 80) throw new Error('초대 코드 형식 오류');
+    clipboard.writeText(code);
+  });
   handle('settings:get', () => loadSettings());
 
   handle('settings:set', async (patch) => {
     const before = await loadSettings();
     const settings = await saveSettings(patch);
     if (settings.scale !== before.scale) applyScale(settings.scale);
+    if (settings.language !== before.language) placeMenu(settings.language).catch(() => {});
     return settings;
   });
 
@@ -79,6 +92,14 @@ export function registerHandlers() {
   handle('saves:list', () => listSlots());
   handle('saves:read', (slot) => readSlot(slot));
   handle('saves:write', ({ slot, save }) => writeSlot(slot, save));
+  handle('saves:ownership', ({ slot, pokemon, origin, tradeId }) => {
+    if (origin==='trade') {
+      const position=tradeAcquisitionIndex(tradeId,pokemon);
+      if(position<0)throw Error('확정된 교환 기록이 없습니다.');
+      return issueOwnership(slot,pokemon,origin,tradeId+':'+position);
+    }
+    return issueOwnership(slot,pokemon,origin);
+  });
   handle('saves:delete', (slot) => deleteSlot(slot));
 
   // One message per pointer move rather than a throttled timer: the moves
@@ -96,7 +117,7 @@ export function registerHandlers() {
 
   handle('app:version', () => VERSION);
 
-  handle('app:quit', async ({ slot, save } = {}) => {
+  handle('app:quit', async (/** @type {{slot?: string, save?: any}} */ { slot, save } = {}) => {
     // "Save and quit" must not lose the run if the write fails.
     if (Number.isInteger(slot) && save) await writeSlot(slot, save);
     app.quit();
@@ -104,16 +125,23 @@ export function registerHandlers() {
   });
 }
 
+/** Whether a message came from the game's own page, not a frame or other page. */
+function gameFrame(event) {
+  const sender=event.senderFrame;
+  return Boolean(sender && !sender.parent && sender.url===pathToFileURL(join(RENDERER_DIR,'index.html')).href);
+}
+
 /**
  * Wrap a handler so a thrown error reaches the renderer as a rejected promise
  * with a readable message rather than Electron's opaque serialization error.
  * @param {string} channel
- * @param {(payload: any) => any} fn
+ * @param {(payload: any, sender: import('electron').WebContents) => any} fn
  */
 function handle(channel, fn) {
-  ipcMain.handle(channel, async (_event, payload) => {
+  ipcMain.handle(channel, async (event, payload) => {
     try {
-      return await fn(payload);
+      if (!gameFrame(event)) throw Error('Unauthorized game window.');
+      return await fn(payload, event.sender);
     } catch (error) {
       throw new Error(`${channel}: ${error instanceof Error ? error.message : String(error)}`);
     }

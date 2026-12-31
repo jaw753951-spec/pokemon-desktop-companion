@@ -419,12 +419,13 @@ export function assignRarityTiers(items, moves = {}, prices = new Map()) {
     if (item.pocket === 'key') continue;
     // A berry grows on a tree; a ball on the road holds something else.
     if (item.pocket === 'berries') continue;
-    // A legendary's own item turns up only while it is the one travelling,
+    // A species' own item turns up only while it is the one travelling,
     // which the find decides at the time (`fieldevents.mjs`).
     if (SIGNATURE.has(name)) continue;
     if (EXCLUDED_CATEGORIES.has(item.category)) continue;
-    // One species' own tool the shop sells — a Light Ball, a Thick Club — is
-    // found on the road whoever is travelling, as the shop sells it to anyone.
+    // One species' tool the shop sells — a Deep Sea Tooth, which evolves its
+    // Clamperl — is found on the road whoever is travelling, as the shop sells
+    // it to anyone.
     if (item.category === 'species-specific' && !prices.has(name)) continue;
     if (unnamed(item)) continue;
     if (MASTER_TIER_ONLY.has(name)) {

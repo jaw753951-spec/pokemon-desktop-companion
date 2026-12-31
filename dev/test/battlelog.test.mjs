@@ -262,13 +262,14 @@ test('every line of a turn carries what the bars stood at when it was written', 
 test('a line put in front of what it announces is stamped as things stood there', () => {
   // A stand-in battle: the log reads the two sides' hit points, conditions
   // and the field off it, and nothing else.
-  const sides = { player: { pokemon: { hp: 50, status: null } }, foe: { pokemon: { hp: 40, status: null } } };
+  const sides = { player: { pokemon: { hp: 50, status: null }, volatile: {} }, foe: { pokemon: { hp: 40, status: null }, volatile: {} } };
   const fake = {
     ...sides,
     field: { weather: null, primal: false, terrain: null },
     noteFaints() {},
     hitPoints: Battle.prototype.hitPoints,
     statuses: Battle.prototype.statuses,
+    dolls: Battle.prototype.dolls,
     fieldState: Battle.prototype.fieldState,
   };
   const log = Battle.prototype.makeLog.call(fake);

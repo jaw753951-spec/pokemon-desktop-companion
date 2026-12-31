@@ -46,6 +46,12 @@ export const SHAKE_CHECKS = 4;
 /** A Timer Ball on the last ball of the three. */
 const TIMER_BEST = 4 * SPECIAL_BOOST;
 
+/**
+ * A Quick Ball on the first: one short of the games' five with the special
+ * balls' boost, its condition being met on every catch there is.
+ */
+const QUICK_BEST = 5 * SPECIAL_BOOST - 1;
+
 /** Where a Net Ball's Water types are in their element. */
 const NET_WATER = new Set(['water', 'beach']);
 /** And its Bug types. */
@@ -95,7 +101,7 @@ export function ballBonus(ball, target = null, context = {}) {
       return beast ? 5 * SPECIAL_BOOST : 0.1;
     // The first ball thrown.
     case 'quick-ball':
-      return special((context.throws ?? 0) === 0, 5);
+      return (context.throws ?? 0) === 0 ? QUICK_BEST : SPECIAL_MISS;
     // Better with each ball thrown, from a Poké Ball's worth on the first to
     // the games' best (4, with the special balls' boost) on the last: a Quick
     // Ball the other way round. It climbed at the games' per-turn rate, which

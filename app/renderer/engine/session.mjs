@@ -5,7 +5,7 @@
  * Everything the player accumulates lives here, and `toSave` is the single
  * point where it turns back into the JSON written to a slot.
  */
-import { AUTOSAVE_INTERVAL_MS, BADGES_FOR_LEAGUE, COMEBACK, EVENT_INTERVAL_MS, EVENTS_PER_AREA, TRAY_LIMIT } from '../../shared/constants.mjs';
+import { AUTOSAVE_INTERVAL_MS, BADGES_FOR_LEAGUE, COMEBACK, EVENT_INTERVAL_MS, EVENTS_PER_AREA, LEVEL_MOVES, MAX_LEVEL, TRAY_LIMIT } from '../../shared/constants.mjs';
 import { saves } from '../core/bridge.mjs';
 import { ALCREMIE_LOOKS, randomLook } from '../../shared/alcremie.mjs';
 import { gameData, itemOf, speciesOf } from '../core/data.mjs';
@@ -13,7 +13,7 @@ import { Rng } from '../core/rng.mjs';
 import { pocketOrder } from './bagorder.mjs';
 import { EventScheduler } from './events.mjs';
 import { optimizeMoves } from './autoplan.mjs';
-import { ensureAttack, fullyHeal, refreshCaughtMoves, shinyOddsFor } from './pokemon.mjs';
+import { ensureAttack, fullyHeal, levelOf, refreshCaughtMoves, shinyOddsFor } from './pokemon.mjs';
 import { settledEffort } from './stats.mjs';
 import { settleForme } from './forms.mjs';
 import { oneAtATime, STARTING_MONEY } from './shop.mjs';
@@ -35,6 +35,7 @@ export class Session {
    */
   constructor({ slot, save }) {
     this.slot = slot;
+    this.friendReceipts = Array.isArray(save.friendReceipts) ? save.friendReceipts : [];
     this.rng = new Rng(save.seed);
 
     this.active = save.party.active;
@@ -42,6 +43,8 @@ export class Session {
     this.active.travelled = true;
     /** @type {Array<import('./pokemon.mjs').Pokemon|null>} */
     this.box = save.party.box ?? [];
+    this.pendingOwnership = new Map();
+    if (!save.ownershipVersion) this.recordAcquisition(this.active, 'starter');
 
     // A Pokémon with nothing but status moves cannot win a fight it is left to
     // run on its own, and saves written before that was guaranteed are full of
@@ -51,6 +54,15 @@ export class Session {
       // A catch from before a catch was given level 5's moves, still in the
       // box as it was caught, is given them now.
       if (pokemon && pokemon !== this.active) refreshCaughtMoves(pokemon);
+      // A Rayquaza has Dragon Ascent from level 100 and no sooner; one from
+      // before that was so may have it early.
+      for (const [level, early] of LEVEL_MOVES[speciesOf(pokemon?.speciesId)?.slug] ?? []) {
+        if (levelOf(pokemon) >= level) continue;
+        pokemon.moves = (pokemon.moves ?? []).filter((slot) => slot?.move !== early);
+        for (const list of ['learned', 'newMoves']) {
+          if (pokemon[list]) pokemon[list] = pokemon[list].filter((move) => move !== early);
+        }
+      }
       if (pokemon) ensureAttack(pokemon);
       // And in the shape it stands in: a battle forme a save caught mid-way
       // (a Zen Mode, a Primal Kyogre) is let go of, and a held or chosen one
@@ -173,10 +185,20 @@ export class Session {
   }
 
   /**
+   * Whether this is the third journey or later: two companions other than the
+   * one travelling now are already in the Hall of Fame (kept by species). The
+   * gym leaders and the League stand stronger from then on.
+   */
+  get laterRun() {
+    const active = this.active?.speciesId;
+    return [...this.champions].filter((id) => id !== active).length >= 2;
+  }
+
+  /**
    * Whether the save is on its first time through: none of its Pokémon has
    * been crowned Champion yet. The first run holds a few things back — the
    * early gyms' strongest Pokémon, the key items that lead to a legendary — and
-   * makes the legendaries' own items rarer.
+   * makes the plates, memories and drives rarer.
    */
   get firstRun() {
     return !this.champion && this.champions.size === 0;
@@ -356,6 +378,36 @@ export class Session {
   }
 
   /**
+   * Have the main process write down where a Pokémon came from: a save, a
+   * trade and a battle between friends take only the ones with a record.
+   * @param {import('./pokemon.mjs').Pokemon} pokemon
+   * @param {string} origin
+   */
+  recordAcquisition(pokemon, origin) {
+    if (this.pendingOwnership.has(pokemon)) return;
+    const request = { snapshot: structuredClone(pokemon), origin, pending: null };
+    this.pendingOwnership.set(pokemon, request);
+    this.requestOwnership(request);
+  }
+
+  requestOwnership(request) {
+    const pending = Promise.resolve().then(() =>
+      saves.ownership(this.slot, request.snapshot, request.origin));
+    request.pending = pending;
+    pending.catch(() => {
+      if (request.pending === pending) request.pending = null;
+    });
+    return pending;
+  }
+
+  async readyOwnership() {
+    for (const [pokemon, request] of this.pendingOwnership) {
+      pokemon.ownership = await (request.pending ?? this.requestOwnership(request));
+      this.pendingOwnership.delete(pokemon);
+    }
+  }
+
+  /**
    * Put a Pokémon in the first free box space.
    * @param {import('./pokemon.mjs').Pokemon} pokemon
    * @returns {boolean} whether the box had room
@@ -509,6 +561,8 @@ export class Session {
   /** @returns {any} the JSON written to the save slot */
   toSave() {
     return {
+      friendReceipts: this.friendReceipts,
+      ownershipVersion: 1,
       seed: this.rng.seed,
       party: { active: this.active, box: this.box },
       bag: this.bag,
@@ -543,6 +597,7 @@ export class Session {
 
   /** Write the run to its slot. */
   async save() {
+    await this.readyOwnership();
     await saves.write(this.slot, this.toSave());
   }
 }
@@ -573,6 +628,11 @@ export function defaultAutoBattle() {
      * @type {Record<string, string>}
      */
     second: {},
+    /**
+     * When a companion holding its Mega Stone Mega Evolves: at the start of
+     * the battle unless the player says otherwise (see `megaConditionHolds`).
+     */
+    mega: 'battleStart',
     /**
      * Which meaning `second` has: 2, what else has to hold. A policy without
      * it was saved when the second was a fallback, looked at once no move's
@@ -712,7 +772,8 @@ export function normalizeAutoBattle(policy) {
     if (condition === 'never' || condition === 'always') delete second[slug];
   }
 
-  return { conditions, moves: byMove(policy.moves), second, version: AUTO_BATTLE_VERSION };
+  const mega = typeof policy.mega === 'string' ? policy.mega : fresh.mega;
+  return { conditions, moves: byMove(policy.moves), second, mega, version: AUTO_BATTLE_VERSION };
 }
 
 /**
@@ -728,10 +789,13 @@ function hasTravelled(pokemon) {
 
 /**
  * Whether the League's door is open to the travelling Pokémon: eight badges
- * of its own, and not yet crowned.
+ * of its own. One already crowned may go back once it has reached level 100,
+ * and from then on as often as it likes.
  *
  * @param {Session} session
  */
 export function leagueOpen(session) {
-  return session.badges.length >= BADGES_FOR_LEAGUE && !session.champion;
+  if (session.badges.length < BADGES_FOR_LEAGUE) return false;
+  return !session.champion || levelOf(session.active) >= MAX_LEVEL;
 }
+

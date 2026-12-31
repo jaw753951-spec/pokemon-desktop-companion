@@ -38,10 +38,17 @@ function make(slug, level) {
 /** @param {Record<string, number>} bag @param {any} active */
 function fakeSession(bag, active) {
   const box = [];
+  /** @type {[any, string][]} */
+  const acquired = [];
   return /** @type {any} */ ({
     bag,
     active,
     box,
+    acquired,
+    // Where each Pokémon came from, as the save's ownership record keeps it.
+    recordAcquisition(pokemon, origin) {
+      acquired.push([pokemon, origin]);
+    },
     rng: new Rng(1),
     get boxFull() {
       return false;
@@ -177,6 +184,7 @@ test('a Nincada that becomes a Ninjask leaves a Shedinja, given a ball to put it
   assert.equal(shell?.speciesId, id('shedinja'));
   assert.equal(session.box.length, 1);
   assert.equal(session.bag['poke-ball'], 0);
+  assert.deepEqual(session.acquired, [[shell, 'shed']], 'and is recorded as come by shedding');
   assert.equal(shedAfterEvolving(session, id('nincada'), ninjask), null, 'no ball, no Shedinja');
   assert.equal(shedAfterEvolving(fakeSession({ 'poke-ball': 1 }, ninjask), id('charmander'), ninjask), null);
 });

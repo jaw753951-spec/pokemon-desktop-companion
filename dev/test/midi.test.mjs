@@ -205,3 +205,11 @@ test('a kit\'s unused key is silent, not a beep on C4', () => {
   const kit = instrumentFor(library, 'test_song', 0, [37])?.kit;
   assert.deepEqual(kit, {}, 'key 37 is the decomp\'s filler square');
 });
+
+test('a volume moving under a held note is kept only when it is asked for', () => {
+  const file = midi([[0, 0xb0, 7, 32], [0, 0x90, 60, 127], [48, 0xb0, 7, 127], [48, 0xb0, 7, 64], [96, 0x80, 60, 0]]);
+  assert.deepEqual(parseMidi(file, { swells: true }).tracks[0].notes, [
+    { t: 0, d: 1, n: 60, v: 1, s: [[0, 0.252], [0.25, 1], [0.5, 0.504]] },
+  ]);
+  assert.deepEqual(parseMidi(file).tracks[0].notes, [{ t: 0, d: 1, n: 60, v: 0.252 }]);
+});

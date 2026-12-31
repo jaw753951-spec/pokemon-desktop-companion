@@ -20,6 +20,9 @@ import {
   HOLD_BOOST_GLIDE_MS,
   HOLD_BOOST_RAMP_MS,
 } from '../../shared/constants.mjs';
+import { bobs, companionMotion, drawCompanionPose, glideLift, hoverLift, swimLift } from './companion-motion.mjs';
+import { spriteFootprint, walkerShadowWidth } from './companion-parts.mjs';
+
 /**
  * Where the companion's feet sit.
  *
@@ -149,15 +152,6 @@ export const COMPANION_X = Math.round(FIELD_WIDTH * 0.32);
 export const STRIDE = 8;
 
 /**
- * The four-beat walk: plant, step, plant, step. Each step lifts the picture a
- * pixel off the ground, which is how a Pokémon drawn in one picture reads as
- * walking without legs that move.
- *
- * @type {Array<{lift: number}>}
- */
-const WALK_CYCLE = [{ lift: 0 }, { lift: 1 }, { lift: 0 }, { lift: 1 }];
-
-/**
  * The bob a Pokémon makes standing where it is, in the pixels of whatever it
  * is drawn in — the field's, or a battle's — and milliseconds.
  *
@@ -267,33 +261,6 @@ function nearSpans(area, [from, to], margin, counts) {
 }
 
 /**
- * Where a swimming trainer can be met: whether there is water beside the lane
- * all the way across a stretch of it, and if so how far down from the lane it
- * lies — a row in front, a row behind (negative), or two.
- *
- * @param {{width: number, water?: Array<[number, number, number?]>}|null|undefined} area
- * @param {number} x the middle of the stretch, strip coordinates before wrapping
- * @param {number} half how far either side of it must be water
- * @returns {number|null} the drop in field pixels, or null for dry ground
- */
-export function waterDrop(area, x, half) {
-  const spans = area?.water;
-  if (!spans?.length || !area.width) return null;
-  const at = ((x % area.width) + area.width) % area.width;
-  // The stretch may straddle the wrap, so each span is tried once a strip to
-  // either side as well.
-  for (const shift of [-area.width, 0, area.width]) {
-    for (const [start, end, drop] of spans) {
-      if (at - half >= start + shift && at + half <= end + shift) return drop ?? WATER_ROW;
-    }
-  }
-  return null;
-}
-
-/** One block of the map, in field pixels: the row in front of the lane. */
-const WATER_ROW = 16;
-
-/**
  * A soft ellipse under a sprite, which grounds it against the background.
  * @param {CanvasRenderingContext2D} context
  * @param {number} x
@@ -313,23 +280,11 @@ export function drawShadow(context, x, y, width) {
 }
 
 /**
- * Which beat of the walk the companion is on after travelling this far.
- *
- * @param {number} distance field pixels covered
- * @returns {{lift: number}}
- */
-export function walkFrame(distance) {
-  const step = Math.floor(distance / STRIDE) % WALK_CYCLE.length;
-  return WALK_CYCLE[(step + WALK_CYCLE.length) % WALK_CYCLE.length];
-}
-
-/**
  * Draw a Pokémon on the road, facing the way it is going.
  *
- * It is one still picture, moved rather than animated: it hops a pixel on
- * each step while it walks, by distance, and bobs on the spot by the clock
- * while it stands. A companion lifted by something it is busy with — picking
- * berries, stepping through a door — takes that lift instead of its bob.
+ * Distance drives the steps; whatever flies, swims or slithers keeps to the
+ * clock. One on its feet bobs as it stands, and an explicit lift from an event
+ * overrides that bob.
  *
  * Art facing the other way is mirrored about its own centre column.
  *
@@ -344,6 +299,10 @@ export function walkFrame(distance) {
  *   scale?: number,
  *   lift?: number|null,
  *   time?: number,
+ *   pokemon?: {speciesId: number, forme?: string|null}|null,
+ *   motion?: import('./companion-motion.mjs').Motion,
+ *   bodyShape?: string|null,
+ *   animateParts?: boolean,
  * }} options `lift` raises the sprite off the ground without its shadow, for
  *   a companion busy with something where it stands — taken as it is, nought
  *   included; null (or left out) when it is not busy and bobs on its own.
@@ -352,10 +311,17 @@ export function walkFrame(distance) {
 export function drawWalker(
   context,
   sprite,
-  { x, y, distance, moving, facing = 'right', scale = POKEMON_SCALE, lift = null, time = 0 },
+  { x, y, distance, moving, facing = 'right', scale = POKEMON_SCALE, lift = null, time = 0, pokemon = null, motion = companionMotion(pokemon), bodyShape = null, animateParts = false },
 ) {
   const raised = lift ?? 0;
-  const hop = moving ? walkFrame(distance).lift : lift !== null ? 0 : idleBob(time);
+  const travelling = moving && lift === null;
+  let hop = 0;
+  if (motion === 'hover') hop = hoverLift(time);
+  else if (motion === 'swim') hop = swimLift(time);
+  else if (motion === 'glide') hop = glideLift(time);
+  else if (motion === 'slither' && travelling) hop = glideLift(time) * 0.35;
+  else if (motion !== 'burrow' && travelling) hop = 0.75 * Math.sin((Math.PI * distance) / STRIDE) ** 2;
+  else if (bobs(motion) && lift === null) hop = idleBob(time);
   const flip = (sprite.facing ?? 'left') !== facing;
 
   // On whole screen pixels, which at half scale are half-pixels of the
@@ -369,10 +335,12 @@ export function drawWalker(
   // The shadow stays on the ground whatever the sprite is doing above it,
   // which is what makes a bob read as leaving the ground rather than as the
   // whole thing sliding up the screen.
-  drawShadow(context, x, y, width);
+  const footprint = spriteFootprint(sprite);
+  if (motion !== 'burrow') drawShadow(context, x + (flip ? -1 : 1) * footprint.center * scale, y, walkerShadowWidth(sprite, footprint) * scale);
 
   const left = snap(x - width / 2);
-  const top = snap(y - height - hop - raised);
+  const groundGap = motion === 'hover' ? 0 : footprint.gap * scale;
+  const bottom = snap(y - hop - raised + groundGap);
 
   context.save();
   if (flip) {
@@ -381,7 +349,7 @@ export function drawWalker(
     context.translate(left * 2 + width, 0);
     context.scale(-1, 1);
   }
-  context.drawImage(sprite.image, 0, 0, sprite.width, sprite.height, left, top, width, height);
+  drawCompanionPose(context, sprite, { x: left, top: bottom - height, width, height, pokemon, motion, bodyShape, moving: travelling, animateParts, distance, stride: STRIDE, time, snap });
   context.restore();
 }
 

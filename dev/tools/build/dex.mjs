@@ -310,11 +310,11 @@ const FORM_ITEMS = {
   meteorite: { use: { forme: true } },
   'zygarde-cube': { use: { forme: true } },
   'rotom-catalog': { use: { forme: true } },
-  // A Nectar is drunk: it changes an Oricorio's style and is gone.
-  'red-nectar': { use: { forme: true, consumed: true } },
-  'yellow-nectar': { use: { forme: true, consumed: true } },
-  'pink-nectar': { use: { forme: true, consumed: true } },
-  'purple-nectar': { use: { forme: true, consumed: true } },
+  // A Nectar changes an Oricorio's style, and is kept.
+  'red-nectar': { use: { forme: true } },
+  'yellow-nectar': { use: { forme: true } },
+  'pink-nectar': { use: { forme: true } },
+  'purple-nectar': { use: { forme: true } },
 };
 
 /**
@@ -703,9 +703,7 @@ async function buildAbilities(pool, log) {
  * The abilities that belong to a forme this game cannot reach, dropped at the
  * source so no species ever rolls one and no screen ever shows one.
  *
- * Each is a mechanic rather than a rule. The two Bond abilities ride
- * on Ash-Greninja and Complete Zygarde — formes the games themselves retired
- * from general play and this companion has no cutscene to earn. Zero to Hero
+ * Each is a mechanic rather than a rule. Zero to Hero
  * is the one that cannot follow the same road: it is Palafin's only ability,
  * so dropping it would leave the species pointing at nothing, and a Pokémon
  * carrying no ability at all is a worse lie than one carrying a rule the
@@ -715,9 +713,6 @@ async function buildAbilities(pool, log) {
  * @type {Set<string>}
  */
 const FORM_ONLY_ABILITIES = new Set([
-  'delta-stream',
-  'battle-bond',
-  'power-construct',
   // Legends: Z-A's new Mega Evolutions' abilities, which no Pokémon here can
   // have without the Mega Stone this game retires.
   'piercing-drill',
@@ -1631,6 +1626,7 @@ async function buildSpecies(pool, log, limit) {
           heldItems: wildHeldItems(pokemon.held_items),
           eggGroups: species.egg_groups.map((group) => group.name),
           habitat: species.habitat?.name ?? null,
+          bodyShape: species.shape?.name ?? null,
           isLegendary: species.is_legendary,
           isMythical: species.is_mythical,
           isBaby: species.is_baby,
@@ -1831,6 +1827,7 @@ async function addRegionalSpecies(out, pool) {
             evolutions: [],
             forms: [],
             dex: base.id,
+            bodyShape: base.bodyShape,
             regional: region ?? VARIANTS.get(pokemon.name) ?? 'other',
             ...(FEMALE_VARIANTS.has(pokemon.name) ? { gender: 'female' } : {}),
           };

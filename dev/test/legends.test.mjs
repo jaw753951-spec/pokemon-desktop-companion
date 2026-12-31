@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
+import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
-import { gameData, moveOf, speciesIdBySlug } from '../../app/renderer/core/data.mjs';
+import { gameData, itemOf, moveOf } from '../../app/renderer/core/data.mjs';
 import { abilityName } from '../../app/renderer/engine/abilities.mjs';
 import { Battle, choosePolicyMove } from '../../app/renderer/engine/battle.mjs';
 import { WEATHER } from '../../app/renderer/engine/field.mjs';
@@ -21,30 +22,21 @@ import {
 } from '../../app/renderer/engine/forms.mjs';
 import {
   COLLECTION_FIND_CHANCE,
-  FIRST_RUN_SIGNATURE_FIND_CHANCE,
   itemActions,
+  itemSuits,
   signatureFind,
-  SIGNATURE_FIND_CHANCE,
+  SIGNATURE_FIND_CHANCES,
   useItem,
 } from '../../app/renderer/engine/items.mjs';
-import { createPokemon, maxHp, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { availableMoves, defaultMoves, gainFromDefeat, levelOf, maxHp, noteLearnedMoves } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle, Session } from '../../app/renderer/engine/session.mjs';
+import { priceOf } from '../../app/renderer/engine/shop.mjs';
+import { roadFind } from '../../app/renderer/scenes/fieldevents.mjs';
 
 const ready = await useRealGameData();
 const options = { skip: ready ? false : NEEDS_ASSETS };
 
-/** @param {string} slug @param {number} [level] @param {string[]} [moves] */
-function make(slug, level = 60, moves = []) {
-  const pokemon = createPokemon(new Rng(1), /** @type {number} */ (speciesIdBySlug(slug)), level, { ivFloor: 31 });
-  pokemon.heldItem = null;
-  settleForme(pokemon);
-  if (moves.length) {
-    pokemon.moves = [];
-    moves.forEach((move, index) => setMove(pokemon, index, move));
-  }
-  pokemon.hp = maxHp(pokemon);
-  return pokemon;
-}
+const make = (slug, level = 60, moves = []) => settled(slug, level, moves);
 
 /** @param {any} player @param {Record<string, any>} [extra] */
 function fight(player, extra = {}) {
@@ -245,12 +237,41 @@ test('a Relic Song turns Meloetta, and the next turns it back', options, () => {
 });
 
 test("a legendary's own item is found only while it is the one travelling", options, () => {
-  assert.ok(SIGNATURE_FIND_CHANCE > 0 && SIGNATURE_FIND_CHANCE < 0.5);
+  assert.ok(SIGNATURE_FIND_CHANCES.every((chance) => chance > 0 && chance < 0.5));
   const kyogre = make('kyogre');
   assert.equal(signatureFind(fakeSession({}, kyogre)), 'blue-orb');
   assert.equal(signatureFind(fakeSession({ 'blue-orb': 1 }, kyogre)), null, 'not twice');
+  assert.equal(signatureFind(fakeSession({}, { ...kyogre, heldItem: 'blue-orb' })), null, 'nor while it holds it');
+  const boxed = fakeSession({}, kyogre);
+  boxed.box = [null, { ...make('kyogre'), heldItem: 'blue-orb' }];
+  assert.equal(signatureFind(boxed), 'blue-orb', 'but one in the box keeps its own');
   assert.equal(signatureFind(fakeSession({}, make('tauros'))), null, 'nothing for a Tauros');
   assert.equal(signatureFind(fakeSession({}, make('gimmighoul'))), 'gimmighoul-coin', 'a coin for a Gimmighoul');
+
+  // The tools only one line can use are its own to find, and nobody else's.
+  for (const [slug, tools] of /** @type {Array<[string, string[]]>} */ ([
+    ['pikachu', ['light-ball']], ['cubone', ['thick-club']], ['marowak', ['thick-club']], ['marowak-alola', ['thick-club']],
+    ['farfetchd', ['stick']], ['farfetchd-galar', ['stick']], ['sirfetchd', ['stick']], ['chansey', ['lucky-punch']],
+    ['ditto', ['metal-powder', 'quick-powder']], ['latias', ['soul-dew']], ['latios', ['soul-dew']],
+    ['dialga', ['adamant-orb']], ['palkia', ['lustrous-orb']],
+  ])) {
+    const pokemon = make(slug, 100);
+    const found = [];
+    /** @type {Record<string, number>} */
+    const bag = {};
+    for (let item = signatureFind(fakeSession(bag, pokemon)); item; item = signatureFind(fakeSession(bag, pokemon))) {
+      bag[item] = 1;
+      found.push(item);
+    }
+    for (const tool of tools) {
+      assert.ok(found.includes(tool), `${slug} finds ${tool}`);
+      assert.ok(itemSuits(itemOf(tool).held, pokemon), `${tool} works for ${slug}`);
+    }
+  }
+  // Whatever else names the species it works for is one of these, or sold.
+  for (const [slug, item] of Object.entries(gameData().items)) {
+    if (item.held?.species?.length) assert.ok(signatureItems().has(slug) || priceOf(slug) !== null, `${slug} can be had`);
+  }
 
   // None of them is in the ordinary finds.
   const tiers = new Set(
@@ -260,9 +281,11 @@ test("a legendary's own item is found only while it is the one travelling", opti
   for (const item of signatureItems().keys()) assert.ok(!tiers.has(item), `${item} is in the ordinary finds`);
 });
 
-test("a legendary's own item is rarer on the save's first run; plates, memories and drives more often once there is a champion", options, () => {
-  assert.ok(FIRST_RUN_SIGNATURE_FIND_CHANCE > 0 && FIRST_RUN_SIGNATURE_FIND_CHANCE < SIGNATURE_FIND_CHANCE);
-  assert.ok(COLLECTION_FIND_CHANCE > SIGNATURE_FIND_CHANCE && COLLECTION_FIND_CHANCE < 1);
+test("a legendary's own item is one find in fifty; plates, memories and drives more often once there is a champion", options, () => {
+  assert.deepEqual(SIGNATURE_FIND_CHANCES, [0.02, 0.03, 0.04, 0.05]);
+  const [first] = SIGNATURE_FIND_CHANCES;
+  assert.equal(COLLECTION_FIND_CHANCE, 0.3);
+  assert.ok(COLLECTION_FIND_CHANCE > Math.max(...SIGNATURE_FIND_CHANCES) && COLLECTION_FIND_CHANCE < 1);
   /** @param {string} slug @param {boolean} firstRun */
   const askedFor = (slug, firstRun) => {
     let odds = null;
@@ -272,15 +295,123 @@ test("a legendary's own item is rarer on the save's first run; plates, memories 
     return { item: signatureFind(session), odds };
   };
   // A one-off item.
-  assert.equal(askedFor('kyogre', true).odds, FIRST_RUN_SIGNATURE_FIND_CHANCE);
-  assert.equal(askedFor('kyogre', false).odds, SIGNATURE_FIND_CHANCE);
+  assert.equal(askedFor('kyogre', true).odds, first);
+  assert.equal(askedFor('kyogre', false).odds, first);
   // A set to collect.
   for (const [slug, pattern] of /** @type {Array<[string, RegExp]>} */ ([['arceus', /-plate$/], ['silvally', /-memory$/], ['genesect', /-drive$/]])) {
     const found = askedFor(slug, false);
     assert.match(String(found.item), pattern, slug);
     assert.equal(found.odds, COLLECTION_FIND_CHANCE, slug);
-    assert.equal(askedFor(slug, true).odds, FIRST_RUN_SIGNATURE_FIND_CHANCE, slug);
+    assert.equal(askedFor(slug, true).odds, first, slug);
   }
+});
+
+test('each of its own items a Pokémon has makes the next one likelier', options, () => {
+  /** @param {string} slug @param {number} had @param {{firstRun?: boolean, holding?: boolean}} [how] */
+  const odds = (slug, had, { firstRun = false, holding = false } = {}) => {
+    const own = [...signatureItems()].filter(([, owners]) => owners.includes(slug)).map(([item]) => item).slice(0, had);
+    const session = fakeSession(Object.fromEntries(own.slice(holding ? 1 : 0).map((item) => [item, 1])), make(slug));
+    if (holding) session.active.heldItem = own[0];
+    session.firstRun = firstRun;
+    let asked = null;
+    session.rng.chance = (/** @type {number} */ chance) => ((asked = chance), false);
+    assert.equal(signatureFind(session), null);
+    return asked;
+  };
+  for (const firstRun of [true, false]) {
+    assert.deepEqual([0, 1, 2, 3].map((had) => odds('oricorio', had, { firstRun })), [0.02, 0.03, 0.04, 0.05]);
+  }
+  assert.equal(odds('charizard', 1, { holding: true }), 0.03, 'one held is one had');
+  assert.equal(odds('arceus', 9, { firstRun: true }), 0.05, 'and no likelier past the last');
+  assert.equal(odds('arceus', 9), COLLECTION_FIND_CHANCE);
+});
+
+test('at level 100 every find is one of its own items still missing, until it has them all', options, () => {
+  for (const firstRun of [true, false]) {
+    for (const [slug, count] of /** @type {Array<[string, number]>} */ ([['kyogre', 1], ['charizard', 2], ['ogerpon', 3], ['arceus', 17]])) {
+      /** @type {Record<string, number>} */
+      const bag = {};
+      const session = fakeSession(bag, make(slug, 100));
+      session.firstRun = firstRun;
+      // Dice that never fall the player's way.
+      session.rng.chance = () => false;
+      for (let found = 0; found < count; found++) {
+        const item = String(signatureFind(session));
+        assert.ok(signatureItems().get(item)?.includes(slug), `${slug} found ${item}`);
+        assert.equal(bag[item], undefined, 'not twice');
+        // One of them held rather than in the bag counts as had.
+        if (found === 0) session.active.heldItem = item;
+        else bag[item] = 1;
+      }
+      assert.equal(signatureFind(session), null, `${slug} has them all`);
+    }
+    // A level short, it is still the dice's to give; and nothing for a Tauros.
+    for (const [slug, level] of /** @type {Array<[string, number]>} */ ([['kyogre', 99], ['tauros', 100]])) {
+      const session = fakeSession({}, make(slug, level));
+      session.firstRun = firstRun;
+      session.rng.chance = () => false;
+      assert.equal(signatureFind(session), null, slug);
+    }
+  }
+});
+
+test('at level 100 the ball on the road holds it, whatever the ball', options, () => {
+  const session = new Session({ slot: 0, save: {
+    seed: 7,
+    party: { active: make('kyogre', 100), box: [] },
+    bag: {},
+    progress: { badges: [], champion: false, trainerWins: 0, playtime: 0, areaId: null, machines: [] },
+    dex: { seen: [], caught: [], champions: [] },
+    autoBattle: defaultAutoBattle(),
+  } });
+  const { item, count } = roadFind(session);
+  assert.deepEqual([item, count], ['blue-orb', 1]);
+  session.addItem(item, count);
+  for (let ball = 0; ball < 50; ball++) assert.notEqual(roadFind(session).item, 'blue-orb');
+});
+
+/** @param {any} active */
+const saveWith = (active) => new Session({ slot: 0, save: {
+  seed: 7,
+  party: { active, box: [] },
+  bag: {},
+  progress: { badges: [], champion: false, trainerWins: 0, playtime: 0, areaId: null, machines: [] },
+  dex: { seen: [], caught: [], champions: [] },
+  autoBattle: defaultAutoBattle(),
+} });
+
+test('Rayquaza learns Dragon Ascent on reaching level 100, by a battle or a Rare Candy', options, () => {
+  const rayquaza = make('rayquaza', 99, ['outrage', 'fly', 'hurricane', 'crunch']);
+  assert.ok(!availableMoves(rayquaza).includes('dragon-ascent'));
+  assert.ok(!defaultMoves(rayquaza).includes('dragon-ascent'));
+
+  const reward = gainFromDefeat(rayquaza, { baseStats: {}, baseExp: 5000, level: 100, effort: {} });
+  assert.equal(levelOf(rayquaza), 100);
+  assert.deepEqual(reward.learnable, ['dragon-ascent'], 'said so as it levels, once');
+  noteLearnedMoves(rayquaza);
+  assert.ok(availableMoves(rayquaza).includes('dragon-ascent'));
+  assert.ok(rayquaza.newMoves?.includes('dragon-ascent'), 'marked as new in the move list');
+
+  const fed = make('rayquaza', 99, ['outrage']);
+  const session = saveWith(fed);
+  session.addItem('rare-candy', 1);
+  assert.equal(useItem(session, 'rare-candy').ok, true);
+  assert.ok(availableMoves(fed).includes('dragon-ascent'));
+});
+
+test('a Rayquaza from an older save has Dragon Ascent if it is at level 100, awakened or not, and not before', options, () => {
+  for (const awakened of [true, false]) {
+    const old = make('rayquaza', 100, ['outrage']);
+    old.learned = ['outrage'];
+    old.newMoves = [];
+    if (awakened) /** @type {any} */ (old).dragonAscentAwakened = true;
+    const session = saveWith(old);
+    noteLearnedMoves(session.active);
+    assert.ok(session.active.newMoves?.includes('dragon-ascent'));
+  }
+  const early = saveWith(make('rayquaza', 60, ['dragon-ascent', 'outrage'])).active;
+  assert.deepEqual(early.moves.map((slot) => slot.move), ['outrage']);
+  assert.ok(!availableMoves(early).includes('dragon-ascent'));
 });
 
 test('every forme a battle or a bag can reach is named in Korean', options, () => {

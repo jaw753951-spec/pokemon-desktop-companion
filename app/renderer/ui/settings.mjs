@@ -8,7 +8,7 @@
 import { appControl, saves, settings as settingsApi } from '../core/bridge.mjs';
 import { button, el, scrollable, setChildren } from '../core/dom.mjs';
 import { gameData } from '../core/data.mjs';
-import { languages, t } from '../core/i18n.mjs';
+import { languages, name as localized, t } from '../core/i18n.mjs';
 import { confirm } from './dialog.mjs';
 
 /**
@@ -58,6 +58,7 @@ export function settingsScene({ onClose, onSaveAndExit, onSaveAndQuit }) {
           ),
         ]);
 
+        rows.classList.toggle('language-grid', state.tab==='language');
         setChildren(rows, tabRows(app, state.tab, rebuild));
       };
       rebuild();
@@ -105,7 +106,12 @@ export function settingsScene({ onClose, onSaveAndExit, onSaveAndQuit }) {
 async function leave(app, question, act) {
   app.audio.blip('select');
   if (!(await confirm(app, question, { danger: true }))) return;
-  await act();
+  try {
+    await act();
+  } catch (error) {
+    console.error(error);
+    app.toast(t('save.retry'), 4000);
+  }
 }
 
 /**
@@ -266,6 +272,18 @@ const DATA_CREDITS = [
 ];
 
 /**
+ * The Mega forms' pictures and the light they come out of. PokeAPI serves the
+ * pictures; the Smogon community drew them, and asks to be credited as a
+ * project with a link to its threads.
+ */
+const MEGA_CREDITS = [
+  { source: 'PokeAPI Sprites', url: 'https://github.com/PokeAPI/sprites' },
+  { source: 'Smogon X/Y Sprite Project', url: 'https://www.smogon.com/forums/threads/x-y-sprite-project.3486712/' },
+  { source: 'Smogon Sprite Project', url: 'https://www.smogon.com/forums/threads/smogon-sprite-project.3647722/' },
+  { source: 'Pokémon Showdown (megaevo)', url: 'https://github.com/smogon/pokemon-showdown-client' },
+];
+
+/**
  * Who made what the game borrows, a row to a fact — what, whose, where from,
  * under what licence — as credits are set out, rather than in sentences.
  *
@@ -277,12 +295,21 @@ const DATA_CREDITS = [
  */
 function creditRows() {
   const { sprites, custom, trainers } = gameData().credits ?? {};
-  if (!sprites && !custom) return [el('p.meta', { text: t('credits.none') })];
   /** @param {string} label @param {string} value */
   const row = (label, value) => el('p.meta', { text: `${t(label)}: ${value}` });
   /** @param {string} url */
   const link = (url) => el('p.meta.credits-url', { text: `${t('credits.source')}: ${url}` });
+  // The Mega forms, named from the game's own data so that the list is always
+  // of the pictures the game has.
+  const megaNames = [...new Set(Object.values(gameData().species ?? {}).flatMap((entry) => entry.forms ?? [])
+    .filter((form) => form.megaStone || form.megaMove).map((form) => localized(form.name, form.slug)))];
+  const megaCredits = el('details', {}, [
+    el('summary.section-title', { text: t('mega.credits') }),
+    ...MEGA_CREDITS.flatMap((entry) => [el('p.credits-entry', { text: entry.source }), link(entry.url)]),
+    el('p.credits-names', { text: megaNames.join(', ') }),
+  ]);
   return [
+    megaCredits,
     ...(sprites
       ? [
           el('div.section-title', { text: t('credits.sprites') }),
@@ -320,6 +347,18 @@ function creditRows() {
           ]),
         ]
       : []),
+    el('div.section-title', { text: t('credits.moveAnimations') }),
+    el('p.credits-entry', { text: 'The Gen 9 Move Animation Project — KRLW890, Nut0066' }),
+    el('p.credits-names', { text: 'Toxillian, QuahogTheCreator, Lcorp, Shashu-Greninja' }),
+    el('p.credits-entry', { text: 'Gen 8 Animation Project — StCooler, DarrylBD99, WolfPP, ardicoozer, riddlemeree, Drake Baku' }),
+    el('p.credits-names', { text: 'Pokémon Reborn team' }),
+    link('https://eeveeexpo.com/resources/1480/'),
+    // The battlefields of the terrains and the rooms.
+    el('p.credits-entry', { text: 'pokeemerald-expansion — RHH (Rom Hacking Hideout)' }),
+    el('p.credits-names', { text: 'chairry, bepisgaming, TheTrueSadfish' }),
+    link('https://github.com/rh-hideout/pokeemerald-expansion'),
+    el('p.credits-entry', { text: `${t('settings.tab.sound')}: pret/pokeemerald` }),
+    link('https://github.com/pret/pokeemerald'),
     // Everything else the game is made from: the data, the cries, the maps and
     // music, the icons and the official Korean text.
     el('div.section-title', { text: t('credits.data') }),
@@ -340,6 +379,7 @@ export async function saveAndQuit(app) {
     await appControl.quit();
     return;
   }
+  await session.readyOwnership();
   await appControl.quit(session.slot, session.toSave());
 }
 

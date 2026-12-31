@@ -34,13 +34,14 @@ const HEALING_CONDITIONS = ['never', 'hpTwoThirds', 'hpHalf', 'hpThird', 'hpQuar
  * @param {import('../core/app.mjs').App} app
  * @param {import('../engine/session.mjs').Session} session
  * @param {() => void} refresh
- * @param {{pocket?: string, selected?: string|null, learnableOnly?: boolean, query?: string}} state carried between re-renders
+ * @param {{pocket?: string, selected?: string|null, learnableOnly?: boolean, query?: string, trade?: any}} state carried between re-renders
  * @returns {HTMLElement}
  */
 export function itemsTab(app, session, refresh, state) {
-  const pocket = state.pocket && [...POCKETS, OPTIONS].includes(state.pocket) ? state.pocket : POCKETS[0];
+  const pockets = state.trade ? POCKETS.filter((pocket) => pocket !== 'key') : [...POCKETS, OPTIONS];
+  const pocket = pockets.includes(state.pocket) ? state.pocket : pockets[0];
 
-  const tabs = el('div.pocket-tabs', {}, [...POCKETS, OPTIONS].map((name) =>
+  const tabs = el('div.pocket-tabs', {}, pockets.map((name) =>
     el('button.chip', {
       type: 'button',
       text: name === OPTIONS ? t('items.options') : t(`items.pocket.${name}`),
@@ -63,13 +64,14 @@ export function itemsTab(app, session, refresh, state) {
   const machines = pocket === 'machines';
   const learnable = new Set(machines ? speciesOf(session.active?.speciesId)?.learnset?.machine ?? [] : []);
   const fits = (/** @type {string} */ slug) => learnable.has(itemOf(slug)?.move ?? '');
-  const onlyLearnable = machines && Boolean(state.learnableOnly);
+  const onlyLearnable = machines && !state.trade && Boolean(state.learnableOnly);
   // With the filter on, a machine for a move the companion already has in a
   // slot is as good as none: it is hidden along with the ones it cannot learn.
   const knownMoves = new Set((session.active?.moves ?? []).map((entry) => entry.move));
   const worthShowing = (/** @type {string} */ slug) => fits(slug) && !knownMoves.has(itemOf(slug)?.move ?? '');
 
-  const entries = session.pocket(pocket).filter((entry) => !onlyLearnable || worthShowing(entry.slug));
+  const entries = session.pocket(pocket).filter((entry) => (!onlyLearnable || worthShowing(entry.slug))
+    && (!state.trade || !state.trade.listed.has(entry.slug)));
   const badges = pocket === 'key' ? badgeEntries(session) : [];
   // What was being read survives a refresh — using one of three Potions
   // leaves the other two on the panel — but not the last of it going.
@@ -82,19 +84,29 @@ export function itemsTab(app, session, refresh, state) {
     for (const row of list.querySelectorAll('.item-row')) {
       row.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (row).dataset.slug === slug));
     }
-    showInspector(app, session, inspector, slug, refresh);
+    showInspector(app, session, inspector, slug, refresh, state.trade);
   };
 
   const list = scrollable(el('div.item-list'));
+  const held = session.active.heldItem;
+  const heldStone = pocket === 'misc' && !state.trade
+    && Boolean(itemOf(held)?.megaSpecies);
+  if (heldStone) {
+    list.append(el('div.item-row', {}, [
+      el('img', { src: url('assets', 'items/' + held + '.png'), alt: '' }),
+      el('span.item-name', { text: localized(itemOf(held)?.name, held) }),
+      el('span.item-count', { text: t('pokemon.held') }),
+    ]));
+  }
 
-  if (entries.length === 0 && badges.length === 0) {
+  if (!heldStone && entries.length === 0 && badges.length === 0) {
     list.append(el('div.empty', { text: onlyLearnable ? t('items.noLearnable') : t('items.empty') }));
   } else {
     list.append(
       ...entries
         .sort(pocketOrder(pocket))
         .map(({ slug, count, item }) =>
-          el(machines && !fits(slug) ? 'button.item-row.unlearnable' : 'button.item-row', {
+          el(machines && !state.trade && !fits(slug) ? 'button.item-row.unlearnable' : 'button.item-row', {
             type: 'button',
             dataset: { slug },
             'aria-pressed': String(slug === state.selected),
@@ -132,13 +144,13 @@ export function itemsTab(app, session, refresh, state) {
       ),
     );
   }
-  showInspector(app, session, inspector, state.selected ?? null, refresh);
+  showInspector(app, session, inspector, state.selected ?? null, refresh, state.trade);
   // Narrowed to what the words at the end of the pockets find, which they
   // go on doing in whichever pocket is opened next.
   tabs.append(searchBox(state, () => list));
   if (state.query) applySearch(list, state.query);
 
-  const filter = machines
+  const filter = machines && !state.trade
     ? el('div.pocket-filter', {}, [
         el('button.chip', {
           type: 'button',
@@ -370,7 +382,7 @@ function healingConditionRow(app, policy, refresh) {
  * @param {string|null} slug
  * @param {() => void} refresh
  */
-function showInspector(app, session, inspector, slug, refresh) {
+function showInspector(app, session, inspector, slug, refresh, trade) {
   if (!slug) {
     inspector.replaceChildren(el('span.meta.inspect-hint', { text: t('items.inspectHint') }));
     return;
@@ -406,7 +418,31 @@ function showInspector(app, session, inspector, slug, refresh) {
     // than it acts on today; an item says so itself rather than leaving the
     // player to find out by using it.
     item.works ? null : el('span.meta.inspect-inert', { text: t('items.noEffectYet') }),
-    itemButtons(app, session, slug, refresh),
+    trade ? tradeFooter(session, slug, trade) : itemButtons(app, session, slug, refresh),
+  ]);
+}
+
+/**
+ * Under an item picked to put up for a trade: how many, the way the shop
+ * counts a purchase, and the button that puts them up.
+ */
+function tradeFooter(session, slug, trade) {
+  const most = Math.max(1, Math.min(999999, session.countOf(slug)));
+  let count = 1;
+  const shown = el('span.shop-count', { text: '×1' });
+  const set = (next) => {
+    count = Math.max(1, Math.min(most, next));
+    shown.textContent = `×${count}`;
+  };
+  return el('div.shop-footer', {}, [
+    el('span.meta', { text: t('shop.inBag', { count: session.countOf(slug) }) }),
+    el(`div.shop-count-row${most > 1 ? '' : '.idle'}`, {}, [
+      button('−', () => set(count - 1), { className: 'small' }),
+      shown,
+      button('+', () => set(count + 1), { className: 'small' }),
+      button('×10', () => set(count + 10), { className: 'small' }),
+    ]),
+    button(trade.label, () => trade.add(slug, count), { className: 'small primary' }),
   ]);
 }
 

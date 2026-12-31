@@ -97,7 +97,7 @@ function loadData() {
   const itemData = generated('items');
   const abilities = generated('abilities');
   mendItems(itemData, authored('item-texts').items);
-  nameItemUsers(itemData, species, signatureItems());
+  nameItemUsers(itemData, species, signatureItems(species));
   mendItems(moves, authored('move-texts').moves);
   mendItems(abilities, authored('ability-texts').abilities);
   mendSpecies(species, authored('species-texts').species);

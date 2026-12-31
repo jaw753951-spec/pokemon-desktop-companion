@@ -77,7 +77,7 @@ export function chooseAction(app, title, choices) {
  *
  * @param {import('../core/app.mjs').App} app
  * @param {string} title
- * @param {{placeholder?: string, initial?: string, maxLength?: number}} [options]
+ * @param {{placeholder?: string, initial?: string, maxLength?: number, allowEmpty?: boolean}} [options]
  * @returns {Promise<string|null>} null when skipped
  */
 export function prompt(app, title, options = {}) {
@@ -105,10 +105,11 @@ export function prompt(app, title, options = {}) {
       const accept = () => {
         app.audio.blip('confirm');
         close();
-        resolve(input.value.trim() || null);
+        const value = input.value.trim();
+        resolve(options.allowEmpty ? value : value || null);
       };
       input.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') accept();
+        if (event.key === 'Enter' && !event.isComposing) accept();
       });
       return el('div.panel', {}, [
         el('p', { text: title }),

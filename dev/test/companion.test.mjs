@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { setGameData } from '../../app/renderer/core/data.mjs';
 import { DEFAULT_ATTACK, defaultMoves, ensureAttack, isAttack, maxHp } from '../../app/renderer/engine/pokemon.mjs';
 import { canHold, equipItem, itemActions, useItem } from '../../app/renderer/engine/items.mjs';
+import { bagOf } from './helpers/fixtures.mjs';
 
 const moves = {
   tackle: { name: { en: 'Tackle' }, type: 'normal', damageClass: 'physical', power: 40, pp: 35 },
@@ -137,31 +138,9 @@ test('a Pokémon that can already fight is left alone', () => {
   assert.deepEqual(fine.moves.map((entry) => entry.move), ['harden', 'bug-bite']);
 });
 
-/** A session, reduced to the three things the bag asks of one. */
-function session(active, bag) {
-  return {
-    active,
-    bag: { ...bag },
-    countOf(slug) {
-      return this.bag[slug] ?? 0;
-    },
-    addItem(slug, count = 1) {
-      this.bag[slug] = (this.bag[slug] ?? 0) + count;
-    },
-    removeItem(slug, count = 1) {
-      const held = this.bag[slug] ?? 0;
-      if (held < count) return false;
-      if (held === count) delete this.bag[slug];
-      else this.bag[slug] = held - count;
-      return true;
-    },
-    machines: [],
-  };
-}
-
 test('a berry can be handed over to be carried', () => {
   const mon = pokemon(11, ['tackle']);
-  const run = /** @type {any} */ (session(mon, { 'oran-berry': 2 }));
+  const run = /** @type {any} */ (bagOf({ 'oran-berry': 2 }, mon));
 
   assert.equal(canHold('oran-berry'), true);
   const result = equipItem(run, 'oran-berry');
@@ -173,7 +152,7 @@ test('a berry can be handed over to be carried', () => {
 
 test('the bag never offers to hand over something the engine would refuse', () => {
   const mon = pokemon(11, ['tackle']);
-  const run = /** @type {any} */ (session(mon, { 'oran-berry': 1, 'escape-rope': 1 }));
+  const run = /** @type {any} */ (bagOf({ 'oran-berry': 1, 'escape-rope': 1 }, mon));
 
   // The berry pocket is holdable by definition, whatever the record's own
   // `attributes` happen to spell — the menu offering "give to hold" and the
@@ -192,7 +171,7 @@ test('a berry whose record forgot to say it is holdable is still held', () => {
   setGameData(/** @type {any} */ ({ species, moves, items: { ...items, 'plain-berry': plain }, natures, abilities: {}, types: {} }));
 
   const mon = pokemon(11, ['tackle']);
-  const run = /** @type {any} */ (session(mon, { 'plain-berry': 1 }));
+  const run = /** @type {any} */ (bagOf({ 'plain-berry': 1 }, mon));
   assert.equal(canHold('plain-berry'), true);
   assert.equal(equipItem(run, 'plain-berry').ok, true);
   assert.equal(mon.heldItem, 'plain-berry');
@@ -203,7 +182,7 @@ test('a berry whose record forgot to say it is holdable is still held', () => {
 test('what it was already carrying goes back in the bag', () => {
   const mon = pokemon(11, ['tackle']);
   mon.heldItem = 'escape-rope';
-  const run = /** @type {any} */ (session(mon, { 'oran-berry': 1 }));
+  const run = /** @type {any} */ (bagOf({ 'oran-berry': 1 }, mon));
 
   const result = equipItem(run, 'oran-berry');
   assert.equal(mon.heldItem, 'oran-berry');
@@ -214,7 +193,7 @@ test('what it was already carrying goes back in the bag', () => {
 
 test('an item nothing can carry says so, rather than being lost', () => {
   const mon = pokemon(11, ['tackle']);
-  const run = /** @type {any} */ (session(mon, { 'escape-rope': 1 }));
+  const run = /** @type {any} */ (bagOf({ 'escape-rope': 1 }, mon));
 
   const result = equipItem(run, 'escape-rope');
   assert.equal(result.ok, false);
@@ -228,7 +207,7 @@ test('using a berry on a Pokémon that needs no healing hands it over instead, a
   // Nothing to restore: this is the case that used to answer "that cannot be
   // used right now" and leave the berry in the bag.
   mon.hp = maxHp(mon);
-  const run = /** @type {any} */ (session(mon, { 'oran-berry': 1 }));
+  const run = /** @type {any} */ (bagOf({ 'oran-berry': 1 }, mon));
 
   const result = useItem(run, 'oran-berry');
   assert.equal(result.ok, true);
@@ -238,7 +217,7 @@ test('using a berry on a Pokémon that needs no healing hands it over instead, a
   // One that does need healing still eats it.
   const hurt = pokemon(11, ['tackle']);
   hurt.hp = 1;
-  const fed = /** @type {any} */ (session(hurt, { 'oran-berry': 1 }));
+  const fed = /** @type {any} */ (bagOf({ 'oran-berry': 1 }, hurt));
   assert.equal(useItem(fed, 'oran-berry').ok, true);
   assert.equal(hurt.heldItem, null, 'eaten, not pocketed');
   assert.equal(hurt.hp, 11);

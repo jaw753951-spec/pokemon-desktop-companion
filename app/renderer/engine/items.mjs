@@ -5,7 +5,7 @@
  * the same thing to the same Pokémon, so what an item does lives here rather
  * than in whichever screen happened to need it first.
  */
-import { timeOfDay } from '../../shared/constants.mjs';
+import { MAX_LEVEL, timeOfDay } from '../../shared/constants.mjs';
 import { weatherForArea } from '../../shared/area-tags.mjs';
 import { abilityOf, gameData, itemOf, moveOf, speciesOf, typeEffectiveness } from '../core/data.mjs';
 import { name as localized, t } from '../core/i18n.mjs';
@@ -17,9 +17,12 @@ import {
   effortOf,
   evolveInto,
   followMaxHp,
+  freshSlot,
   friendshipForLevels,
   friendshipOf,
   gainFriendship,
+  hiddenPowerType,
+  keepPpUps,
   learnOnEvolution,
   levelOf,
   MAX_FRIENDSHIP,
@@ -111,7 +114,8 @@ export function useItem(session, slug, choice = {}) {
     return { used: true, ok: true, message: t('items.taught', { move: localized(moveOf(move)?.name, move) }) };
   }
 
-  // A legendary's key item changes its shape and stays in the bag.
+  // A key item changes its Pokémon's shape and stays in the bag — an
+  // Oricorio's nectar too, which the games have it drink up.
   if (item.use?.forme) {
     const own = speciesOf(pokemon.speciesId)?.slug ?? '';
     const box = session.box ?? [];
@@ -134,6 +138,7 @@ export function useItem(session, slug, choice = {}) {
       };
     }
     useFormeItem(pokemon, slug, box);
+    keepPpUps(pokemon);
     pokemon.moves = plan.moves;
     // The steed it was riding goes back to the box, and the one it rides
     // now comes out of it.
@@ -144,8 +149,6 @@ export function useItem(session, slug, choice = {}) {
       pokemon.rider = joined;
       box[took] = null;
     }
-    // A nectar is drunk; a catalog or a meteorite stays in the bag.
-    if (item.use.consumed) session.removeItem(slug);
     const form = speciesOf(pokemon.speciesId)?.forms?.find((entry) => entry.slug === forme);
     const changed = [
       ...(back ? [t('items.formePartnerBack', { partner: nameOf(back) })] : []),
@@ -653,7 +656,7 @@ export function reshapeMoves(pokemon, from, to, choice = {}) {
   const out = () => ({ moves, learned, forgot, waiting, required: Boolean(rule?.required) });
   if (!rule) return out();
 
-  const fresh = (move) => ({ move, pp: moveOf(move)?.pp ?? 5, ppUp: 0 });
+  const fresh = (move) => freshSlot(pokemon, move);
   const knows = (move) => moves.findIndex((slot) => slot.move === move);
   const forget = (at) => forgot.push(moves.splice(at, 1)[0].move);
 
@@ -703,7 +706,8 @@ export function reshapeMoves(pokemon, from, to, choice = {}) {
 
 /**
  * Max the genes a Bottle Cap is spent on: the stat the player picked, or —
- * with no pick, as the auto-use has none — the lowest one.
+ * with no pick, as the auto-use has none — the lowest one. Its Hidden Power
+ * stays the type it was, as a Hyper Training leaves it.
  *
  * @param {import('./pokemon.mjs').Pokemon} pokemon
  * @param {'one'|'all'} scope
@@ -715,6 +719,7 @@ function maximizeGenes(pokemon, scope, stat) {
   let changed = false;
   for (const stat of stats) {
     if ((pokemon.ivs[stat] ?? 0) >= MAX_IV) continue;
+    pokemon.hiddenPower = hiddenPowerType(pokemon);
     pokemon.ivs = { ...pokemon.ivs, [stat]: MAX_IV };
     changed = true;
   }
@@ -795,9 +800,6 @@ function restorePp(pokemon, pp, index) {
   }
   return true;
 }
-
-/** The level nothing grows past. */
-const MAX_LEVEL = 100;
 
 /**
  * The medicine in the bag that would do this Pokémon some good right now,
@@ -957,9 +959,12 @@ export function ppItems(session, pokemon) {
     .pocket('medicine')
     .filter(({ item }) => item.use?.pp)
     .map(({ slug, count, item }) => ({ slug, count, item, scope: item.use.pp.scope === 'one' ? /** @type {const} */ ('one') : /** @type {const} */ ('all') }))
-    // One move's worth before every move's, then the smaller of each first.
-    .sort((a, b) => (a.scope === b.scope ? 0 : a.scope === 'one' ? -1 : 1) || (a.item.cost ?? 0) - (b.item.cost ?? 0) || a.slug.localeCompare(b.slug));
+    .sort(smallestPpFirst);
 }
+
+/** One move's worth before every move's, then the smaller of each first. */
+const smallestPpFirst = (a, b) =>
+  (a.scope === b.scope ? 0 : a.scope === 'one' ? -1 : 1) || (a.item.cost ?? 0) - (b.item.cost ?? 0) || a.slug.localeCompare(b.slug);
 
 /**
  * Everything in the medicine pocket a battle can throw — hit points, a
@@ -1017,7 +1022,7 @@ export function battleMedicine(session, pokemon) {
       scope: item.use.pp.scope === 'one' ? /** @type {const} */ ('one') : /** @type {const} */ ('all'),
       usable: alive && short,
     }))
-    .sort((a, b) => (a.scope === b.scope ? 0 : a.scope === 'one' ? -1 : 1) || (a.item.cost ?? 0) - (b.item.cost ?? 0) || a.slug.localeCompare(b.slug));
+    .sort(smallestPpFirst);
 
   return [...hp, ...status, ...pp];
 }
@@ -1326,30 +1331,28 @@ function emptyMove(pokemon) {
 }
 
 /**
- * How often an item find is a legendary's own item, while that legendary is
- * the one travelling and does not have it yet.
+ * How often an item find is a species' own item — a Blue Orb, a Mega Stone, a
+ * Light Ball — while that species is the one travelling and does not have it
+ * yet.
  *
  * A Blue Orb is no use to a Pikachu, and a bag that filled up with seventeen
  * memories and four drives for Pokémon the player never met would be clutter.
  * So those items are only ever found by the Pokémon they are for — and rarely,
- * a tenth of the finds, which is something like one an hour of walking.
+ * on the first run as on any other: one find in fifty for the first of them,
+ * and likelier with each it already has, so that an Oricorio's last nectar does
+ * not take as long as its first. The last odds hold from there on. One that
+ * reaches the top level without them all is not left waiting (see
+ * `signatureFind`).
  */
-export const SIGNATURE_FIND_CHANCE = 0.1;
-
-/**
- * The same on the save's first run, before it has a champion: a third as
- * often, so a forme change or an orb is something the first trip earns
- * slowly rather than a few hours' walking.
- */
-export const FIRST_RUN_SIGNATURE_FIND_CHANCE = 0.03;
+export const SIGNATURE_FIND_CHANCES = [0.02, 0.03, 0.04, 0.05];
 
 /**
  * How often a find is one of a set a Pokémon collects a type at a time —
  * Arceus's plates, Silvally's memories, Genesect's drives — once the save has
- * a champion: three times the one-off items' odds. Seventeen plates at the
+ * a champion: several times the one-off items' odds. Seventeen plates at the
  * rate of one orb took the best part of a day's walking to gather, and each is
  * only one type of the many the Pokémon is meant to switch between. The first
- * run keeps the one-off items' slow rate for these too.
+ * run keeps the one-off items' rate for these too.
  */
 export const COLLECTION_FIND_CHANCE = 0.3;
 
@@ -1359,6 +1362,13 @@ let signature = /** @type {Map<string, string[]>|null} */ (null);
 /**
  * The legendary's own item an item find turns out to be, if it does.
  *
+ * At the top level it always does, until there is none left to find: a
+ * Pokémon that has grown all it can is given what it is still missing, one
+ * find at a time, rather than walking on for the sake of the dice.
+ *
+ * What a Pokémon in the box holds is that one's, as with every other find (see
+ * `alreadyOwned`): a second of the species can still find its own.
+ *
  * @param {import('./session.mjs').Session} session
  * @returns {string|null}
  */
@@ -1366,21 +1376,22 @@ export function signatureFind(session) {
   signature ??= signatureItems();
   const species = speciesOf(session.active?.speciesId);
   const slug = species?.slug ?? '';
-  const held = new Set([session.active, ...session.box].map((pokemon) => pokemon?.heldItem).filter(Boolean));
   // And what it evolves by, where the ordinary finds never hand that out: a
   // Galarica Cuff, a Leader's Crest, an apple for an Applin.
   const ordinary = new Set(Object.values(gameData().itemTiers ?? {}).flat());
   const evolvesBy = (species?.evolutions ?? [])
     .flatMap((evolution) => [evolution.item, evolution.heldItem])
     .filter((item) => item && !ordinary.has(item));
-  const wanted = [
+  const own = [
     ...[...signature].filter(([, owners]) => owners.includes(slug)).map(([item]) => item),
     ...evolvesBy,
-  ].filter((item, index, all) => all.indexOf(item) === index && itemOf(item) && !held.has(item) && session.countOf(item) === 0);
-  const chance = session.firstRun
-    ? FIRST_RUN_SIGNATURE_FIND_CHANCE
-    : (wanted.some(collectedByType) ? COLLECTION_FIND_CHANCE : SIGNATURE_FIND_CHANCE);
-  if (!wanted.length || !session.rng.chance(chance)) return null;
+  ].filter((item, index, all) => all.indexOf(item) === index && itemOf(item));
+  const wanted = own.filter((item) => session.active?.heldItem !== item && session.countOf(item) === 0);
+  if (!wanted.length) return null;
+  const chance = !session.firstRun && wanted.some(collectedByType)
+    ? COLLECTION_FIND_CHANCE
+    : SIGNATURE_FIND_CHANCES[Math.min(own.length - wanted.length, SIGNATURE_FIND_CHANCES.length - 1)];
+  if (levelOf(session.active) < MAX_LEVEL && !session.rng.chance(chance)) return null;
   return session.rng.pick(wanted);
 }
 
@@ -1454,7 +1465,7 @@ export function isEverydayMedicine(slug) {
  * How often a find is a TM, a ball or a potion at all is the pool's, as it
  * was.
  *
- * Only those lean. The Pokémon Center hands out potions by the dozen, so a
+ * Only those lean. The first run's Pokémon Centers hand out potions by the dozen, so a
  * find leaning across the whole medicine pocket gave up its potions to the
  * vitamins and mints, held one or none apiece as the cures are; kept to the
  * medicine a battle uses, what the potions give up goes to the cures and the
@@ -1490,8 +1501,10 @@ export function shedAfterEvolving(session, fromSpeciesId, evolved) {
   if (!shed || !speciesOf(shed.to) || session.countOf('poke-ball') <= 0 || session.boxFull) return null;
   const shell = createPokemon(session.rng, shed.to, levelOf(evolved), { ball: 'poke-ball' });
   shell.ivs = { ...evolved.ivs };
+  if (evolved.hiddenPower) shell.hiddenPower = evolved.hiddenPower;
   shell.nature = evolved.nature;
   if (!session.storeInBox(shell)) return null;
+  session.recordAcquisition(shell,'shed');
   session.removeItem('poke-ball');
   return shell;
 }

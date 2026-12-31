@@ -45,9 +45,10 @@ test('an event already decided on goes first, and the shortage waits its turn', 
 });
 
 /** @param {Record<string, number>} bag */
-function fakeSession(bag, active) {
+function fakeSession(bag, active, firstRun = true) {
   return /** @type {any} */ ({
     active,
+    firstRun,
     events: new EventScheduler(),
     pocket: (pocket) =>
       Object.entries(bag)
@@ -73,6 +74,13 @@ test('health, PP, potions and balls are each a shortage of their own', withData,
   const session = fakeSession({}, pokemon);
   assert.deepEqual(callRestStop(session), ['potions', 'balls']);
   assert.equal(session.events.forced, 'heal');
+});
+
+test('after a champion an empty bag calls no rest stop, and a hurt companion still does', withData, () => {
+  const pokemon = createPokemon(new Rng(2), 6, 40, { ivFloor: 31 });
+  assert.deepEqual(callRestStop(fakeSession({}, pokemon, false)), []);
+  pokemon.hp = 1;
+  assert.deepEqual(callRestStop(fakeSession({}, pokemon, false)), ['hp']);
 });
 
 test('PP runs short when the attacks are spent or a quarter is left', withData, () => {

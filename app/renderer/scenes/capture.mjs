@@ -344,7 +344,8 @@ export function captureScene({ session, target, onFinish }) {
 
     setChildren(balls, [
       ...held.map(({ slug, count, item }) => {
-        const chance = Math.round(captureChance(target, slug, throwContext()) * 100);
+        const probability = captureChance(target, slug, throwContext());
+        const chance = probability === 1 ? 100 : Math.min(99.9, Math.round(probability * 1000) / 10);
         return el('button.capture-ball', {
           type: 'button',
           disabled: busy,
@@ -409,6 +410,7 @@ export function captureScene({ session, target, onFinish }) {
       // Whatever level it was met at, it goes into the box at level 5.
       resetToLevel(target, CAUGHT_LEVEL);
       fullyHeal(target);
+      session.recordAcquisition(target,'capture');
       const stored = session.storeInBox(target);
 
       app.toast(stored

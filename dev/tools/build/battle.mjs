@@ -21,7 +21,7 @@ import { decodePng, encodePng } from '../lib/png.mjs';
 import { EMPTY_TILE, METATILE_SIZE, parseJascPal, sliceTiles, TILE_SIZE } from '../lib/gba-gfx.mjs';
 import { crop } from '../lib/image.mjs';
 import { openMaps } from '../lib/maps.mjs';
-import { BATTLE_HEIGHT, BATTLE_WIDTH, EMERALD, HOENN_BADGE_TYPES } from '../sources.mjs';
+import { BATTLE_HEIGHT, BATTLE_WIDTH, EMERALD, EXPANSION, HOENN_BADGE_TYPES } from '../sources.mjs';
 import { FOE_PLATFORM_DROP } from '../../../app/shared/constants.mjs';
 
 /** Screen entries across one GBA screenblock. */
@@ -81,6 +81,22 @@ const ROOMS = {
 };
 
 /**
+ * The battlefields a terrain and a room make, by the name of each one's
+ * files: the terrains in the style of Emerald's own backdrops, and one room
+ * in the three colours the games give the three of them.
+ */
+const TERRAIN_FIELDS = {
+  electric: 'new_electric_terrain',
+  grassy: 'new_grassy_terrain',
+  misty: 'new_misty_terrain',
+  psychic: 'new_psychic_terrain',
+};
+const ROOM_FIELDS = { trick: 'trick_room', magic: 'magic_room', wonder: 'wonder_room' };
+
+/** Where every backdrop's plain ground, under the message box, begins. */
+const FRONT = 112;
+
+/**
  * Which backdrop an area's terrain tags call for, in the order the tags are
  * tried. A tag with no entry falls through to the next one the area carries,
  * and an area whose tags are all unlisted gets the plain grass field.
@@ -130,6 +146,8 @@ export async function buildBattle({ assetDir, dataDir, log, pool }) {
     backdrops[entry.id] = { width: image.width, height: image.height };
   }
   log(`backdrops ${Object.keys(backdrops).length}`);
+
+  await buildGrounds(assetDir);
 
   const rooms = await buildRooms(assetDir, pool);
   log(`rooms ${Object.keys(rooms).length}`);
@@ -252,6 +270,93 @@ export function lowerFoePlatform(image, drop) {
   for (const [x, y] of platform) out.set(band(y), (y * width + x) * 4);
   for (const [x, y, colour] of platform) if (y + drop < height) out.set(colour, ((y + drop) * width + x) * 4);
   return { width, height, data: out };
+}
+
+/**
+ * The platforms of each terrain's battlefield, lifted off it to be laid over
+ * whatever backdrop the battle is in front of, and each room whole.
+ *
+ * @param {string} assetDir
+ * @param {(url: string) => Promise<Buffer>} [read]
+ */
+export async function buildGrounds(assetDir, read = fetchBuffer) {
+  const from = `${EXPANSION}/graphics/battle_anims/backgrounds`;
+  /** @param {string} picture @param {string} [colours] */
+  const draw = async (picture, colours = picture) => {
+    const [tiles, map, palette] = await Promise.all([
+      read(`${from}/${picture}.png`), read(`${from}/${picture}.bin`), read(`${from}/${colours}.pal`),
+    ]);
+    return compose(sliceTiles(decodePng(tiles)), map, parseJascPal(palette));
+  };
+  for (const [terrain, name] of Object.entries(TERRAIN_FIELDS)) {
+    const image = liftTerrain(await draw(name), FOE_PLATFORM_DROP);
+    await writeOut(join(assetDir, 'battle', `terrain-${terrain}.png`), encodePng(image.width, image.height, image.data));
+  }
+  for (const [room, colours] of Object.entries(ROOM_FIELDS)) {
+    const image = frontOf(await draw(ROOM_FIELDS.trick, colours));
+    await writeOut(join(assetDir, 'battle', `room-${room}.png`), encodePng(image.width, image.height, image.data));
+  }
+}
+
+/**
+ * Only the platforms of a backdrop, the far one `drop` rows lower, with the
+ * rest left clear. What is behind them is whatever can be reached from the
+ * edges without leaving a row's own band colour, so a speck of that colour on
+ * a platform stays part of it.
+ *
+ * @param {{width: number, height: number, data: Uint8Array}} image
+ * @param {number} drop rows
+ */
+function liftTerrain(image, drop) {
+  const { width, height, data } = image;
+  const colour = (/** @type {number} */ at) => (data[at * 4] << 16) | (data[at * 4 + 1] << 8) | data[at * 4 + 2];
+  // Between the two platforms' rows, and clear of both.
+  const band = (/** @type {number} */ y) => colour(y * width + (y < 92 ? 90 : 200));
+  const behind = new Uint8Array(width * FRONT);
+  /** @type {number[]} */
+  const reached = [];
+  const reach = (/** @type {number} */ x, /** @type {number} */ y) => {
+    if (x < 0 || y < 0 || x >= width || y >= FRONT) return;
+    const at = y * width + x;
+    if (behind[at] || colour(at) !== band(y)) return;
+    behind[at] = 1;
+    reached.push(at);
+  };
+  for (let y = 0; y < FRONT; y++) for (const x of [0, 90, width - 1]) reach(x, y);
+  while (reached.length) {
+    const at = /** @type {number} */ (reached.pop());
+    const x = at % width;
+    const y = (at - x) / width;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) reach(x + dx, y + dy);
+  }
+  const out = new Uint8Array(width * height * 4);
+  for (let y = 0; y < FRONT; y++) {
+    for (let x = 0; x < width; x++) {
+      if (behind[y * width + x]) continue;
+      const to = (y < 92 ? y + drop : y) * width + x;
+      out.set(data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4), to * 4);
+    }
+  }
+  return { width, height, data: out };
+}
+
+/**
+ * A room with the ground under the message box laid in, which its picture
+ * stops short of: the floor's own colour, darker.
+ *
+ * @param {{width: number, height: number, data: Uint8Array}} image
+ */
+function frontOf(image) {
+  const { width, height, data } = image;
+  /** @type {Map<string, number>} */
+  const count = new Map();
+  for (let at = 0; at < width * FRONT * 4; at += 4) {
+    const key = data.subarray(at, at + 3).join();
+    count.set(key, (count.get(key) ?? 0) + 1);
+  }
+  const floor = [...count].sort((a, b) => b[1] - a[1])[0][0].split(',').map((value) => Math.round(Number(value) * 0.7));
+  for (let at = width * FRONT * 4; at < width * height * 4; at += 4) data.set([...floor, 255], at);
+  return image;
 }
 
 /**
