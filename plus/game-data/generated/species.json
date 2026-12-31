@@ -52485,10 +52485,6 @@
           {
             "name": "sand-stream",
             "hidden": false
-          },
-          {
-            "name": "unnerve",
-            "hidden": true
           }
         ],
         "sprite": true,
@@ -64996,10 +64992,6 @@
           {
             "name": "pure-power",
             "hidden": false
-          },
-          {
-            "name": "telepathy",
-            "hidden": true
           }
         ],
         "sprite": true,
@@ -81287,7 +81279,7 @@
         ],
         "abilities": [
           {
-            "name": "air-lock",
+            "name": "delta-stream",
             "hidden": false
           }
         ],
@@ -97364,10 +97356,6 @@
           {
             "name": "snow-warning",
             "hidden": false
-          },
-          {
-            "name": "soundproof",
-            "hidden": true
           }
         ],
         "sprite": true,
@@ -140728,6 +140716,11 @@
       {
         "name": "protean",
         "hidden": true
+      },
+      {
+        "name": "battle-bond",
+        "hidden": false,
+        "special": true
       }
     ],
     "height": 15,
@@ -140935,6 +140928,39 @@
         ],
         "sprite": true,
         "megaStone": "mega-stone-greninja"
+      },
+      {
+        "slug": "greninja-ash",
+        "name": {
+          "ko": "지우개굴닌자",
+          "en": "Ash-Greninja",
+          "ja": "サトシゲッコウガ",
+          "es": "Forma Ash",
+          "fr": "Forme Sacha",
+          "de": "Ash-Form",
+          "it": "Forma Ash"
+        },
+        "abilities": [
+          {
+            "name": "battle-bond",
+            "hidden": false
+          }
+        ],
+        "id": 10117,
+        "trigger": "knock-out",
+        "types": [
+          "water",
+          "dark"
+        ],
+        "stats": {
+          "hp": 72,
+          "atk": 145,
+          "def": 67,
+          "spa": 153,
+          "spd": 71,
+          "spe": 132
+        },
+        "sprite": true
       }
     ]
   },
@@ -153176,6 +153202,11 @@
       {
         "name": "aura-break",
         "hidden": false
+      },
+      {
+        "name": "power-construct",
+        "hidden": false,
+        "special": true
       }
     ],
     "height": 50,
@@ -153347,6 +153378,11 @@
           {
             "name": "aura-break",
             "hidden": false
+          },
+          {
+            "name": "power-construct",
+            "hidden": false,
+            "special": true
           }
         ],
         "id": 10181,
@@ -153486,6 +153522,39 @@
           ],
           "tutor": []
         }
+      },
+      {
+        "slug": "zygarde-complete",
+        "name": {
+          "ko": "퍼펙트폼",
+          "en": "Complete Forme",
+          "ja": "パーフェクトフォルム",
+          "es": "Forma Completa",
+          "fr": "Forme Parfaite",
+          "de": "Optimumform",
+          "it": "Forma Perfetta"
+        },
+        "abilities": [
+          {
+            "name": "power-construct",
+            "hidden": false
+          }
+        ],
+        "id": 10120,
+        "trigger": "health",
+        "types": [
+          "dragon",
+          "ground"
+        ],
+        "stats": {
+          "hp": 216,
+          "atk": 100,
+          "def": 121,
+          "spa": 91,
+          "spd": 95,
+          "spe": 85
+        },
+        "sprite": true
       }
     ]
   },
@@ -159169,6 +159238,11 @@
       {
         "name": "steadfast",
         "hidden": true
+      },
+      {
+        "name": "own-tempo",
+        "hidden": false,
+        "special": true
       }
     ],
     "height": 5,

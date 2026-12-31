@@ -25,7 +25,7 @@ test('machines are listed by kind and number, not as text', withData, () => {
   assert.ok(at('tm229') < at('hm01') && at('hm08') < at(firstTr ?? ''), 'TMs, then HMs, then TRs');
 });
 
-test('the misc pocket: anyone’s items, one Pokémon’s, evolution, Gems, then the type sets', withData, () => {
+test('the misc pocket: anyone’s items, one Pokémon’s, evolution, Mega Stones, Gems, then the type sets', withData, () => {
   const order = listed('misc');
   const at = (slug) => order.indexOf(slug);
   assert.ok(at('leftovers') < at('light-ball'));
@@ -49,7 +49,7 @@ test('the misc pocket: anyone’s items, one Pokémon’s, evolution, Gems, then
   together(['cracked-pot', 'chipped-pot']);
 });
 
-test('plates, drives and memories come after the Gems, each set together in type order, and the Mega Stones close the misc pocket', withData, () => {
+test('plates, drives and memories come after the Gems, each set together in type order, and the Mega Stones sit just above the Gems', withData, () => {
   const order = listed('misc');
   const plates = ['flame-plate', 'splash-plate', 'zap-plate', 'meadow-plate', 'icicle-plate', 'fist-plate', 'toxic-plate', 'earth-plate',
     'sky-plate', 'mind-plate', 'insect-plate', 'stone-plate', 'spooky-plate', 'draco-plate', 'dread-plate', 'iron-plate', 'pixie-plate'];
@@ -57,7 +57,7 @@ test('plates, drives and memories come after the Gems, each set together in type
   const memories = ['fire', 'water', 'electric', 'grass', 'ice', 'fighting', 'poison', 'ground', 'flying', 'psychic', 'bug', 'rock',
     'ghost', 'dragon', 'dark', 'steel', 'fairy'].map((type) => `${type}-memory`);
   const sets = [...plates, ...drives, ...memories];
-  // The Mega Stones are gathered at the very end, family by family, by the
+  // The Mega Stones are gathered just above the Gems, family by family, by the
   // Pokédex number of the first stage of the Pokémon each one is for — a
   // Chimecho's under Chingling.
   /** @type {Map<number, number>} */
@@ -78,14 +78,14 @@ test('plates, drives and memories come after the Gems, each set together in type
   }
   const stones = order.filter((slug) => ownerOf.has(slug));
   assert.ok(stones.length > 0, 'there are Mega Stones in the pocket');
-  assert.deepEqual(order.slice(-stones.length), stones, 'nothing comes after the Mega Stones');
+  const gemsAt = order.indexOf('normal-gem');
+  assert.deepEqual(order.slice(gemsAt - stones.length, gemsAt), stones, 'the Mega Stones run right up to the first Gem');
   const owners = stones.map((slug) => /** @type {number} */ (ownerOf.get(slug)));
   assert.deepEqual(owners, [...owners].sort((x, y) => x - y), 'in Pokédex order');
   // Arceus's, then Genesect's, then Silvally's, by the Pokédex — straight
-  // after the Gems, and just before the Mega Stones.
-  const beforeStones = order.slice(0, order.length - stones.length);
-  assert.deepEqual(beforeStones.slice(-sets.length), sets);
-  assert.equal(beforeStones.indexOf('fairy-gem'), beforeStones.length - sets.length - 1);
+  // after the Gems, and closing the pocket.
+  assert.deepEqual(order.slice(-sets.length), sets);
+  assert.equal(order.indexOf('fairy-gem'), order.length - sets.length - 1);
 });
 
 test('medicine, berries and balls go kind by kind, weakest first', withData, () => {

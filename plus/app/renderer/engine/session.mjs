@@ -5,7 +5,7 @@
  * Everything the player accumulates lives here, and `toSave` is the single
  * point where it turns back into the JSON written to a slot.
  */
-import { AUTOSAVE_INTERVAL_MS, BADGES_FOR_LEAGUE, COMEBACK, EVENT_INTERVAL_MS, EVENTS_PER_AREA, LEVEL_MOVES, TRAY_LIMIT } from '../../shared/constants.mjs';
+import { AUTOSAVE_INTERVAL_MS, BADGES_FOR_LEAGUE, COMEBACK, EVENT_INTERVAL_MS, EVENTS_PER_AREA, LEVEL_MOVES, MAX_LEVEL, TRAY_LIMIT } from '../../shared/constants.mjs';
 import { saves } from '../core/bridge.mjs';
 import { ALCREMIE_LOOKS, randomLook } from '../../shared/alcremie.mjs';
 import { gameData, itemOf, speciesOf } from '../core/data.mjs';
@@ -789,11 +789,13 @@ function hasTravelled(pokemon) {
 
 /**
  * Whether the League's door is open to the travelling Pokémon: eight badges
- * of its own, and not yet crowned.
+ * of its own. One already crowned may go back once it has reached level 100,
+ * and from then on as often as it likes.
  *
  * @param {Session} session
  */
 export function leagueOpen(session) {
-  return session.badges.length >= BADGES_FOR_LEAGUE && !session.champion;
+  if (session.badges.length < BADGES_FOR_LEAGUE) return false;
+  return !session.champion || levelOf(session.active) >= MAX_LEVEL;
 }
 

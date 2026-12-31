@@ -1,7 +1,8 @@
 /**
  * The two-turn moves whose animation takes the Pokémon off the field itself —
  * up on a Fly, out of sight on a Phantom Force — beside the battler's own way
- * of leaving: it goes once, stays gone for the wait, and comes back once.
+ * of leaving: it goes once, stays gone for the wait, and comes back once. And
+ * the moves whose user has to be walked back to its place.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,6 +29,44 @@ function context() {
     },
   });
 }
+
+test('a glow the user of a move gives off is never on its target, whichever side uses it', { skip: !catalogue }, async () => {
+  await new Promise((resolve) => setTimeout(resolve));
+  const spots = { player: { x: 60, y: 110 }, foe: { x: 180, y: 70 } };
+  const battlers = { player: { ...spots.player, scale: 1 }, foe: { ...spots.foe, scale: 1 } };
+  /** Which of the two a clip recolours, at any point in it. */
+  const coloured = (move, side, charging) => {
+    const animation = MoveAnimation.start(move, side, charging, battlers.player, battlers.foe, spots.player, spots.foe, audio);
+    const slots = new Set(animation.clip.frames.flatMap((frame) => frame.filter((cel) => cel[0] < 0 && (cel[11] || cel[12])).map((cel) => cel[0])));
+    const who = (actor) => (actor === battlers[side] ? 'user' : 'target');
+    return [slots.has(-1) && who(animation.first), slots.has(-2) && who(animation.second)].filter(Boolean).sort();
+  };
+  for (const side of ['player', 'foe']) {
+    assert.deepEqual(coloured('sky-attack', side, true), ['user'], side);
+    assert.deepEqual(coloured('sacred-fire', side, false), ['user'], side);
+    assert.deepEqual(coloured('magnetic-flux', side, false), ['user'], side);
+  }
+});
+
+test('a Body Press and a Behemoth Blade walk their user home rather than putting it there at once', { skip: !catalogue }, async () => {
+  await new Promise((resolve) => setTimeout(resolve));
+  const spots = { player: { x: 60, y: 110 }, foe: { x: 180, y: 70 } };
+  const battlers = { player: { ...spots.player, scale: 1 }, foe: { ...spots.foe, scale: 1 } };
+  const homes = { '-1': [128, 224], '-2': [384, 96] };
+  for (const move of ['body-press', 'behemoth-blade']) {
+    for (const side of ['player', 'foe']) {
+      const { frames } = MoveAnimation.start(move, side, false, battlers.player, battlers.foe, spots.player, spots.foe, audio).clip;
+      for (const slot of [-1, -2]) {
+        const path = frames.slice(-7).map((frame) => frame.find((cel) => cel[0] === slot));
+        assert.deepEqual(path[path.length - 1].slice(1, 5), [...homes[slot], 100, 100], `${move} ${side} ends in place`);
+        for (let index = 1; index < path.length; index++) {
+          const step = Math.hypot(path[index][1] - path[index - 1][1], path[index][2] - path[index - 1][2]);
+          assert.ok(step < 60, `${move} ${side}: a step of ${Math.round(step)}`);
+        }
+      }
+    }
+  }
+});
 
 for (const move of ['fly', 'bounce', 'phantom-force', 'shadow-force']) {
   for (const side of ['player', 'foe']) {

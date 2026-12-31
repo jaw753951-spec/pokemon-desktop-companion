@@ -37,6 +37,7 @@ export const FORM_ABILITY = new Map([
   ['aegislash', 'stance-change'],
   ['morpeko', 'hunger-switch'],
   ['palafin', 'zero-to-hero'],
+  ['greninja', 'battle-bond'],
 ]);
 
 const TYPES_WITH_PLATES = [
@@ -407,11 +408,15 @@ export function settleForme(pokemon) {
   if ((pokemon.forme ?? null) === wanted) return;
   const hp = (forme) => statsOf(pokemon, forme ?? null).hp;
   const before = hp(pokemon.forme);
+  const complete = pokemon.forme === 'zygarde-complete';
   if (wanted) pokemon.forme = wanted;
   else delete pokemon.forme;
   const after = hp(wanted);
   if (typeof pokemon.hp === 'number' && before && after) {
-    pokemon.hp = Math.max(pokemon.hp > 0 ? 1 : 0, Math.min(after, pokemon.hp + (after - before)));
+    // A Zygarde coming out of its Complete Forme keeps the health it has left,
+    // as much of it as its own shape can hold.
+    if (complete) pokemon.hp = Math.min(after, pokemon.hp);
+    else pokemon.hp = Math.max(pokemon.hp > 0 ? 1 : 0, Math.min(after, pokemon.hp + (after - before)));
   }
 }
 
@@ -554,6 +559,8 @@ export const SCHOOLING_LEVEL = 20;
  *   hangry?: boolean,
  *   gulp?: 'gulping'|'gorging'|null,
  *   hero?: boolean,
+ *   bonded?: boolean,
+ *   complete?: boolean,
  * }} state
  * @returns {string|null} the forme slug to take, or null to keep the current one
  */
@@ -565,6 +572,10 @@ export function formeFor(pokemon, state) {
   if (!forms.length) return null;
   const find = (slug) => (forms.some((form) => form.slug === slug) ? slug : null);
   const plain = speciesSlug;
+
+  // Every Cell it has come to a Zygarde with Power Construct, whichever shape
+  // the Cube had left it in, and stay to the end of the battle.
+  if (speciesSlug === 'zygarde' && state.complete) return find('zygarde-complete');
 
   // The shapes a held item or a key item decides, and the ones a battle opens
   // in: nothing inside the battle moves them.
@@ -639,6 +650,11 @@ export function formeFor(pokemon, state) {
     // Called back once, a hero from then on to the end of the battle.
     case 'zero-to-hero':
       return state.hero ? find('palafin-hero') : plain;
+
+    // Its bond with its trainer brought out by a knock-out, to the end of the
+    // battle.
+    case 'battle-bond':
+      return state.bonded ? find('greninja-ash') : plain;
 
     default:
       return null;

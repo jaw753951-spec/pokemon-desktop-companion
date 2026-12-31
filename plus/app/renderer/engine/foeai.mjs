@@ -22,7 +22,7 @@
  * suffering one, a Rain Dance in the rain, an attack the type chart says
  * cannot land — never reaches here (see `Battle.stillAllowed`).
  */
-import { moveOf, typeEffectiveness } from '../core/data.mjs';
+import { moveOf } from '../core/data.mjs';
 import { asItWouldLeave, categoryOf, cannotTouch, companionArmour, expectedDamage } from './battle.mjs';
 import { FIELD_MOVES } from './field.mjs';
 import { neverAutomatic } from './moveeffects.mjs';
@@ -100,7 +100,7 @@ export function sizeUp(battle, attacker, defender, usable) {
     const move = asItWouldLeave(battle, attacker, defender, entry);
     classes.add(move.damageClass);
     if (cannotTouch(defender, move)) continue;
-    const armour = companionArmour(defender, typeEffectiveness(move.type, battle.typesOf(defender)));
+    const armour = companionArmour(defender, battle.effectivenessOf(attacker, move, defender));
     dealt.set(slot.move, (expectedDamage(battle, attacker, defender, move) * armour) / left);
   }
 
@@ -177,7 +177,7 @@ export function expectedThreat(battle, attacker, defender) {
   const own = Math.max(1, attacker.pokemon.hp);
   for (const move of moves) {
     if (cannotTouch(attacker, move)) continue;
-    const armour = companionArmour(attacker, typeEffectiveness(move.type, battle.typesOf(attacker)));
+    const armour = companionArmour(attacker, battle.effectivenessOf(defender, move, attacker));
     const share = (expectedDamage(battle, defender, attacker, move) * armour) / own;
     if (share > threat) {
       threat = share;

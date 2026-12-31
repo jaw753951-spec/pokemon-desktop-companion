@@ -241,6 +241,10 @@ test("a legendary's own item is found only while it is the one travelling", opti
   const kyogre = make('kyogre');
   assert.equal(signatureFind(fakeSession({}, kyogre)), 'blue-orb');
   assert.equal(signatureFind(fakeSession({ 'blue-orb': 1 }, kyogre)), null, 'not twice');
+  assert.equal(signatureFind(fakeSession({}, { ...kyogre, heldItem: 'blue-orb' })), null, 'nor while it holds it');
+  const boxed = fakeSession({}, kyogre);
+  boxed.box = [null, { ...make('kyogre'), heldItem: 'blue-orb' }];
+  assert.equal(signatureFind(boxed), 'blue-orb', 'but one in the box keeps its own');
   assert.equal(signatureFind(fakeSession({}, make('tauros'))), null, 'nothing for a Tauros');
   assert.equal(signatureFind(fakeSession({}, make('gimmighoul'))), 'gimmighoul-coin', 'a coin for a Gimmighoul');
 

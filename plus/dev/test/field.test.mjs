@@ -27,6 +27,7 @@ import {
   visitBeat,
   closingDoorFrame,
   doorStep,
+  bobLanding,
   gatherBob,
   keepInSight,
   lookClock,
@@ -179,7 +180,6 @@ test('a companion bobs while it gathers and stands still otherwise', () => {
   // Nothing running, and phases that are not a gather, leave it on the ground.
   assert.equal(gatherBob(null), 0);
   assert.equal(gatherBob({ phase: 'approach', elapsed: 200 }), 0);
-  assert.equal(gatherBob({ phase: 'show', elapsed: 200 }), 0);
   assert.equal(gatherBob({ phase: 'battle', elapsed: 200 }), 0);
 
   const heights = [];
@@ -196,6 +196,18 @@ test('a companion bobs while it gathers and stands still otherwise', () => {
   // one hop.
   const rises = heights.filter((height, index) => index > 0 && height > heights[index - 1]).length;
   assert.ok(rises > 3, `expected a repeating bob, saw ${rises} rises`);
+});
+
+test('the bob of a gather carries on, unbroken, while the find is held up', () => {
+  for (let elapsed = 0; elapsed <= 2000; elapsed += 20) {
+    assert.equal(gatherBob({ phase: 'show', elapsed }), gatherBob({ phase: 'gather', elapsed }));
+  }
+  // And comes down before the walk is taken up again, within the one beat.
+  for (const shown of [0, 100, 460, 461, 8000, 13011]) {
+    const landing = bobLanding({ phase: 'show', shown });
+    assert.ok(landing >= shown && landing - shown < 460, String(shown));
+    assert.equal(gatherBob({ phase: 'show', shown: landing }), 0);
+  }
 });
 
 test('holding to hurry a gather makes it end sooner, not shake', () => {

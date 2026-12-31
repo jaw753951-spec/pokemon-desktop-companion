@@ -30,12 +30,14 @@ import {
 } from '../engine/pokemon.mjs';
 import { megaStoneUsed, settleForme } from '../engine/forms.mjs';
 import { abilityName, afterBattle } from '../engine/abilities.mjs';
-import { BATTLE_SCALE, Battler, battlerArt, EMERGE_MS, mirrorFor, SHINY_MS } from '../render/battler.mjs';
+import { BATTLE_SCALE, Battler, battlerArt, EMERGE_MS, mirrorFor, SHINY_MS, SWAP_MS } from '../render/battler.mjs';
 import { drawBackdrop, loadBackdrop } from '../render/backdrop.mjs';
+import { BattleGround } from '../render/battleground.mjs';
 import { fieldArticulation } from '../render/companion-parts.mjs';
-import { alreadyOwned } from '../engine/shop.mjs';
+import { alreadyOwned, earn, formatMoney } from '../engine/shop.mjs';
 import { inFieldSpace } from '../render/field.mjs';
 import { MoveAnimation, preloadMoveAnimations } from '../render/move-animation.mjs';
+import { loadDoll } from '../render/substitute.mjs';
 import { drawWeather } from '../render/weather.mjs';
 
 /** How often a Pickup finds something after a win, as Emerald's one in ten does. */
@@ -52,6 +54,9 @@ const BEAT_MS = { default: 620, intro: 1000, move: 520, damage: 680, stat: 700, 
 
 /** The beat of each strike after a multi-hit move's first, quicker as the games' are. */
 const NEXT_HIT_MS = 420;
+
+/** Which of a Weather Ball's looks goes with the weather it was thrown in. */
+const BALL_LOOKS = { sun: 'sun', rain: 'rain', sandstorm: 'sandstorm', hail: 'hail', snow: 'hail' };
 
 /**
  * A Pokémon sent out of its ball: how long the ball is in the air, how high it
@@ -241,6 +246,8 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
   /** @type {HTMLImageElement|null} */
   let backdropImage = null;
+  /** The terrain and the rooms over that backdrop, once it is in. @type {BattleGround|null} */
+  let ground = null;
   /** @type {Battler|null} */
   let playerBattler = null;
   /** @type {Battler|null} */
@@ -254,6 +261,12 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
   const shinyPending = { player: /** @type {(() => void)|null} */ (null), foe: /** @type {(() => void)|null} */ (null) };
   /** The sprite key the player's battler was drawn from, so a changed shape reloads it. */
   let loadedPlayerId = '';
+  /** The doll a Substitute stands up, once its picture is in. @type {import('../core/assets.mjs').Sprite|null} */
+  let dollSprite = null;
+  /** Which side has one standing in for it, as far as the playback has got. */
+  const dolls = { player: false, foe: false };
+  /** The line being held while a Pokémon comes out from behind its doll for it. */
+  let held = /** @type {import('../engine/battle.mjs').LogEntry|null} */ (null);
   /**
    * What the companion looks like: itself, or what a Transform or an
    * Imposter made it, which a trainer's next Pokémon coming out must not undo.
@@ -501,7 +514,9 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       battler.visible = sentOut[side];
       // A sparkle under way carries on on the new picture, and one asked for
       // before there was a picture starts now.
-      battler.takeSparkleFrom(side === 'player' ? playerBattler : foeBattler);
+      const before = battlerFor(side);
+      battler.takeSparkleFrom(before);
+      if (dolls[side]) battler.takeDoll(dollSprite, before?.standsIn ?? true);
       const chime = shinyPending[side];
       if (chime) {
         shinyPending[side] = null;
@@ -569,9 +584,14 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
     mount(app) {
       loadBattler('player', look(session.active));
       loadFoeSprite();
+      loadDoll().then((sprite) => { dollSprite = sprite; }).catch(() => {});
       // Every move either side can use, so its art and sound are there when it is.
       preloadMoveAnimations(friendly ? friendlyTeams.flat() : [session.active, ...foes], app.audio);
-      if (backdrop) loadBackdrop(backdrop).then((image) => { backdropImage = image; });
+      if (backdrop) loadBackdrop(backdrop).then((image) => {
+        backdropImage = image;
+        ground = image && new BattleGround(image);
+        ground?.show(playing?.field ?? battle.startingField);
+      });
 
       musicBefore = app.audio.wanted ?? null;
       app.audio.playMusic(music ?? gameData().bgm.cues[trainer ? 'battleTrainer' : 'battleWild']);
@@ -644,6 +664,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
           shown.onDone?.();
         }
       }
+      ground?.update(deltaMs);
       playerBattler?.update(deltaMs);
       foeBattler?.update(deltaMs);
       updateTosses(deltaMs, app);
@@ -665,6 +686,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       if (beat > 0) return;
       moveAnimation?.stop();
       moveAnimation = null;
+      goBehindDolls();
 
       if (queue.length === 0) {
         if (!battle.running) {
@@ -742,6 +764,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
 
       inFieldSpace(context, (field) => {
         if (backdropImage) drawBackdrop(field, backdropImage);
+        ground?.draw(field);
         if (megaEntrance) drawMegaBackdrop(field, megaEntrance);
         moveAnimation?.drawLayer(field, 0);
         // What a move puts behind everything, then each battler with what
@@ -879,6 +902,20 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
   }
 
   /**
+   * Start a move's animation, if it has one.
+   *
+   * @param {string} move
+   * @param {'player'|'foe'} side whose move it is
+   * @param {import('../core/app.mjs').App} app
+   * @param {string} [variant] the look of it to show, where it has several
+   * @param {boolean} [charging]
+   */
+  function showMove(move, side, app, variant = '', charging = false) {
+    moveAnimation = MoveAnimation.start(move, side, charging, playerBattler, foeBattler,
+      PLAYER_SPOT, FOE_SPOT, app.audio, moveOf(move)?.target === 'user', variant);
+  }
+
+  /**
    * Show one log entry and return how long to hold on it.
    * @param {import('../engine/battle.mjs').LogEntry} entry
    * @param {import('../core/app.mjs').App} app
@@ -887,11 +924,34 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
   function play(entry, app) {
     playing = entry;
     if (entry.field) updateField();
+    followDolls(entry);
+    if (waitsForItself(entry)) {
+      queue.unshift(entry);
+      return SWAP_MS;
+    }
     const player = look(session.active);
     const foe = look(shownFoe ?? battle.foe?.pokemon);
     // Whoever the line is about.
     const actor = entry.side === 'player' ? player : foe;
     const actorName = nameOf(actor);
+    const team = t(entry.side === 'foe' ? 'battle.team.foe' : 'battle.team.player');
+    // A line with everything an entry can name to fill it in.
+    const fill = (/** @type {string} */ key) => {
+      const data = entry.data ?? {};
+      return t(key, {
+        name: actorName,
+        target: nameOf(entry.side === 'player' ? foe : player),
+        team,
+        foes: t(entry.side === 'foe' ? 'battle.team.player' : 'battle.team.foe'),
+        move: data.move ? localized(moveOf(data.move)?.name, data.move) : '',
+        item: data.item ? localized(gameData().items[data.item]?.name, data.item) : '',
+        ability: data.ability ? localized(abilityOf(data.ability)?.name, data.ability) : '',
+        type: data.type ? localized(gameData().types[data.type]?.name, data.type) : '',
+        terrain: data.terrain ? t(`terrain.${data.terrain}.name`) : '',
+        count: data.count ?? '',
+        stat: data.stat ? t(`stat.${data.stat}`) : '',
+      });
+    };
 
     switch (entry.kind) {
       case 'intro':
@@ -933,9 +993,16 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
           name: nameOf(attacker),
           move: move ? localized(move.name, entry.data?.move) : t('battle.struggle'),
         }));
-        if (move) {
-          moveAnimation = MoveAnimation.start(entry.data.move, entry.side, Boolean(entry.data.charging),
-            playerBattler, foeBattler, PLAYER_SPOT, FOE_SPOT, app.audio, move.target === 'user');
+        // Aimed at whoever is standing there, not at one half way in.
+        playerBattler?.finishSwap();
+        foeBattler?.finishSwap();
+        const doll = entry.data?.move === 'substitute';
+        // A Substitute that comes to nothing has nothing to show.
+        if (doll && !raisesDoll(entry.side)) break;
+        if (move) showMove(entry.data.move, entry.side, app, BALL_LOOKS[entry.data.weather], Boolean(entry.data.charging));
+        if (doll && moveAnimation) {
+          const user = battlerFor(entry.side);
+          moveAnimation.onStop = () => user?.raiseDoll(dollSprite, { drop: true });
         }
         if (entry.data?.reveal) battlerFor(entry.side)?.comeBack(Boolean(moveAnimation?.bringsBack));
         if (moveAnimation) return Math.max(BEAT_MS.default, moveAnimation.duration);
@@ -946,6 +1013,15 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       }
 
       case 'damage': {
+        // What a Substitute costs its user is paid, not struck.
+        if (entry.data?.cost) {
+          updateBars();
+          break;
+        }
+        // One that is not a blow says what it was: a recoil, a Life Orb, a
+        // Rocky Helmet.
+        if (entry.data?.note) say(fill(entry.data.note));
+        else if (entry.data?.item) say(fill('battle.itemHurt'));
         battlerFor(entry.side)?.setPose('hit');
         app.audio.blip('hit');
         updateBars();
@@ -1029,30 +1105,32 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
       case 'heal':
         // A heal a move line has already announced moves the bar and nothing
         // else.
-        if (!entry.data?.quiet) say(t('battle.healed', { name: actorName }));
+        if (!entry.data?.quiet) say(fill(entry.data?.note ?? (entry.data?.item ? 'battle.itemHealed' : 'battle.healed')));
         updateBars();
         break;
 
       // One of the move lines: who it is about is the entry's side, and the
       // rest is what the line names.
       case 'message': {
-        const self = actor;
-        const other = entry.side === 'player' ? foe : player;
         const data = entry.data ?? {};
-        say(t(data.key, {
-          name: nameOf(self),
-          target: nameOf(other),
-          team: t(entry.side === 'foe' ? 'battle.team.foe' : 'battle.team.player'),
-          move: data.move ? localized(moveOf(data.move)?.name, data.move) : '',
-          item: data.item ? localized(gameData().items[data.item]?.name, data.item) : '',
-          ability: data.ability ? localized(abilityOf(data.ability)?.name, data.ability) : '',
-          type: data.type ? localized(gameData().types[data.type]?.name, data.type) : '',
-          count: data.count ?? '',
-          stat: data.stat ? t(`stat.${data.stat}`) : '',
-        }));
+        // In Korean a Mold Breaker says no more than its name, just shown.
+        if (data.key === 'ability.moldBreaker' && fill(data.key) === message.textContent) return 0;
+        say(fill(data.key));
         // "flew up high", "dug a hole": the Pokémon goes where the line says,
         // and is not seen again until its move comes down.
         if (data.hide) battlerFor(entry.side)?.goAway(data.hide);
+        // And back with nothing to show for it, when a Gravity pulls it down.
+        if (data.show) battlerFor(entry.side)?.comeBack();
+        // What was foreseen comes down, from the one that foresaw it.
+        if (data.key === 'move.futureSight.hit' && data.move) {
+          showMove(data.move, entry.side === 'player' ? 'foe' : 'player', app, 'landing');
+          if (moveAnimation) return Math.max(BEAT_MS.default, moveAnimation.duration);
+        }
+        // The doll takes the blow where its Pokémon would have.
+        if (data.key === 'move.substitute.hit') {
+          battlerFor(entry.side)?.setPose('hit');
+          app.audio.blip('hit');
+        }
         updateBars();
         break;
       }
@@ -1117,7 +1195,8 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         break;
 
       case 'protected':
-        say(t('battle.protected', { name: actorName }));
+        // One put up over the whole side is named.
+        say(fill(entry.data?.move ? 'battle.guarded' : 'battle.protected'));
         break;
 
       case 'bounced':
@@ -1230,7 +1309,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         break;
 
       case 'hazard':
-        say(t(`hazard.${entry.data?.hazard}`));
+        say(t(`hazard.${entry.data?.hazard}`, { team }));
         break;
 
       case 'hazardCleared':
@@ -1238,13 +1317,13 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         break;
 
       case 'hazardDamage':
-        say(t('battle.hazardDamage', { name: actorName }));
+        say(t(`hazard.${entry.data?.hazard}.hurt`, { name: actorName }));
         battlerFor(entry.side)?.setPose('hit');
         updateBars();
         return BEAT_MS.damage;
 
       case 'noEffect':
-        say(t('battle.noEffect', { name: actorName }));
+        say(fill(entry.data?.terrain ? 'battle.terrainGuards' : 'battle.noEffect'));
         break;
 
       // A move that went off and achieved nothing — not one the target was
@@ -1307,13 +1386,14 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         break;
 
       case 'abilityDamage':
+        say(fill(entry.data?.note ?? 'battle.hurt'));
         battlerFor(entry.side)?.setPose('hit');
         app.audio.blip('hit');
         updateBars();
         return BEAT_MS.damage;
 
       case 'weather':
-        say(t(`weather.${entry.data?.weather}.${entry.data?.primal ? 'primalStart' : 'start'}`));
+        say(fill(entry.data?.line ?? `weather.${entry.data?.weather}.${entry.data?.primal ? 'primalStart' : 'start'}`));
         break;
 
       case 'weatherEnded':
@@ -1327,7 +1407,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         break;
 
       case 'terrain':
-        say(t(`terrain.${entry.data?.terrain}.start`));
+        say(fill(entry.data?.line ?? `terrain.${entry.data?.terrain}.start`));
         break;
 
       case 'terrainEnded':
@@ -1335,11 +1415,11 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         break;
 
       case 'screen':
-        say(t(`screen.${entry.data?.screen}`));
+        say(t(`screen.${entry.data?.screen}`, { team }));
         break;
 
       case 'screenEnded':
-        say(t('screen.ended'));
+        say(t(`screen.${entry.data?.value}.end`, { team }));
         break;
 
       case 'trickRoom':
@@ -1578,6 +1658,11 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
         app.toast(t('battle.pickup', { name: nameOf(session.active), item: localized(gameData().items[found]?.name, found) }), 3200);
       }
     }
+    // And whatever its Pay Days scattered is picked up.
+    if (battle.outcome === 'won' && battle.coins > 0) {
+      earn(session, battle.coins);
+      app.toast(t('money.picked', { amount: formatMoney(battle.coins) }), 2600);
+    }
     // A Honey Gather comes back with Honey now and then, likelier the higher
     // its level: five percent for every ten levels begun.
     const honeyChance = Math.ceil(levelOf(session.active) / 10) * 0.05;
@@ -1640,6 +1725,70 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
     return side === 'player' ? playerBattler : foeBattler;
   }
 
+  /**
+   * Stand each side's substitute up, or take it away, on the line that has it so.
+   * @param {import('../engine/battle.mjs').LogEntry} entry
+   */
+  function followDolls(entry) {
+    if (!entry.dolls) return;
+    for (const side of /** @type {const} */ (['player', 'foe'])) {
+      const up = entry.dolls[side];
+      if (up === dolls[side]) continue;
+      dolls[side] = up;
+      // The one it stood in for has left the field, and its picture with it.
+      if (entry.kind === 'sendOut' && entry.side === side) continue;
+      if (up) battlerFor(side)?.raiseDoll(dollSprite);
+      else battlerFor(side)?.loseDoll((entry.hp?.[side] ?? 1) > 0);
+    }
+  }
+
+  /**
+   * Whether a line is one its Pokémon is seen in itself, not its substitute:
+   * using a move, Mega Evolving, falling.
+   * @param {import('../engine/battle.mjs').LogEntry} entry
+   */
+  function showsItself(entry) {
+    return entry.kind === 'move' || entry.kind === 'faint' || (entry.kind === 'formChanged' && Boolean(entry.data?.megaEntrance));
+  }
+
+  /**
+   * Whether a line — one of those, or the end, which both sides see — has to
+   * wait for its Pokémon to come out from behind its substitute, which this
+   * has it do.
+   * @param {import('../engine/battle.mjs').LogEntry} entry
+   */
+  function waitsForItself(entry) {
+    if (held === entry) {
+      held = null;
+      return false;
+    }
+    const waited = entry.kind === 'end' ? [playerBattler, foeBattler] : showsItself(entry) ? [battlerFor(entry.side)] : [];
+    const waits = waited.map((battler) => battler?.stepOut()).some(Boolean);
+    if (waits) held = entry;
+    return waits;
+  }
+
+  /** Back behind their substitutes, whoever has one and nothing more to do itself. */
+  function goBehindDolls() {
+    const next = queue[0];
+    if (next ? next.kind === 'end' : !battle.running) return;
+    for (const side of /** @type {const} */ (['player', 'foe'])) {
+      const busy = next?.side === side && (showsItself(next) || next.data?.hide);
+      if (!busy) battlerFor(side)?.stepBehind();
+    }
+  }
+
+  /**
+   * Whether the Substitute just announced puts a doll up, as the lines still
+   * to come have it.
+   * @param {'player'|'foe'|undefined} side
+   */
+  function raisesDoll(side) {
+    if (!side || dolls[side]) return false;
+    const over = queue.findIndex((entry) => entry.kind === 'move');
+    return queue.slice(0, over < 0 ? undefined : over).some((entry) => entry.dolls?.[side]);
+  }
+
   /** @param {string} text */
   function say(text) {
     message.textContent = text;
@@ -1670,6 +1819,7 @@ export function battleScene({ session, foes, trainer = null, leader = false, lea
   function updateField() {
     const field = playing?.field ?? battle.startingField;
     shownWeather = field.weather ?? null;
+    ground?.show(field);
     setChildren(conditions, [
       field.weather
         ? el('span.field-chip', { text: t(`weather.${field.weather}.${field.primal ? 'primalName' : 'name'}`) })
@@ -1859,7 +2009,7 @@ function mirrored(entry) {
   const turned = { ...entry };
   if (entry.side) turned.side = entry.side === 'player' ? 'foe' : 'player';
   // What the bars and the plates stood at.
-  for (const pair of ['hp', 'statuses']) {
+  for (const pair of ['hp', 'statuses', 'dolls']) {
     if (entry[pair]) turned[pair] = { player: entry[pair].foe, foe: entry[pair].player };
   }
   // The few lines whose key itself says whose side it was.

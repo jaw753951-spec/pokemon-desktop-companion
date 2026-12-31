@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { experienceForLevel } from '../renderer/engine/stats.mjs';
+import { experienceForLevel, HIDDEN_POWER_TYPES } from '../renderer/engine/stats.mjs';
 import { LEVEL_MOVES } from '../shared/constants.mjs';
 import { TRADE_POCKETS, TRADE_SLOTS } from '../shared/friendly.mjs';
 import { DATA_DIR } from './paths.mjs';
@@ -26,11 +26,12 @@ function statBlock(stats,max,total) {
   return record(stats) && STATS.every(key=>safeCount(stats[key]) && stats[key]<=max)
     && STATS.reduce((sum,key)=>sum+stats[key],0)<=total;
 }
+const validPpUp = ups => Number.isFinite(ups) && ups>=0 && ups<=.600001;
 function validMove(slot) {
   const {moves}=data();
   if (!record(slot) || !inTable(moves,slot.move) || !safeCount(slot.pp)) return false;
   const ups=slot.ppUp??0;
-  if (!Number.isFinite(ups) || ups<0 || ups>.600001) return false;
+  if (!validPpUp(ups)) return false;
   const base=moves[slot.move].pp??slot.pp;
   return slot.pp<=base+Math.floor(base*ups);
 }
@@ -75,8 +76,11 @@ function remotePokemon(pokemon) {
   if (!statBlock(pokemon.ivs,31,186) || (pokemon.evs!=null && !statBlock(pokemon.evs,252,510))) return false;
   if (!Array.isArray(pokemon.moves) || pokemon.moves.length>4 || !pokemon.moves.every(validMove)) return false;
   if (new Set(pokemon.moves.map(slot=>slot.move)).size!==pokemon.moves.length) return false;
+  if (pokemon.ppUps!=null && !(record(pokemon.ppUps)
+      && Object.entries(pokemon.ppUps).every(([move,ups])=>inTable(data().moves,move)&&validPpUp(ups)))) return false;
   if ((LEVEL_MOVES[base.slug]??[]).some(([level,move])=>pokemon.experience<experienceForLevel(base.growthRate,level)
       && pokemon.moves.some(slot=>slot.move===move))) return false;
+  if (pokemon.hiddenPower!=null && !HIDDEN_POWER_TYPES.includes(pokemon.hiddenPower)) return false;
   if (pokemon.heldItem!=null && !inTable(items,pokemon.heldItem)) return false;
   if (pokemon.nature!=null && !inTable(natures,pokemon.nature)) return false;
   const rules=familyRules(pokemon.speciesId);

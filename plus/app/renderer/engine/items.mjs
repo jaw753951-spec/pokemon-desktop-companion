@@ -5,7 +5,7 @@
  * the same thing to the same Pokémon, so what an item does lives here rather
  * than in whichever screen happened to need it first.
  */
-import { timeOfDay } from '../../shared/constants.mjs';
+import { MAX_LEVEL, timeOfDay } from '../../shared/constants.mjs';
 import { weatherForArea } from '../../shared/area-tags.mjs';
 import { abilityOf, gameData, itemOf, moveOf, speciesOf, typeEffectiveness } from '../core/data.mjs';
 import { name as localized, t } from '../core/i18n.mjs';
@@ -17,9 +17,12 @@ import {
   effortOf,
   evolveInto,
   followMaxHp,
+  freshSlot,
   friendshipForLevels,
   friendshipOf,
   gainFriendship,
+  hiddenPowerType,
+  keepPpUps,
   learnOnEvolution,
   levelOf,
   MAX_FRIENDSHIP,
@@ -135,6 +138,7 @@ export function useItem(session, slug, choice = {}) {
       };
     }
     useFormeItem(pokemon, slug, box);
+    keepPpUps(pokemon);
     pokemon.moves = plan.moves;
     // The steed it was riding goes back to the box, and the one it rides
     // now comes out of it.
@@ -652,7 +656,7 @@ export function reshapeMoves(pokemon, from, to, choice = {}) {
   const out = () => ({ moves, learned, forgot, waiting, required: Boolean(rule?.required) });
   if (!rule) return out();
 
-  const fresh = (move) => ({ move, pp: moveOf(move)?.pp ?? 5, ppUp: 0 });
+  const fresh = (move) => freshSlot(pokemon, move);
   const knows = (move) => moves.findIndex((slot) => slot.move === move);
   const forget = (at) => forgot.push(moves.splice(at, 1)[0].move);
 
@@ -702,7 +706,8 @@ export function reshapeMoves(pokemon, from, to, choice = {}) {
 
 /**
  * Max the genes a Bottle Cap is spent on: the stat the player picked, or —
- * with no pick, as the auto-use has none — the lowest one.
+ * with no pick, as the auto-use has none — the lowest one. Its Hidden Power
+ * stays the type it was, as a Hyper Training leaves it.
  *
  * @param {import('./pokemon.mjs').Pokemon} pokemon
  * @param {'one'|'all'} scope
@@ -714,6 +719,7 @@ function maximizeGenes(pokemon, scope, stat) {
   let changed = false;
   for (const stat of stats) {
     if ((pokemon.ivs[stat] ?? 0) >= MAX_IV) continue;
+    pokemon.hiddenPower = hiddenPowerType(pokemon);
     pokemon.ivs = { ...pokemon.ivs, [stat]: MAX_IV };
     changed = true;
   }
@@ -794,9 +800,6 @@ function restorePp(pokemon, pp, index) {
   }
   return true;
 }
-
-/** The level nothing grows past. */
-const MAX_LEVEL = 100;
 
 /**
  * The medicine in the bag that would do this Pokémon some good right now,
@@ -1363,6 +1366,9 @@ let signature = /** @type {Map<string, string[]>|null} */ (null);
  * Pokémon that has grown all it can is given what it is still missing, one
  * find at a time, rather than walking on for the sake of the dice.
  *
+ * What a Pokémon in the box holds is that one's, as with every other find (see
+ * `alreadyOwned`): a second of the species can still find its own.
+ *
  * @param {import('./session.mjs').Session} session
  * @returns {string|null}
  */
@@ -1370,7 +1376,6 @@ export function signatureFind(session) {
   signature ??= signatureItems();
   const species = speciesOf(session.active?.speciesId);
   const slug = species?.slug ?? '';
-  const held = new Set([session.active, ...session.box].map((pokemon) => pokemon?.heldItem).filter(Boolean));
   // And what it evolves by, where the ordinary finds never hand that out: a
   // Galarica Cuff, a Leader's Crest, an apple for an Applin.
   const ordinary = new Set(Object.values(gameData().itemTiers ?? {}).flat());
@@ -1381,7 +1386,7 @@ export function signatureFind(session) {
     ...[...signature].filter(([, owners]) => owners.includes(slug)).map(([item]) => item),
     ...evolvesBy,
   ].filter((item, index, all) => all.indexOf(item) === index && itemOf(item));
-  const wanted = own.filter((item) => !held.has(item) && session.countOf(item) === 0);
+  const wanted = own.filter((item) => session.active?.heldItem !== item && session.countOf(item) === 0);
   if (!wanted.length) return null;
   const chance = !session.firstRun && wanted.some(collectedByType)
     ? COLLECTION_FIND_CHANCE
@@ -1496,6 +1501,7 @@ export function shedAfterEvolving(session, fromSpeciesId, evolved) {
   if (!shed || !speciesOf(shed.to) || session.countOf('poke-ball') <= 0 || session.boxFull) return null;
   const shell = createPokemon(session.rng, shed.to, levelOf(evolved), { ball: 'poke-ball' });
   shell.ivs = { ...evolved.ivs };
+  if (evolved.hiddenPower) shell.hiddenPower = evolved.hiddenPower;
   shell.nature = evolved.nature;
   if (!session.storeInBox(shell)) return null;
   session.recordAcquisition(shell,'shed');

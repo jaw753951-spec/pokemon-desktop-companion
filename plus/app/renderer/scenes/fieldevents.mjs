@@ -16,6 +16,7 @@ import { capRoster, evolveToLevel, giveMegaStone, giveTrainerItems, LEADER_PARTY
 import { createPokemon, levelOf } from '../engine/pokemon.mjs';
 import { isEverydayMedicine, pickFind, shortestSupply, signatureFind } from '../engine/items.mjs';
 import { callingFind, rollRare } from '../engine/rare.mjs';
+import { pickedTree, TREE_HEIGHT, TREE_WIDTH } from '../render/berrytree.mjs';
 import {
   TRAINER_SCALE,
   actorScale,
@@ -48,8 +49,13 @@ const SPAWN_MARGIN = 24;
 const GATHER_BOB_PX = 2;
 const GATHER_BOB_MS = 460;
 
-/** The phases the companion is working through something rather than waiting. */
-const GATHERING = new Set(['gather']);
+/**
+ * The phases the companion bobs through: picking something up, and holding up
+ * what it found. One bob runs through both — the find used to hand the
+ * companion over to its idle bob, on another clock, which cut the motion off
+ * part way up and started another.
+ */
+const GATHERING = new Set(['gather', 'show']);
 
 /**
  * How far off the ground the companion is at this point in a gather.
@@ -64,6 +70,17 @@ export function gatherBob(active) {
   if (!active || !GATHERING.has(active.phase)) return 0;
   const elapsed = lookClock(active);
   return Math.round(Math.abs(Math.sin((elapsed / GATHER_BOB_MS) * Math.PI)) * GATHER_BOB_PX);
+}
+
+/**
+ * When the beat of the bob a companion is in comes down to the ground, on the
+ * bob's own clock.
+ *
+ * @param {any} active
+ * @returns {number} milliseconds
+ */
+export function bobLanding(active) {
+  return Math.ceil(lookClock(active) / GATHER_BOB_MS) * GATHER_BOB_MS;
 }
 
 /**
@@ -194,14 +211,19 @@ export function createEventRunner({ session, onBattle }) {
 
     /** Whether the companion should keep moving this frame. */
     get walking() {
-      // 'passing' is the walk-out of a finished rest stop: the companion is
-      // back on the road, so the world scrolls on behind it as before.
+      // 'passing' is the walk past a finished rest stop or a picked tree: the
+      // companion is back on the road, so the world scrolls on as before.
       return active === null || active.phase === 'approach' || active.phase === 'passing';
     },
 
     /** Whether the companion is out of sight — inside a Pokémon Center or a gym. */
     get hidesActor() {
       return Boolean(active?.hidesActor);
+    },
+
+    /** Whether the companion is picking something up or holding up its find. */
+    get gathering() {
+      return Boolean(active && GATHERING.has(active.phase));
     },
 
     /** How far the companion is off the ground — bobbing as it gathers, or
@@ -214,9 +236,8 @@ export function createEventRunner({ session, onBattle }) {
      * onto its idle bob, on a clock of its own, for those frames: a
      * pixel-high stutter on every beat of picking something up. */
     get actorLift() {
-      const gathering = Boolean(active && GATHERING.has(active.phase));
       const stepping = Boolean(active?.phase === 'visit' && active.beat?.step);
-      if (!gathering && !stepping) return null;
+      if (!this.gathering && !stepping) return null;
       return gatherBob(active) + doorStepOf(active).lift;
     },
 
@@ -289,7 +310,6 @@ export function createEventRunner({ session, onBattle }) {
       active.shown = (active.shown ?? 0) + realMs;
       if (active.timer > 0) return;
 
-
       // An event with a script of its own drives it one beat at a time; the
       // rest of them have only the three phases below.
       if (active.onTimer) {
@@ -320,6 +340,20 @@ export function createEventRunner({ session, onBattle }) {
         onBattle(setup);
         return;
       }
+
+      // The walk is taken up again from the ground, not from the top of a bob.
+      if (active.phase === 'show') {
+        active.landing ??= bobLanding(active);
+        if (lookClock(active) < active.landing) return;
+        // A tree is left standing: the walk goes on past it and the road
+        // carries it out of sight, as it does a building, rather than it
+        // going from beside the companion the moment the berry is put away.
+        if (active.prop?.kind === 'berry-tree') {
+          active.phase = 'passing';
+          return;
+        }
+      }
+      if (active.phase === 'passing' && !active.onTimer && offset - active.worldX < COMPANION_X + TREE_WIDTH) return;
 
       active = null;
     },
@@ -411,7 +445,7 @@ function startBerry(session, spawnAt) {
 
   if (tree) {
     loadImage(`props/berry-trees/${tree}.png`).then((image) => {
-      state.prop.sprite = { image, meta: trees[tree] };
+      state.prop.sprite = { image, meta: trees[tree], picked: pickedPicture(image) };
     });
   }
   return state;
@@ -1307,13 +1341,36 @@ const BERRY_SWAY_MS = 380;
 const BERRY_TREE_SCALE = 1;
 
 /**
- * Berry sheets hold the tree's growth stages; see {@link BERRY_STAGES}.
+ * The tree on a sheet with its fruit gone, or null for a sheet cut otherwise
+ * than Emerald's six frames.
+ *
+ * @param {HTMLImageElement} image
+ * @returns {HTMLCanvasElement|null}
+ */
+function pickedPicture(image) {
+  if (image.naturalWidth !== TREE_WIDTH * 6 || image.naturalHeight !== TREE_HEIGHT) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = TREE_HEIGHT;
+  const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+  context.drawImage(image, 0, 0);
+  const picked = pickedTree(context.getImageData(0, 0, canvas.width, TREE_HEIGHT).data);
+  canvas.width = TREE_WIDTH * 2;
+  context.putImageData(new ImageData(/** @type {any} */ (picked), TREE_WIDTH * 2, TREE_HEIGHT), 0, 0);
+  return canvas;
+}
+
+/**
+ * Berry sheets hold the tree's growth stages; see {@link BERRY_STAGES}. A
+ * picked one is the same tree without its fruit ({@link pickedPicture}).
  */
 function drawBerryTree(context, prop, screenX, elapsed = 0) {
-  const { image, meta } = prop.sprite;
-  const frameWidth = 16;
-  const frameHeight = 32;
-  const columns = Math.max(1, Math.floor(image.naturalWidth / frameWidth));
+  const { meta } = prop.sprite;
+  const bare = prop.frame === 'bare' ? prop.sprite.picked : null;
+  const image = bare ?? prop.sprite.image;
+  const frameWidth = TREE_WIDTH;
+  const frameHeight = TREE_HEIGHT;
+  const columns = Math.max(1, Math.floor(prop.sprite.image.naturalWidth / frameWidth));
   const total = Math.max(1, meta?.frames ?? columns);
 
   // The build says which frames it found the fruit on; the table above is the
@@ -1322,11 +1379,13 @@ function drawBerryTree(context, prop, screenX, elapsed = 0) {
   const picked = Array.isArray(meta?.picked) && meta.picked.length ? meta.picked : BERRY_STAGES.bare;
   const stage = prop.frame === 'ripe' ? ripe : picked;
 
-  const wanted = stage[Math.floor(elapsed / BERRY_SWAY_MS) % stage.length];
+  const sway = Math.floor(elapsed / BERRY_SWAY_MS);
+  const wanted = stage[sway % stage.length];
   // A sheet the build cut differently — fewer frames than Emerald's six —
   // falls back to its own last frame for a ripe tree and its first for a
   // picked one, rather than reading off the end of the strip.
-  const index = wanted < total ? wanted : prop.frame === 'ripe' ? total - 1 : 0;
+  let index = wanted < total ? wanted : prop.frame === 'ripe' ? total - 1 : 0;
+  if (bare) index = sway % 2;
 
   const sx = (index % columns) * frameWidth;
   const sy = Math.floor(index / columns) * frameHeight;

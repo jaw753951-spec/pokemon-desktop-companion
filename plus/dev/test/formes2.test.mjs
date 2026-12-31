@@ -15,7 +15,7 @@ import { artOf, gameData, speciesIdBySlug, speciesOf, spriteKey } from '../../ap
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { SCHOOLING_LEVEL, settleForme, standingTypes } from '../../app/renderer/engine/forms.mjs';
 import { formeMoveNeed, itemActions, useItem } from '../../app/renderer/engine/items.mjs';
-import { availableMoves, evolveInto, setMove } from '../../app/renderer/engine/pokemon.mjs';
+import { availableMoves, evolveInto, maxPp, setMove } from '../../app/renderer/engine/pokemon.mjs';
 import { defaultAutoBattle, Session } from '../../app/renderer/engine/session.mjs';
 import { battlerArt } from '../../app/renderer/render/battler.mjs';
 
@@ -207,6 +207,20 @@ test('a full moveset asks what the new move goes over, and a Rotom cannot skip i
   useItem(catalog, 'rotom-catalog');
   assert.equal(rotom.forme ?? null, null);
   assert.deepEqual(rotom.moves.map((slot) => slot.move), ['thunder-shock']);
+});
+
+test('a move a change of shape takes away comes back with its PP Ups', options, () => {
+  const calyrex = make('calyrex', 70, ['psychic']);
+  const reins = bag({ 'reins-of-unity': 1 }, calyrex, steeds());
+  useItem(reins, 'reins-of-unity');
+  const lance = calyrex.moves[1];
+  assert.equal(lance.move, 'glacial-lance');
+  lance.ppUp = 0.6;
+  for (let turn = 0; turn < 6 && (turn === 0 || calyrex.moves[1]?.move !== 'glacial-lance'); turn++) useItem(reins, 'reins-of-unity');
+  assert.equal(calyrex.moves[1].move, 'glacial-lance');
+  assert.notEqual(calyrex.moves[1], lance);
+  assert.equal(calyrex.moves[1].ppUp, 0.6);
+  assert.equal(calyrex.moves[1].pp, maxPp(calyrex.moves[1]));
 });
 
 test('a Calyrex rides only a steed from the box, which leaves the box until they part', options, () => {

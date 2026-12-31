@@ -480,6 +480,14 @@ test('a PP Up raises the ceiling rather than filling the bar', options, () => {
   // A different move in the slot starts again from its own ceiling.
   setMove(pokemon, 0, 'quick-attack');
   assert.equal(maxPp(pokemon.moves[0]), moveOf('quick-attack').pp);
+
+  // And the one put away has what was spent on it when it comes back, in
+  // whichever slot, a save later as well.
+  const kept = JSON.parse(JSON.stringify(pokemon));
+  setMove(kept, 1, 'thunder-shock');
+  assert.equal(maxPp(kept.moves[1]), base + Math.floor(base * 0.6));
+  assert.equal(kept.moves[1].pp, maxPp(kept.moves[1]));
+  assert.equal(maxPp(kept.moves[0]), moveOf('quick-attack').pp);
 });
 
 test('an Everstone stops the levelling kind of evolution and nothing else', options, () => {

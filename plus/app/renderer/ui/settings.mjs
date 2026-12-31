@@ -353,6 +353,10 @@ function creditRows() {
     el('p.credits-entry', { text: 'Gen 8 Animation Project — StCooler, DarrylBD99, WolfPP, ardicoozer, riddlemeree, Drake Baku' }),
     el('p.credits-names', { text: 'Pokémon Reborn team' }),
     link('https://eeveeexpo.com/resources/1480/'),
+    // The battlefields of the terrains and the rooms.
+    el('p.credits-entry', { text: 'pokeemerald-expansion — RHH (Rom Hacking Hideout)' }),
+    el('p.credits-names', { text: 'chairry, bepisgaming, TheTrueSadfish' }),
+    link('https://github.com/rh-hideout/pokeemerald-expansion'),
     el('p.credits-entry', { text: `${t('settings.tab.sound')}: pret/pokeemerald` }),
     link('https://github.com/pret/pokeemerald'),
     // Everything else the game is made from: the data, the cries, the maps and

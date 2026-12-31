@@ -8,6 +8,7 @@
  */
 
 import { artOf } from '../core/data.mjs';
+import { FIELD_WIDTH } from '../../shared/constants.mjs';
 import { articulateSprite, drawMotionBand, spriteFootprint } from './companion-parts.mjs';
 import { idleBob } from './field.mjs';
 
@@ -70,6 +71,18 @@ const POSE_DURATION = { idle: 0, attack: 360, hit: 360, win: 900, lose: 700, eme
  */
 const AWAY_MS = 420;
 const BACK_MS = 240;
+
+/**
+ * How long a Pokémon and the substitute standing in for it take to change
+ * places, as the cartridges show it: the one there slides off its own edge of
+ * the screen, and the other slides in from it. A doll just made drops onto the
+ * empty spot instead, and one that breaks blinks out before its Pokémon slides in.
+ */
+export const SWAP_MS = 300;
+const DROP_MS = 340;
+/** How much of a drop is the fall, before the bounce it lands with. */
+const DROP_FALL = 0.7;
+const DROP_BOUNCE_PX = 5;
 
 /** How far one push carries a battler, in field pixels: forward to attack, back when hit. */
 const PUSH_PX = 12;
@@ -319,6 +332,105 @@ export class Battler {
     /** Where it is coming back from, and how far through the return. */
     this.back = /** @type {string|null} */ (null);
     this.backElapsed = 0;
+
+    /** The Pokémon's own picture, kept while its substitute's is the one drawn. */
+    this.own = { sprite, articulation, flip };
+    /** Its substitute, while it has one. @type {{sprite: import('../core/assets.mjs').Sprite, articulation: null, flip: boolean}|null} */
+    this.doll = null;
+    /** Whether the doll is the one on the spot, or on its way to it. */
+    this.standsIn = false;
+    /** The two changing places, and how far through. @type {{kind: 'slide'|'drop'|'break', elapsed: number}|null} */
+    this.swap = null;
+  }
+
+  /** Draw the doll or the Pokémon itself, whichever is to be on the spot. */
+  wear() {
+    Object.assign(this, this.standsIn && this.doll ? this.doll : this.own);
+  }
+
+  /**
+   * Put a substitute in the Pokémon's place.
+   *
+   * @param {import('../core/assets.mjs').Sprite|null} sprite the doll
+   * @param {{drop?: boolean}} [options] `drop` once the Pokémon is already out of sight
+   */
+  raiseDoll(sprite, { drop = false } = {}) {
+    if (!sprite || this.doll) return;
+    this.takeDoll(sprite, false);
+    this.standsIn = true;
+    this.swap = { kind: drop ? 'drop' : 'slide', elapsed: 0 };
+    if (drop) this.wear();
+  }
+
+  /**
+   * Have a substitute already: a new picture of a Pokémon that was behind one.
+   *
+   * @param {import('../core/assets.mjs').Sprite|null} sprite the doll
+   * @param {boolean} standsIn whether the doll is on the spot, not the Pokémon
+   */
+  takeDoll(sprite, standsIn) {
+    if (!sprite) return;
+    this.doll = { sprite, articulation: null, flip: mirrorFor(sprite, this.facing < 0 ? 'left' : 'right') };
+    this.standsIn = standsIn;
+    this.wear();
+  }
+
+  /**
+   * The substitute is gone, and the Pokémon back in its place.
+   * @param {boolean} [broken] whether it broke, rather than its Pokémon falling behind it
+   */
+  loseDoll(broken = true) {
+    this.finishSwap();
+    if (this.standsIn) this.swap = { kind: broken ? 'break' : 'slide', elapsed: 0 };
+    this.standsIn = false;
+    this.doll = null;
+  }
+
+  /**
+   * Bring the Pokémon out from behind its substitute, to do something itself.
+   * @returns {boolean} whether there is a change of places to wait for
+   */
+  stepOut() {
+    if (this.standsIn) {
+      this.finishSwap();
+      this.standsIn = false;
+      this.swap = { kind: 'slide', elapsed: 0 };
+    }
+    return Boolean(this.swap);
+  }
+
+  /** Go back behind the substitute, if there is one and the Pokémon is there to. */
+  stepBehind() {
+    if (!this.doll || this.standsIn || this.swap || this.away || this.pose === 'lose' || this.pose === 'emerge') return;
+    this.standsIn = true;
+    this.swap = { kind: 'slide', elapsed: 0 };
+  }
+
+  /** Have whoever is on the way to the spot standing on it. */
+  finishSwap() {
+    if (!this.swap) return;
+    this.swap = null;
+    this.wear();
+  }
+
+  /**
+   * Where the one on screen stands off the spot while the two change places.
+   * @returns {{dx: number, dy: number, clip: boolean, shown: boolean}}
+   */
+  changing() {
+    const { kind, elapsed } = /** @type {NonNullable<typeof this.swap>} */ (this.swap);
+    const at = { dx: 0, dy: 0, clip: false, shown: true };
+    if (kind === 'drop') {
+      const step = Math.min(1, elapsed / DROP_MS);
+      if (step < DROP_FALL) return { ...at, dy: -Math.round((1 - (step / DROP_FALL) ** 2) * (this.y + 8)) };
+      return { ...at, dy: -Math.round(Math.sin(((step - DROP_FALL) / (1 - DROP_FALL)) * Math.PI) * DROP_BOUNCE_PX) };
+    }
+    const step = Math.min(1, elapsed / SWAP_MS) * 2;
+    if (kind === 'break' && step < 1) return { ...at, shown: Math.floor(elapsed / 40) % 2 === 0 };
+    // Out faster as it goes, and in slower as it arrives.
+    const out = step < 1 ? step ** 2 : (2 - step) ** 2;
+    const edge = (this.facing < 0 ? FIELD_WIDTH - this.x : this.x) + ((this.sprite?.width ?? 0) * this.scale) / 2;
+    return { ...at, dx: -this.facing * Math.round(out * edge) };
   }
 
   /**
@@ -327,13 +439,22 @@ export class Battler {
    * @param {string} place `sky`, `ground`, `water` or `vanished`
    */
   goAway(place) {
+    this.showItself();
     if (!this.gone) this.awayElapsed = 0;
     this.away = place;
     this.back = null;
   }
 
+  /** The Pokémon itself on the spot at once: a doll does not fly off for it. */
+  showItself() {
+    this.standsIn = false;
+    this.swap = null;
+    this.wear();
+  }
+
   /** Out of sight at once: the move's animation has shown it leaving. */
   vanish() {
+    this.showItself();
     this.away = 'vanished';
     this.awayElapsed = AWAY_MS;
     this.back = null;
@@ -437,6 +558,14 @@ export class Battler {
       if (this.backElapsed >= BACK_MS) this.back = null;
     }
 
+    if (this.swap) {
+      this.swap.elapsed += deltaMs;
+      const length = this.swap.kind === 'drop' ? DROP_MS : SWAP_MS;
+      // Past half way it is the other one that is coming in.
+      if (this.swap.elapsed >= length / 2) this.wear();
+      if (this.swap.elapsed >= length) this.swap = null;
+    }
+
     if (this.pose === 'idle') return;
 
     this.poseElapsed += deltaMs;
@@ -470,7 +599,7 @@ export class Battler {
    *
    * @param {CanvasRenderingContext2D} context
    * @param {{dx: number, dy: number, rotate: number}} transform
-   * @param {{dy: number, clip: boolean}} leaving
+   * @param {{dx: number, dy: number, clip: boolean}} leaving
    */
   moveTo(context, transform, leaving) {
     if (this.pose === 'lose' || leaving.clip) {
@@ -478,7 +607,7 @@ export class Battler {
       context.rect(0, 0, context.canvas.width, this.y);
       context.clip();
     }
-    context.translate(this.x + transform.dx * this.facing, this.y + transform.dy + leaving.dy);
+    context.translate(this.x + transform.dx * this.facing + leaving.dx, this.y + transform.dy + leaving.dy);
     if (transform.rotate) context.rotate(transform.rotate * this.facing);
     context.translate(-this.x, -this.y);
   }
@@ -563,25 +692,26 @@ export class Battler {
    * it, stands off its spot: up off the top of the screen for the sky, down
    * through the ground line for the ground and the water, and blinking out
    * of sight — as Platinum's Shadow Force blinks its user away — for the rest.
+   * And where one changing places with its substitute does.
    *
-   * @returns {{dy: number, clip: boolean, shown: boolean}}
+   * @returns {{dx: number, dy: number, clip: boolean, shown: boolean}}
    */
   travel() {
     const place = this.away ?? this.back;
-    if (!place) return { dy: 0, clip: false, shown: true };
+    if (!place) return this.swap ? this.changing() : { dx: 0, dy: 0, clip: false, shown: true };
     const height = (this.sprite?.height ?? 0) * this.scale;
     // 0 on the spot, 1 all the way out.
     const out = this.away ? Math.min(1, this.awayElapsed / AWAY_MS) : 1 - Math.min(1, this.backElapsed / BACK_MS);
     switch (place) {
       case 'sky':
         // Up and away, faster as it goes: clear of the top of the window.
-        return { dy: -Math.round(out * out * (this.y + 8)), clip: false, shown: true };
+        return { dx: 0, dy: -Math.round(out * out * (this.y + 8)), clip: false, shown: true };
       case 'ground':
       case 'water':
-        return { dy: Math.round(out * (height + 4)), clip: true, shown: true };
+        return { dx: 0, dy: Math.round(out * (height + 4)), clip: true, shown: true };
       default: {
         const elapsed = this.away ? this.awayElapsed : this.backElapsed;
-        return { dy: 0, clip: false, shown: out < 1 && Math.floor(elapsed / 70) % 2 === 0 };
+        return { dx: 0, dy: 0, clip: false, shown: out < 1 && Math.floor(elapsed / 70) % 2 === 0 };
       }
     }
   }
@@ -841,7 +971,8 @@ export class Battler {
    */
   transform() {
     const still = { dx: 0, dy: 0, scale: 1, rotate: 0, alpha: 1, flash: 0, glow: 0 };
-    if (this.pose === 'idle') return { ...still, dy: -idleBob(this.elapsed) * this.scale };
+    // A doll does not breathe.
+    if (this.pose === 'idle') return this.sprite === this.doll?.sprite ? still : { ...still, dy: -idleBob(this.elapsed) * this.scale };
 
     const duration = POSE_DURATION[this.pose];
     const progress = duration > 0 ? Math.min(1, this.poseElapsed / duration) : 1;

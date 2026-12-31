@@ -28,6 +28,12 @@ export function companionMotion(pokemon, species) {
 /** Whether it goes on its feet, and so leaves dust and moves by the distance covered. */
 export const onFoot = motion => motion === 'walk' || motion === 'quadruped';
 
+/**
+ * Whether it bobs on the spot when it stands. What floats has a motion of its
+ * own that never stops, and what stands in the ground does not leave it.
+ */
+export const bobs = motion => onFoot(motion) || motion === 'slither';
+
 export function motionFrame(time) {
   return Math.floor(time / (FLIGHT_PERIOD / FLIGHT_FRAMES)) % FLIGHT_FRAMES;
 }

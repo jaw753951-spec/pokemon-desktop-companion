@@ -497,9 +497,11 @@ test('a Shiny Charm raises the odds on the road, is not sold, and is the first t
   const area = session.area ?? { tags: ['grass'], encounters: [] };
   assert.equal(rollWildPokemon(new Rng(2), area, session.active, null, new Set(), 1).shiny, true);
 
-  // Every title after the first pays a Master Ball.
-  session.champion = true;
+  // Every companion crowned after the first is paid a Master Ball, and one
+  // that is champion already and beats the League again gets no prize.
   assert.equal(championPrize(session), 'master-ball');
+  session.champion = true;
+  assert.equal(championPrize(session), null);
 });
 
 test('the key pocket shows the travelling Pokémon\'s own badges, the crown last', withData, async () => {

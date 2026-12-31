@@ -25,7 +25,7 @@
  */
 import { itemOf, moveOf, speciesOf, typeEffectiveness } from '../core/data.mjs';
 import { snowing, TERRAIN, TERRAIN_TYPES, WEATHER } from './field.mjs';
-import { friendshipOf, levelOf, setMove } from './pokemon.mjs';
+import { friendshipOf, hiddenPowerType, levelOf, setMove } from './pokemon.mjs';
 import { STATUS_AILMENTS } from './volatile.mjs';
 
 /** @param {any} combatant */
@@ -156,8 +156,15 @@ const movedBefore = (battle, user, target, peek) => (peek ? battle.outpaces(targ
  */
 const hitFirst = (battle, user, target, peek) => (peek ? battle.outpaces(target, user) : user.turn.hitBy.includes(target));
 
+/** What a Water Shuriken is in an Ash-Greninja's hands: stronger, and always three of them. */
+export const ASH_SHURIKEN = { power: 20, hits: 3 };
+
+/** @param {any} user @param {string} slug */
+export const ashShuriken = (user, slug) => slug === 'water-shuriken' && user.marks.forme === 'greninja-ash';
+
 /** @type {Record<string, (battle: any, user: any, target: any, move: any, peek: boolean) => number>} */
 const POWER = {
+  'water-shuriken': (battle, user, target, move) => (ashShuriken(user, 'water-shuriken') ? ASH_SHURIKEN.power : move.power),
   flail: (battle, user) => reversalPower(user),
   reversal: (battle, user) => reversalPower(user),
   return: (battle, user) => Math.max(1, Math.floor(friendshipOf(user.pokemon) / 2.5)),
@@ -204,7 +211,8 @@ const POWER = {
   'wake-up-slap': (battle, user, target, move) => move.power * (target.pokemon.status === 'slp' ? 2 : 1),
   'smelling-salts': (battle, user, target, move) => move.power * (target.pokemon.status === 'par' ? 2 : 1),
   'knock-off': (battle, user, target, move) => move.power * (removableItem(battle, target) ? 1.5 : 1),
-  'weather-ball': (battle, user, target, move) => move.power * (battle.moveWeather(user) ? 2 : 1),
+  // Twice the power wherever the weather gives it a type, which strong winds do not.
+  'weather-ball': (battle, user, target, move) => move.power * (variableType(battle, user, move) ? 2 : 1),
   'terrain-pulse': (battle, user, target, move) => move.power * (battle.field.terrain && battle.grounded(user) ? 2 : 1),
   'rising-voltage': (battle, user, target, move) =>
     move.power * (battle.field.terrain === TERRAIN.ELECTRIC && battle.grounded(target) ? 2 : 1),
@@ -275,7 +283,8 @@ export function removableItem(battle, target) {
 /**
  * What a move's type is once the field has had its say: a Weather Ball in the
  * rain is Water, a Terrain Pulse on Grassy Terrain is Grass, a Natural Gift
- * is whatever its berry is, a Revelation Dance its user's own type.
+ * is whatever its berry is, a Revelation Dance its user's own type, a Hidden
+ * Power whatever its user was born with.
  *
  * @param {any} battle
  * @param {any} user
@@ -292,6 +301,7 @@ export function variableType(battle, user, move) {
     return TERRAIN_TYPES[battle.field.terrain ?? ''] ?? null;
   }
   if (slug === 'natural-gift') return itemOf(user.pokemon.heldItem ?? '')?.naturalGift?.type ?? null;
+  if (slug === 'hidden-power') return hiddenPowerType(user.pokemon);
   if (slug === 'revelation-dance') return battle.typesOf(user)[0] ?? null;
   if (slug === 'raging-bull') {
     const species = speciesOf(user.pokemon.speciesId)?.slug ?? '';
@@ -363,6 +373,9 @@ export function failsBeforeUse(battle, user, target, move, slug) {
       return target.turn.moved || !pending || pending.damageClass === 'status';
     case 'upper-hand':
       return target.turn.moved || !pending || (pending.priority ?? 0) <= 0 || pending.damageClass === 'status';
+    // A doll cannot be carried off, whoever is trying.
+    case 'sky-drop':
+      return target.volatile.substitute > 0;
     case 'dream-eater':
       return target.pokemon.status !== 'slp' && !battle.abilityOf(target)?.comatose;
     case 'snore':
@@ -389,6 +402,8 @@ export function failsBeforeUse(battle, user, target, move, slug) {
       return !itemOf(user.pokemon.heldItem ?? '')?.pocket?.includes('berries');
     case 'focus-punch':
       return user.turn.damage > 0;
+    case 'shell-trap':
+      return user.turn.lastHit?.damageClass !== 'physical';
     case 'counter':
     case 'mirror-coat':
     case 'metal-burst':
@@ -410,7 +425,7 @@ export function failsBeforeUse(battle, user, target, move, slug) {
  * the target chose, and whether the user was hit first. Whether they work is
  * a read of the other side, not a fact to check beforehand.
  */
-const DECIDED_IN_THE_TURN = new Set(['sucker-punch', 'thunderclap', 'upper-hand', 'focus-punch', 'counter', 'mirror-coat', 'metal-burst', 'comeuppance']);
+const DECIDED_IN_THE_TURN = new Set(['sucker-punch', 'thunderclap', 'upper-hand', 'focus-punch', 'shell-trap', 'counter', 'mirror-coat', 'metal-burst', 'comeuppance']);
 
 /**
  * Whether a move is already certain to fail if it is chosen now: a
@@ -661,8 +676,11 @@ export const STATUS_MOVES = {
       battle.say(user, 'move.substitute.weak');
       return true;
     }
-    battle.loseHp(user, cost, log);
+    // Up before it is paid for, so the doll is standing on the line the bar falls on.
     user.volatile.substitute = cost;
+    // It slips out of whatever had it wrapped up, which the games do without a word.
+    user.volatile.bound = null;
+    battle.loseHp(user, cost, log, { cost: true });
     battle.say(user, 'move.substitute.start');
     return true;
   },
@@ -763,7 +781,12 @@ export const STATUS_MOVES = {
   'no-retreat': ({ battle, user, move, log }) => {
     if (user.volatile.noRetreat) return false;
     user.volatile.noRetreat = true;
-    return boostSelf(battle, user, move, log);
+    boostSelf(battle, user, move, log);
+    if (!user.volatile.trapped) {
+      user.volatile.trapped = true;
+      battle.say(user, 'move.noRetreat');
+    }
+    return true;
   },
   electrify: ({ battle, target }) => {
     target.volatile.electrified = battle.turn;
@@ -815,7 +838,7 @@ export const STATUS_MOVES = {
   'trick-or-treat': ({ battle, target }) => addType(battle, target, 'ghost'),
   'forests-curse': ({ battle, target }) => addType(battle, target, 'grass'),
   'skill-swap': ({ battle, user, target, log }) => {
-    if (battle.lockedAbility(user) || battle.lockedAbility(target)) return false;
+    if (!battle.swapsAbility(user) || !battle.swapsAbility(target)) return false;
     const mine = battle.abilitySlugOf(user);
     const theirs = battle.abilitySlugOf(target);
     if (!mine || !theirs || mine === theirs) return false;
@@ -826,7 +849,10 @@ export const STATUS_MOVES = {
   },
   'role-play': ({ battle, user, target, log }) => copyAbility(battle, user, target, log),
   doodle: ({ battle, user, target, log }) => copyAbility(battle, user, target, log),
-  entrainment: ({ battle, user, target, log }) => giveAbility(battle, target, battle.abilitySlugOf(user), log),
+  entrainment: ({ battle, user, target, log }) => {
+    const mine = battle.abilitySlugOf(user);
+    return !UNCOPYABLE.has(mine) && giveAbility(battle, target, mine, log);
+  },
   'simple-beam': ({ battle, target, log }) => giveAbility(battle, target, 'simple', log),
   'worry-seed': ({ battle, target, log }) => {
     if (!giveAbility(battle, target, 'insomnia', log)) return false;
@@ -868,7 +894,11 @@ export const STATUS_MOVES = {
 
   // ---- Calling another move is handled before the move is aimed (see
   // `battle.calledMove`); these are only the ones whose effect is the field.
-  gravity: ({ battle, user }) => fieldTimer(battle, user, 'gravity', 5, 'move.gravity'),
+  gravity: ({ battle, user }) => {
+    if (!fieldTimer(battle, user, 'gravity', 5, 'move.gravity')) return false;
+    for (const combatant of [battle.player, battle.foe]) if (combatant) bringDown(battle, combatant);
+    return true;
+  },
   'wonder-room': ({ battle, user }) => fieldTimer(battle, user, 'wonderRoom', 5, 'move.wonderRoom'),
   'magic-room': ({ battle, user }) => fieldTimer(battle, user, 'magicRoom', 5, 'move.magicRoom'),
   'water-sport': ({ battle, user }) => fieldTimer(battle, user, 'waterSport', 5, 'move.waterSport'),
@@ -905,9 +935,10 @@ export const STATUS_MOVES = {
     return true;
   },
   // Every held item on the field, eaten away — here, the one across.
-  'corrosive-gas': ({ battle, user, target }) => {
+  'corrosive-gas': ({ battle, user, target, log }) => {
     const slug = removableItem(battle, target);
-    if (!slug || battle.abilityOf(target, user)?.keepsItem) return false;
+    if (!slug) return false;
+    if (battle.clingsTo(target, user, log)) return heldOn(user, log);
     target.pokemon.heldItem = null;
     battle.say(user, 'move.corrosiveGas', { item: slug });
     battle.settleHeldFormes([]);
@@ -928,7 +959,7 @@ export const STATUS_MOVES = {
     battle.say(user, 'move.powerTrick');
     return true;
   },
-  // Double prize money, and a battle that pays none; the mood is real.
+  // It doubles no prize money here; the mood is real.
   'happy-hour': ({ battle, user }) => {
     battle.say(user, 'move.happyHour');
     return true;
@@ -943,7 +974,9 @@ export const STATUS_MOVES = {
     return true;
   },
   defog: ({ battle, user, target, log }) => {
-    const lowered = battle.applyStage(target, 'eva', -1, log);
+    // It blows the field clear past a substitute, but only an Infiltrator's reaches the Pokémon behind it.
+    const sheltered = target.volatile.substitute > 0 && !battle.abilityOf(user)?.infiltrates;
+    const lowered = !sheltered && battle.applyStage(target, 'eva', -1, log);
     const cleared = battle.clearSide(target.side, log, { screens: true }) | battle.clearSide(user.side, log);
     if (battle.field.terrain) battle.endTerrain(log);
     return lowered || Boolean(cleared);
@@ -1093,6 +1126,17 @@ const UNCOPYABLE = new Set([
   'zero-to-hero', 'commander', 'tera-shift', 'protosynthesis', 'quark-drive', 'poison-puppeteer',
 ]);
 
+/**
+ * A status move that a Sticky Hold brought to nothing: it fails, after the
+ * line that says why.
+ *
+ * @param {any} user @param {any[]} log
+ */
+function heldOn(user, log) {
+  log.push({ kind: 'failed', side: user.side });
+  return false;
+}
+
 /** @param {any} battle @param {any} user @param {any} target @param {any[]} log */
 function swapItems(battle, user, target, log) {
   const mine = user.pokemon.heldItem;
@@ -1101,7 +1145,7 @@ function swapItems(battle, user, target, log) {
   // An item bound to either of them neither leaves it nor comes to it: a
   // Charizardite cannot be swapped off a Charizard, or onto one.
   for (const slug of [mine, theirs]) if (battle.bindsItem(user, slug) || battle.bindsItem(target, slug)) return false;
-  if (battle.abilityOf(target, user)?.keepsItem && theirs) return false;
+  if (theirs && battle.clingsTo(target, user, log)) return heldOn(user, log);
   user.pokemon.heldItem = theirs ?? null;
   target.pokemon.heldItem = mine ?? null;
   battle.say(user, 'move.trick');
@@ -1145,6 +1189,8 @@ function layHazard(battle, target, hazard, log) {
 /** @param {any} battle @param {any} user @param {string} key @param {string} line */
 function guard(battle, user, key, line) {
   battle.field.sides[user.side][key] = battle.turn;
+  // The next Protect is the less likely for either of these.
+  if (key !== 'craftyShield') user.volatile.protectStreak = (user.volatile.protectStreak ?? 0) + 1;
   battle.say(user, line);
   return true;
 }
@@ -1192,9 +1238,9 @@ export const AFTER_HIT = {
     }
     if (slug === 'mental-herb') battle.freeMind(target, log);
   },
-  'knock-off': ({ battle, user, target }) => {
+  'knock-off': ({ battle, user, target, log }) => {
     const slug = removableItem(battle, target);
-    if (!slug || battle.abilityOf(target, user)?.keepsItem) return;
+    if (!slug || battle.clingsTo(target, user, log)) return;
     target.pokemon.heldItem = null;
     battle.say(user, 'move.knockOff', { item: slug });
     battle.settleHeldFormes([]);
@@ -1203,10 +1249,10 @@ export const AFTER_HIT = {
   covet: ({ battle, user, target, log }) => battle.stealItem(user, target, log),
   pluck: ({ battle, user, target, log }) => battle.stealBerry(user, target, log),
   'bug-bite': ({ battle, user, target, log }) => battle.stealBerry(user, target, log),
-  incinerate: ({ battle, user, target }) => {
+  incinerate: ({ battle, user, target, log }) => {
     const item = itemOf(target.pokemon.heldItem ?? '');
     if (!item || !(item.pocket === 'berries' || item.held?.on === 'gem')) return;
-    if (battle.abilityOf(target, user)?.keepsItem) return;
+    if (battle.clingsTo(target, user, log)) return;
     battle.say(target, 'move.incinerate', { item: target.pokemon.heldItem });
     target.pokemon.heldItem = null;
   },
@@ -1274,11 +1320,32 @@ export const AFTER_HIT = {
   'spirit-shackle': ({ battle, target }) => {
     trapped(battle, target);
   },
+  // Neither gets away from the other, unless one was held already.
   'jaw-lock': ({ battle, user, target }) => {
+    if (user.volatile.trapped || target.volatile.trapped || user.pokemon.hp <= 0 || target.pokemon.hp <= 0) return;
     target.volatile.trapped = true;
     user.volatile.trapped = true;
+    battle.say(user, 'move.jawLock');
   },
+  // Slower at the end of each of the next three turns (see `endOfTurnVolatile`).
+  'syrup-bomb': ({ battle, user, target }) => {
+    if (target.volatile.syrup || target.pokemon.hp <= 0) return;
+    target.volatile.syrup = { turns: 3, by: user };
+    battle.say(target, 'move.syrupBomb');
+  },
+  'pay-day': ({ battle, user }) => battle.scatterCoins(user),
+  'make-it-rain': ({ battle, user }) => battle.scatterCoins(user),
 };
+
+/**
+ * The side effects above that go off on a substitute's being hit as on its
+ * Pokémon's: what the user does to itself or to a side of the field, and a
+ * Core Enforcer's, which the games let through by name.
+ */
+export const DESPITE_DOLL = new Set([
+  'u-turn', 'volt-switch', 'flip-turn', 'rapid-spin', 'mortal-spin', 'stone-axe', 'ceaseless-edge', 'ice-spinner',
+  'steel-roller', 'brick-break', 'psychic-fangs', 'raging-bull', 'burn-up', 'double-shock', 'glaive-rush', 'core-enforcer',
+]);
 
 /**
  * The side effects above that the games count as a move's secondary effect:
@@ -1288,7 +1355,28 @@ export const AFTER_HIT = {
  */
 export const SECONDARY_AFTER_HIT = new Set([
   'spirit-shackle', 'anchor-shot', 'sparkling-aria', 'eerie-spell', 'salt-cure', 'psychic-noise', 'throat-chop',
+  'syrup-bomb',
 ]);
+
+/**
+ * A Gravity pulling down whatever is held up by a move: out of the sky in the
+ * middle of a Fly or a Bounce, which is then lost, or off a Magnet Rise.
+ *
+ * @param {any} battle @param {any} combatant
+ */
+function bringDown(battle, combatant) {
+  const { volatile, marks } = combatant;
+  const flying = marks.hidden === 'sky';
+  if (!flying && !(volatile.magnetRise > 0) && !(volatile.telekinesis > 0)) return;
+  volatile.magnetRise = 0;
+  volatile.telekinesis = 0;
+  if (flying) {
+    marks.hidden = null;
+    combatant.charging = null;
+    combatant.turn.broughtDown = true;
+  }
+  battle.say(combatant, 'move.gravity.down', flying ? { show: true } : {});
+}
 
 /** @param {any} battle @param {any} target */
 function grounded(battle, target) {

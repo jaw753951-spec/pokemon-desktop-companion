@@ -94,6 +94,7 @@ test('the guest\'s window reads the fight from its own side', options, () => {
     if (own.side) assert.notEqual(entry.side, own.side);
     assert.deepEqual(entry.hp, { player: own.hp.foe, foe: own.hp.player });
     assert.deepEqual(entry.statuses, { player: own.statuses.foe, foe: own.statuses.player });
+    assert.deepEqual(entry.dolls, { player: own.dolls.foe, foe: own.dolls.player });
   }
   // The host's is the engine as it stands.
   const engine = build();

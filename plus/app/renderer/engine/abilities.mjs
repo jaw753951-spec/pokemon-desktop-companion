@@ -130,8 +130,11 @@ export const ABILITIES = {
   refrigerate: { moveType: (ctx, move) => (move.type === 'normal' ? 'ice' : null), power: platePower },
   galvanize: { moveType: (ctx, move) => (move.type === 'normal' ? 'electric' : null), power: platePower },
   // Everything turns Normal, and everything — Normal to begin with or not —
-  // is a fifth stronger for it.
-  normalize: { moveType: (ctx, move) => (move.type === 'normal' ? null : 'normal'), power: () => 1.2 },
+  // is a fifth stronger for it. A Hidden Power keeps its own type.
+  normalize: {
+    moveType: (ctx, move) => (move.type === 'normal' || move.slug === 'hidden-power' ? null : 'normal'),
+    power: (ctx, move) => (move.slug === 'hidden-power' ? 1 : 1.2),
+  },
   'liquid-voice': { moveType: (ctx, move) => (hasFlag(move, 'sound') ? 'water' : null) },
 
   // ---- What the holder takes.
@@ -256,7 +259,7 @@ export const ABILITIES = {
   'sweet-veil': { blockStatus: (ctx, status) => status === 'slp' },
   'water-veil': { blockStatus: (ctx, status) => status === 'brn' },
   'magma-armor': { blockStatus: (ctx, status) => status === 'frz' },
-  comatose: { blockStatus: () => true },
+  comatose: { start: (ctx) => ctx.say('ability.comatose'), blockStatus: () => true },
   'leaf-guard': { blockStatus: (ctx) => ctx.weather === WEATHER.SUN },
 
   // ---- Weather and terrain the holder brings with it.
@@ -264,19 +267,24 @@ export const ABILITIES = {
   drought: { start: (ctx) => ctx.setWeather(WEATHER.SUN) },
   // The sun it calls up is the sun it feeds on: a third more Attack under it.
   'orichalcum-pulse': {
-    start: (ctx) => ctx.setWeather(WEATHER.SUN),
+    // One it finds already up is as good.
+    start: (ctx) => {
+      if (!ctx.setWeather(WEATHER.SUN, { line: 'ability.orichalcumPulse.set' }) && ctx.weather === WEATHER.SUN) ctx.say('ability.orichalcumPulse');
+    },
     stat: (ctx, stat) => (ctx.weather === WEATHER.SUN && stat === 'atk' ? 4 / 3 : 1),
   },
   drizzle: { start: (ctx) => ctx.setWeather(WEATHER.RAIN) },
   'sand-stream': { start: (ctx) => ctx.setWeather(WEATHER.SANDSTORM), weatherImmune: true },
   'snow-warning': { start: (ctx) => ctx.setWeather(WEATHER.SNOW) },
   forecast: {},
-  // The primal weathers: a heavy rain that puts out every Fire attack and an
-  // extremely harsh sun that dries up every Water one, for as long as their
-  // caller stays out, and no ordinary weather can take their place (see
-  // `Battle.settlePrimal` and `Battle.washedOut`).
+  // The primal weathers: a heavy rain that puts out every Fire attack, an
+  // extremely harsh sun that dries up every Water one and strong winds that
+  // take a Flying type's weaknesses away, for as long as their caller stays
+  // out, and no ordinary weather can take their place (see
+  // `Battle.settlePrimal`, `Battle.washedOut` and `Battle.windsCover`).
   'primordial-sea': { start: (ctx) => ctx.setWeather(WEATHER.RAIN, { primal: true }), primal: WEATHER.RAIN },
   'desolate-land': { start: (ctx) => ctx.setWeather(WEATHER.SUN, { primal: true }), primal: WEATHER.SUN },
+  'delta-stream': { start: (ctx) => ctx.setWeather(WEATHER.WINDS, { primal: true }), primal: WEATHER.WINDS },
   // These are the forme change itself, which `forms.mjs` and the battle
   // make; the ability has nothing else to do. Tera Shift's forme is the
   // Terastal one, which this game does not have, so it does nothing at all.
@@ -315,12 +323,12 @@ export const ABILITIES = {
 
   // ---- On the field for everyone: a Fairy or Dark move a third stronger,
   // and an Aura Break turning both round (see `auraMultiplier`).
-  'fairy-aura': { aura: 'fairy' },
-  'dark-aura': { aura: 'dark' },
-  'aura-break': { auraBreak: true },
+  'fairy-aura': { start: (ctx) => ctx.say('ability.fairyAura'), aura: 'fairy' },
+  'dark-aura': { start: (ctx) => ctx.say('ability.darkAura'), aura: 'dark' },
+  'aura-break': { start: (ctx) => ctx.say('ability.auraBreak'), auraBreak: true },
 
   // Every other ability goes quiet while this one is out.
-  'neutralizing-gas': { neutralizes: true },
+  'neutralizing-gas': { start: (ctx) => ctx.say('ability.neutralizingGas'), neutralizes: true },
 
   'steely-spirit': { power: (ctx, move) => (move.type === 'steel' ? 1.5 : 1) },
   // What the weight moves weigh it at (see `weightOf`).
@@ -355,20 +363,22 @@ export const ABILITIES = {
   'electric-surge': { start: (ctx) => ctx.setTerrain(TERRAIN.ELECTRIC) },
   // And the same for a Miraidon's Sp. Atk on the terrain it lays.
   'hadron-engine': {
-    start: (ctx) => ctx.setTerrain(TERRAIN.ELECTRIC),
+    start: (ctx) => {
+      if (!ctx.setTerrain(TERRAIN.ELECTRIC, 'ability.hadronEngine.set') && ctx.terrain === TERRAIN.ELECTRIC) ctx.say('ability.hadronEngine');
+    },
     stat: (ctx, stat) => (ctx.terrain === TERRAIN.ELECTRIC && stat === 'spa' ? 4 / 3 : 1),
   },
   'grassy-surge': { start: (ctx) => ctx.setTerrain(TERRAIN.GRASSY) },
   'misty-surge': { start: (ctx) => ctx.setTerrain(TERRAIN.MISTY) },
   'psychic-surge': { start: (ctx) => ctx.setTerrain(TERRAIN.PSYCHIC) },
-  'cloud-nine': { suppressWeather: true },
-  'air-lock': { suppressWeather: true },
+  'cloud-nine': { start: (ctx) => ctx.say('ability.airLock'), suppressWeather: true },
+  'air-lock': { start: (ctx) => ctx.say('ability.airLock'), suppressWeather: true },
 
   // ---- What the holder does on the way in.
 
   intimidate: { start: (ctx) => ctx.intimidate() },
-  'intrepid-sword': { start: (ctx) => ctx.raise(ctx.self, 'atk', 1) },
-  'dauntless-shield': { start: (ctx) => ctx.raise(ctx.self, 'def', 1) },
+  'intrepid-sword': { start: (ctx) => onceABattle(ctx, () => ctx.raise(ctx.self, 'atk', 1)) },
+  'dauntless-shield': { start: (ctx) => onceABattle(ctx, () => ctx.raise(ctx.self, 'def', 1)) },
   download: {
     // It reads which wall is lower and raises the offence that goes through it.
     start: (ctx) => {
@@ -414,9 +424,9 @@ export const ABILITIES = {
   'inner-focus': { flinchImmune: true, intimidateImmune: true },
   steadfast: { onFlinch: (ctx) => ctx.raise(ctx.self, 'spe', 1) },
   stench: { flinch: 0.1 },
-  'mold-breaker': { ignoresAbilities: true },
-  turboblaze: { ignoresAbilities: true },
-  teravolt: { ignoresAbilities: true },
+  'mold-breaker': { start: (ctx) => ctx.say('ability.moldBreaker'), ignoresAbilities: true },
+  turboblaze: { start: (ctx) => ctx.say('ability.turboblaze'), ignoresAbilities: true },
+  teravolt: { start: (ctx) => ctx.say('ability.teravolt'), ignoresAbilities: true },
 
   // ---- Who moves first.
 
@@ -430,7 +440,8 @@ export const ABILITIES = {
 
   // ---- Upkeep.
 
-  'speed-boost': { turn: (ctx) => ctx.raise(ctx.self, 'spe', 1) },
+  // At its height it says nothing, as the games have it.
+  'speed-boost': { turn: (ctx) => { if (ctx.self.stages.spe < 6) ctx.raise(ctx.self, 'spe', 1); } },
   'rain-dish': { turn: (ctx) => { if (ctx.weather === WEATHER.RAIN) ctx.heal(ctx.self, 1 / 16); } },
   'ice-body': {
     turn: (ctx) => { if (snowing(ctx.weather)) ctx.heal(ctx.self, 1 / 16); },
@@ -452,7 +463,7 @@ export const ABILITIES = {
     },
   },
   'bad-dreams': {
-    turn: (ctx) => { if (ctx.foe.pokemon.status === 'slp') ctx.damage(ctx.foe, 1 / 8); },
+    turn: (ctx) => { if (ctx.foe.pokemon.status === 'slp') ctx.damage(ctx.foe, 1 / 8, 'ability.badDreams'); },
   },
   // An Ice Face takes one physical blow and melts; snow freezes it back
   // (see `formeFor`).
@@ -487,8 +498,8 @@ export const ABILITIES = {
   'chilling-neigh': { onKnockOut: (ctx) => ctx.raise(ctx.self, 'atk', 1) },
   'grim-neigh': { onKnockOut: (ctx) => ctx.raise(ctx.self, 'spa', 1) },
   'soul-heart': { onKnockOut: (ctx) => ctx.raise(ctx.self, 'spa', 1) },
-  'as-one-glastrier': { onKnockOut: (ctx) => ctx.raise(ctx.self, 'atk', 1), blocksBerries: true },
-  'as-one-spectrier': { onKnockOut: (ctx) => ctx.raise(ctx.self, 'spa', 1), blocksBerries: true },
+  'as-one-glastrier': { start: asOne, onKnockOut: (ctx) => ctx.raise(ctx.self, 'atk', 1), blocksBerries: true },
+  'as-one-spectrier': { start: asOne, onKnockOut: (ctx) => ctx.raise(ctx.self, 'spa', 1), blocksBerries: true },
   'beast-boost': { onKnockOut: raiseBestStat },
   // A tenth more on every move for each of its side that went down before
   // it came out, five at the most, counted once as it comes out.
@@ -510,7 +521,12 @@ export const ABILITIES = {
   scrappy: { hitsGhosts: true, intimidateImmune: true },
   'minds-eye': { hitsGhosts: true, ignoresEvasion: true, statDrop: (ctx, stat) => stat === 'acc' },
   corrosion: { corrodes: true },
-  'wonder-guard': { taken: (ctx, move, effectiveness) => (effectiveness > 1 ? 1 : 0) },
+  // Only a move that is strong against it gets through, and a Struggle.
+  'wonder-guard': {
+    blockMove: (ctx, move) =>
+      Boolean(move.damageClass) && move.damageClass !== 'status' && move.type !== 'typeless' && ctx.weaknessTo(move) <= 1,
+    taken: (ctx, move, effectiveness) => (effectiveness > 1 ? 1 : 0),
+  },
 
   // ---- Conditions turned to advantage, and conditions refused.
 
@@ -562,8 +578,17 @@ export const ABILITIES = {
 
   truant: { skipsEveryOther: true },
   'slow-start': {
+    start: (ctx) => {
+      ctx.self.marks.slowTurns = SLOW_TURNS;
+      ctx.say('ability.slowStart');
+    },
+    turn: (ctx) => {
+      const { marks } = ctx.self;
+      marks.slowTurns ??= SLOW_TURNS;
+      if (marks.slowTurns > 0 && --marks.slowTurns === 0) ctx.say('ability.slowStart.end');
+    },
     stat: (ctx, stat) =>
-      ctx.self.turnsTaken < 5 && (stat === 'atk' || stat === 'spe') ? 0.5 : 1,
+      (ctx.self.marks?.slowTurns ?? SLOW_TURNS) > 0 && (stat === 'atk' || stat === 'spe') ? 0.5 : 1,
   },
   moody: {
     turn: (ctx) => {
@@ -582,10 +607,12 @@ export const ABILITIES = {
   'unseen-fist': { unseenFist: true },
   'mycelium-might': { movesLastWithStatus: true, ignoresAbilities: true },
   infiltrator: { infiltrates: true },
-  pressure: { pressures: true },
+  pressure: { start: (ctx) => ctx.say('ability.pressure'), pressures: true },
   'parental-bond': { hitsTwice: true },
   'screen-cleaner': { start: (ctx) => ctx.clearScreens() },
-  'supersweet-syrup': { start: (ctx) => ctx.raise(ctx.foe, 'eva', -1) },
+  'supersweet-syrup': {
+    start: (ctx) => onceABattle(ctx, () => { if (!(ctx.foe.volatile.substitute > 0)) ctx.raise(ctx.foe, 'eva', -1); }),
+  },
   'magic-bounce': { bouncesStatus: true },
 
   // ---- What is held, and what becomes of it.
@@ -594,7 +621,7 @@ export const ABILITIES = {
   unburden: { unburden: true },
   pickpocket: { contact: (ctx) => ctx.steal() },
   magician: { onHitDealt: (ctx) => ctx.steal() },
-  unnerve: { blocksBerries: true },
+  unnerve: { start: (ctx) => ctx.say('ability.unnerve'), blocksBerries: true },
   gluttony: { berryEarly: true },
   ripen: { berryDouble: true },
   'cheek-pouch': { onBerry: (ctx) => ctx.heal(ctx.self, 1 / 3) },
@@ -646,6 +673,19 @@ export const ABILITIES = {
   // Called back once, it comes out again a hero (see `leaveField` and the
   // Hero Form in `formeFor`).
   'zero-to-hero': {},
+  // A knock-out by its own attack turns a Greninja into Ash-Greninja, unless
+  // that was the last of them.
+  'battle-bond': {
+    onKnockOut: (ctx) => { if (ctx.byAttack && ctx.moreToCome) ctx.takeShape('bonded', 'ability.battleBond'); },
+  },
+  // At half its health or less when a turn ends, a Zygarde is made whole.
+  'power-construct': {
+    turn: (ctx) => {
+      if (ctx.self.pokemon.hp > 0 && halfHealth(ctx.self)) {
+        ctx.battle.byAbility(ctx.self, ctx.log, () => ctx.takeShape('complete', 'ability.powerConstruct'));
+      }
+    },
+  },
 
   // ---- The abilities only a Mega Evolution brings, from Legends: Z-A's
   // Megas as Pokémon Champions gave them abilities of their own.
@@ -735,11 +775,10 @@ export function abilityName(pokemon) {
 /** @param {any} combatant */
 const fullHealth = (combatant) => combatant.pokemon.hp >= combatant.maxHp;
 
-/** The stats a Paradox boost can land on, in the order ties are settled. */
-const BOOSTABLE = ['atk', 'def', 'spa', 'spd', 'spe'];
-
 /**
- * Protosynthesis and Quark Drive: the same boost on a different trigger.
+ * Protosynthesis and Quark Drive: the same boost on a different trigger. The
+ * stat it lifts is picked as it starts, stages and all, and kept for as long
+ * as it runs (`marks.boostStat`), whatever is raised or lowered meanwhile.
  *
  * @param {(ctx: any) => boolean} triggered
  */
@@ -750,15 +789,17 @@ function paradoxBoost(triggered) {
     if (triggered(ctx) || ctx.self.marks.boosterEnergy || ctx.self.pokemon.heldItem !== 'booster-energy') return;
     ctx.self.marks.boosterEnergy = true;
     ctx.spendItem(ctx.self);
+    ctx.startBoost();
   };
   return {
     start: spend,
     turn: spend,
+    // What the battle asks to start it when the sky or the ground sets it
+    // off (see `settleBoost`); a Booster Energy starts it by being spent.
+    wakes: triggered,
     stat: (ctx, stat) => {
       if (!active(ctx)) return 1;
-      const stats = ctx.statsOf(ctx.self);
-      const best = BOOSTABLE.reduce((top, key) => (stats[key] > stats[top] ? key : top), BOOSTABLE[0]);
-      if (stat !== best) return 1;
+      if (stat !== (ctx.self.marks.boostStat ?? ctx.bestStat(ctx.self))) return 1;
       return stat === 'spe' ? 1.5 : 1.3;
     },
   };
@@ -798,6 +839,29 @@ export function afterBattle(pokemon, maxHp) {
     return 'regenerated';
   }
   return null;
+}
+
+/**
+ * What an ability does the first time its holder comes out, and never again in
+ * the same battle.
+ *
+ * @param {any} ctx
+ * @param {() => void} act
+ */
+function onceABattle(ctx, act) {
+  if (ctx.self.firstEntry) return;
+  ctx.self.firstEntry = true;
+  act();
+}
+
+/** How many turns a Slow Start holds its holder back for. */
+const SLOW_TURNS = 5;
+
+/** An As One's two abilities, the second of them an Unnerve. */
+function asOne(ctx) {
+  ctx.say('ability.asOne');
+  ctx.note('ability', { ability: 'unnerve' });
+  ctx.say('ability.unnerve');
 }
 
 /** @param {any} combatant */

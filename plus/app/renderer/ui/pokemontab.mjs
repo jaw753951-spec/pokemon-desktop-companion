@@ -14,7 +14,7 @@ import { name as localized, t } from '../core/i18n.mjs';
 import { abilityName } from '../engine/abilities.mjs';
 import { standingTypes } from '../engine/forms.mjs';
 import { unequipItem } from '../engine/items.mjs';
-import { experienceProgress, levelOf, maxHp, maxPp, movesByRecency, noteLearnedMoves, setMove, statsOf } from '../engine/pokemon.mjs';
+import { experienceProgress, freshSlot, levelOf, maxHp, maxPp, movesByRecency, noteLearnedMoves, setMove, statsOf } from '../engine/pokemon.mjs';
 import { computeStat, STATS } from '../engine/stats.mjs';
 import { autoBattleScene } from './autobattle.mjs';
 import { chooseFromList, describe } from './dialog.mjs';
@@ -345,7 +345,7 @@ async function openReplace(app, session, slot, refresh) {
   const choices = moves.map((move) => ({
     value: move,
     label: localized(moveOf(move)?.name, move),
-    detail: moveSummary(move, pokemon.moves.find((entry) => entry?.move === move) ?? null),
+    detail: moveSummary(move, pokemon.moves.find((entry) => entry?.move === move) ?? freshSlot(pokemon, move)),
     fresh: fresh.has(move),
     disabled: known.has(move),
   }));

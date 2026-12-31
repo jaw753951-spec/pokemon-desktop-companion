@@ -53,6 +53,98 @@ test('Quark Drive works on Electric Terrain, and a Speed boost is half again', o
   assert.equal(battle.stat(battle.player, 'spe'), Math.floor(before * 1.5));
 });
 
+test('Protosynthesis and Quark Drive are named when the sun or the terrain sets them off, with the stat they lift, and again as they end', options, () => {
+  const named = (log) => log
+    .filter((entry) => entry.kind === 'ability' || entry.data?.key?.startsWith('ability.paradox.'))
+    .map((entry) => `${entry.side} ${entry.data.stat ?? (entry.kind === 'ability' ? '' : 'end ') + entry.data.ability}`);
+  const turnOf = (slug, move, extra = {}) => {
+    const battle = fight(make(slug, 50, [move]), make('chansey', 50, ['splash']), extra);
+    return { battle, log: battle.takeTurn() };
+  };
+  const moon = turnOf('roaring-moon', 'sunny-day');
+  assert.deepEqual(named(moon.log), ['player protosynthesis', 'player atk']);
+  const kinds = moon.log.map((entry) => entry.kind);
+  assert.ok(kinds.indexOf('ability') > kinds.indexOf('weather'), 'after the sun comes out');
+  assert.deepEqual(named(turnOf('iron-valiant', 'electric-terrain').log), ['player quark-drive', 'player atk']);
+  // The wrong half of the pair leaves each of them asleep.
+  assert.deepEqual(named(turnOf('iron-valiant', 'sunny-day').log), []);
+  assert.deepEqual(named(turnOf('roaring-moon', 'electric-terrain').log), []);
+
+  // Walking in under the sun; then nothing more until it goes, and the whole
+  // of it again when it comes back.
+  const { battle, log } = turnOf('great-tusk', 'splash', { weather: WEATHER.SUN });
+  assert.deepEqual(named(log), ['player protosynthesis', 'player atk'], 'the first turn opens on it');
+  assert.deepEqual(named(battle.takeTurn()), []);
+  const later = [];
+  battle.startWeather(WEATHER.RAIN, battle.foe, later);
+  assert.deepEqual(named(later), ['player end protosynthesis']);
+  assert.equal(battle.player.marks.boostStat, undefined);
+  battle.startWeather(WEATHER.SUN, battle.foe, later);
+  assert.deepEqual(named(later).slice(1), ['player protosynthesis', 'player atk']);
+  // Called again while it shines, a Sunny Day fails and sets nothing off.
+  assert.equal(battle.startWeather(WEATHER.SUN, battle.foe, later), false);
+  assert.equal(named(later).length, 3);
+
+  // The same for a sun that ran out by itself.
+  const spell = fight(make('roaring-moon', 50, ['splash']), make('chansey', 50, ['splash']));
+  spell.startWeather(WEATHER.SUN, spell.player, []);
+  spell.field.weatherTurns = 1;
+  const again = [];
+  spell.tickField(again);
+  assert.deepEqual(named(again), ['player end protosynthesis']);
+  spell.startWeather(WEATHER.SUN, spell.player, again);
+  assert.deepEqual(named(again).slice(1), ['player protosynthesis', 'player atk']);
+
+  // Lost along with its ability, it goes without a word.
+  const lost = [];
+  spell.player.marks.ability = 'mummy';
+  spell.settleBoosts(lost);
+  assert.deepEqual(lost, []);
+  assert.equal(spell.player.marks.boostStat, undefined);
+
+  // One already running on its Booster Energy has been named for that.
+  const charged = make('roaring-moon', 50, ['sunny-day']);
+  charged.heldItem = 'booster-energy';
+  const fed = fight(charged, make('chansey', 50, ['splash']));
+  assert.deepEqual(named(fed.takeTurn()), ['player protosynthesis', 'player atk']);
+  assert.deepEqual(named(fed.takeTurn()), []);
+
+  // Kept while the sun shone and spent as it set, it is named then as well.
+  const saved = make('roaring-moon', 50, ['splash']);
+  saved.heldItem = 'booster-energy';
+  const dusk = fight(saved, make('chansey', 50, ['splash']), { weather: WEATHER.SUN });
+  dusk.takeTurn();
+  dusk.startWeather(WEATHER.RAIN, dusk.foe, []);
+  assert.deepEqual(named(dusk.takeTurn()), ['player protosynthesis', 'player atk']);
+  assert.equal(saved.heldItem, null);
+});
+
+test('A Paradox boost lands on the stat that is highest as it starts, stages and all, and stays there', options, () => {
+  const battle = fight(make('great-tusk', 50, ['splash']), make('chansey', 50, ['splash']));
+  const { player } = battle;
+  const plain = battle.stat(player, 'atk');
+  player.stages.def = 6;
+  const def = battle.stat(player, 'def');
+  battle.startWeather(WEATHER.SUN, player, []);
+  assert.equal(battle.stat(player, 'def'), Math.floor(def * 1.3), 'the raised Defense, not the Attack');
+  assert.equal(battle.stat(player, 'atk'), plain);
+  // Lowered again it still holds on to it, until the sun has gone and come back.
+  player.stages.def = 0;
+  assert.equal(battle.stat(player, 'atk'), plain);
+  battle.startWeather(WEATHER.RAIN, player, []);
+  battle.startWeather(WEATHER.SUN, player, []);
+  assert.equal(battle.stat(player, 'atk'), Math.floor(plain * 1.3));
+
+  // On a Booster Energy the same, and a sun coming out over it changes nothing.
+  const charged = make('great-tusk', 50, ['splash']);
+  charged.heldItem = 'booster-energy';
+  const fed = fight(charged, make('chansey', 50, ['splash']));
+  assert.equal(fed.player.marks.boostStat, 'atk');
+  fed.player.stages.def = 6;
+  fed.startWeather(WEATHER.SUN, fed.player, []);
+  assert.equal(fed.player.marks.boostStat, 'atk');
+});
+
 test('Stance Change draws the blade to strike', options, () => {
   const aegislash = make('aegislash', 50, ['iron-head'], 'stance-change');
   const battle = fight(aegislash, make('chansey', 80, ['splash']));

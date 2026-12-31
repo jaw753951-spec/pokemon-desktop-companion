@@ -12,3 +12,7 @@ The original resource pack is available from the source page above.
 
 Attack sound effects: Pokemon Emerald, converted from the pret/pokeemerald decompilation.
 https://github.com/pret/pokeemerald
+
+Terrain and room battlefields: pokeemerald-expansion by RHH (Rom Hacking Hideout).
+Terrain battlefields drawn by chairry and bepisgaming, contributed by TheTrueSadfish.
+https://github.com/rh-hideout/pokeemerald-expansion

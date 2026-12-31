@@ -5,7 +5,7 @@
  */
 
 /** Both windows must speak the same version of the room's protocol. */
-export const PROTOCOL = 13;
+export const PROTOCOL = 14;
 
 /** A trade has ten places, Pokémon and items together. */
 export const TRADE_SLOTS = 10;

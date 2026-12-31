@@ -15,6 +15,9 @@ import { chooseFoeMove } from './foeai.mjs';
 import { formeFor, megaFormeFor, megaStoneUsed, heldForme, SIGNATURE_MOVES, signatureType, standingForme, START_FORMES } from './forms.mjs';
 import {
   AFTER_HIT,
+  DESPITE_DOLL,
+  ASH_SHURIKEN,
+  ashShuriken,
   SECONDARY_AFTER_HIT,
   beatUpPower,
   CHARGE_TURNS,
@@ -23,6 +26,7 @@ import {
   failsBeforeUse,
   boundToFail,
   fixedDamage,
+  LEAVES_BATTLE,
   neverAutomatic,
   PARTNER_ONLY,
   reachesHidden,
@@ -71,7 +75,7 @@ import {
   tickVolatile,
   VOLATILE,
 } from './volatile.mjs';
-import { clearStatus, gainFromDefeat, levelOf, maxHp, statsOf } from './pokemon.mjs';
+import { clearStatus, gainFromDefeat, hiddenPowerType, levelOf, maxHp, statsOf } from './pokemon.mjs';
 import { experienceForLevel, stageMultiplier } from './stats.mjs';
 
 /** What the auto-battle's Mega Evolution waits for when the player has not said. */
@@ -84,6 +88,7 @@ export const DEFAULT_MEGA_CONDITION = 'battleStart';
  * @property {boolean} flinched
  * @property {string|null} lockedMove the move a Choice item has it committed to
  * @property {number} turnsTaken
+ * @property {boolean} [firstEntry] whether an ability that acts once a battle has acted
  * @property {Record<string, number>} [usedOn] the turn, counted in its own
  *   turns from one, that it last used each move on
  * @property {Record<string, number>} [missedOn] the turn each move missed on,
@@ -103,7 +108,7 @@ export const DEFAULT_MEGA_CONDITION = 'battleStart';
  * @property {number} repeats how many turns running that has been the move
  * @property {boolean} movedLast whether it acted second on the previous turn
  * @property {number} maxHp
- * @property {{startHp: number, hitBy: any[], damage: number, lastHit: any, moved: boolean, lowered: boolean, flung: string|null}} turn what it did
+ * @property {{startHp: number, hitBy: any[], damage: number, lastHit: any, moved: boolean, broughtDown: boolean, lowered: boolean, flung: string|null}} turn what it did
  *   and had done to it this turn
  * @property {{speciesId: number, forme: string|null, stats: Record<string, number>, moves: Array<{move: string, pp: number}>}} [transform]
  *   what a Transform or an Imposter made it, for the rest of the battle
@@ -122,14 +127,16 @@ export const DEFAULT_MEGA_CONDITION = 'battleStart';
  *   this line was written, so a bar can follow the turn rather than its end
  * @property {{player: string|null, foe: string|null}} [statuses] the status
  *   condition each side was under when this line was written
- * @property {FieldState} [field] the weather and terrain when this line was
- *   written
+ * @property {{player: boolean, foe: boolean}} [dolls] whether a substitute was
+ *   standing in for each side's Pokémon when this line was written
+ * @property {FieldState} [field] the weather, terrain and rooms when this line
+ *   was written
  */
 
 /**
- * The weather and the terrain as the screen shows them.
+ * The weather, the terrain and the rooms as the screen shows them.
  *
- * @typedef {{weather: string|null, primal: boolean, terrain: string|null}} FieldState
+ * @typedef {{weather: string|null, primal: boolean, terrain: string|null, rooms: string[]}} FieldState
  */
 
 /** The stats a Starf Berry can land on. */
@@ -198,6 +205,20 @@ let moveSlugs = null;
 const aimsAtTarget = (move) =>
   ['selected-pokemon', 'all-opponents', 'random-opponent', 'all-other-pokemon', 'selected-pokemon-me-first', 'all-pokemon'].includes(move?.target);
 
+/** The moves readied at the start of the turn, before anybody moves, and the line each says so with. */
+/** @type {Record<string, string>} */
+const READIED = {
+  'focus-punch': 'move.focusPunch.start',
+  'beak-blast': 'move.beakBlast',
+  'shell-trap': 'move.shellTrap',
+};
+
+/** The guards put up over a whole side rather than over their user. */
+const SIDE_GUARDS = new Set(['wide-guard', 'quick-guard', 'crafty-shield']);
+
+/** The moves besides a Protect that count towards the next one's odds. */
+const STREAK_KEEPERS = new Set(['endure', 'wide-guard', 'quick-guard']);
+
 /** What a Crowned Zacian's and a Crowned Zamazenta's Iron Head become. */
 /** @type {Record<string, Record<string, string>>} */
 const CROWNED_MOVES = {
@@ -221,14 +242,24 @@ const crownedSlug = (battler, slug) => {
 /** The moves the other side knows but never chooses (see `chooseMove`). */
 const FOE_NEVER_USES = new Set(['destiny-bond']);
 
+/** Whom a move is aimed at when its user is among them. */
+const ON_ITSELF = new Set(['user', 'user-and-allies', 'all-allies']);
+
+/**
+ * Whether a move is there to heal its user and for nothing else: a Moonlight,
+ * a Roost, a Rest, a Wish. Not an attack that drains, nor a Strength Sap, whose
+ * healing comes with something done to the target, nor a Healing Wish.
+ *
+ * @param {any} move
+ */
+const purelyHeals = (move) =>
+  Boolean(move) && categoryOf(move) === 'heal' && ON_ITSELF.has(move.target) && !move.rules?.selfdestruct;
+
 /** The moves that shake the ground, which Grassy Terrain takes half the force out of. */
 const GROUND_SHAKERS = new Set(['earthquake', 'bulldoze', 'magnitude']);
 
 /** The moves whose strikes grow stronger one after another. */
 const ESCALATING = new Set(['triple-kick', 'triple-axel']);
-
-/** The moves that go back to their trainer whether they hit the Pokémon or its substitute. */
-const PIVOTS = new Set(['u-turn', 'volt-switch', 'flip-turn']);
 
 /** The moves Gravity keeps a Pokémon from using. */
 const GRAVITY_BANNED = new Set(['fly', 'bounce', 'sky-drop', 'high-jump-kick', 'jump-kick', 'magnet-rise', 'telekinesis', 'flying-press', 'splash', 'floaty-fall']);
@@ -259,6 +290,7 @@ const freshTurn = (startHp = 0) => ({
   damage: 0,
   lastHit: /** @type {any} */ (null),
   moved: false,
+  broughtDown: false,
   lowered: false,
   flung: /** @type {string|null} */ (null),
 });
@@ -275,6 +307,19 @@ const FIXED_ABILITIES = new Set([
   'power-construct', 'ice-face', 'gulp-missile', 'zero-to-hero', 'commander', 'tera-shift', 'as-one-glastrier',
   'as-one-spectrier', 'zen-mode',
 ]);
+
+/** The abilities no Skill Swap and no Wandering Spirit can hand over, those above aside. */
+const UNSWAPPABLE = new Set([
+  'illusion', 'wonder-guard', 'neutralizing-gas', 'hunger-switch', 'protosynthesis', 'quark-drive', 'poison-puppeteer',
+  'tera-shell', 'teraform-zero',
+]);
+
+/** The abilities that have nothing to act on once the foe across has gone down. */
+const NEEDS_FOE = new Set(['intimidate', 'download', 'trace', 'anticipation', 'forewarn', 'supersweet-syrup']);
+
+/** What a level is worth in the coins a Pay Day scatters, and the most a battle can leave lying. */
+const COINS_PER_LEVEL = 5;
+const COINS_CAP = 99_999;
 
 /** Moves are capped at this many turns so a stalemate cannot run forever. */
 const TURN_LIMIT = 200;
@@ -471,6 +516,13 @@ export class Battle {
      * @type {LogEntry[]}
      */
     this.opening = this.makeLog();
+    /**
+     * Whose Neutralizing Gas is out, so its going can be said.
+     * @type {Combatant|null}
+     */
+    this.gassed = null;
+    /** The money the companion's Pay Days have left on the ground, picked up on a win. */
+    this.coins = 0;
     /** The log the helpers write into: the opening now, each turn's later. */
     /** @type {LogEntry[]} */
     this.activeLog = this.opening;
@@ -522,13 +574,114 @@ export class Battle {
    *
    * @param {Combatant} combatant
    * @param {LogEntry[]} log
+   * @param {{again?: boolean}} [options] `again` when a Neutralizing Gas has
+   *   cleared off it: whatever it did on the way in it does once more, but an
+   *   Unnerve is back without a word, and an Imposter waits for the next foe
    */
-  startAbility(combatant, log) {
+  startAbility(combatant, log, { again = false } = {}) {
     const other = combatant === this.player ? this.foe : this.player;
     const ability = this.abilityOf(combatant);
-    if (!ability?.start || !other) return;
+    if (!other) return;
 
-    this.byAbility(combatant, log, () => ability.start(this.abilityContext(combatant, other, log)));
+    const slug = this.abilitySlugOf(combatant) ?? '';
+    const silent = again && (slug === 'unnerve' || slug === 'imposter' || (other.pokemon.hp <= 0 && NEEDS_FOE.has(slug)));
+    if (ability?.start && !silent) this.byAbility(combatant, log, () => ability.start(this.abilityContext(combatant, other, log)));
+    if (ability?.neutralizes) this.gasOver(combatant, other, log);
+    this.settleBoost(combatant, log);
+    this.settleMimicry(combatant, log);
+  }
+
+  /**
+   * A Neutralizing Gas spreading: a disguise the other side was wearing falls,
+   * and a primal weather its ability was holding up goes with it.
+   *
+   * @param {Combatant} source
+   * @param {Combatant} other
+   * @param {LogEntry[]} log
+   */
+  gasOver(source, other, log) {
+    this.gassed = source;
+    if (this.lockedAbility(other)) return;
+    this.dropIllusion(other, log);
+    this.settlePrimal(log);
+  }
+
+  /**
+   * A Zoroark seen for what it is.
+   *
+   * @param {Combatant} combatant
+   * @param {LogEntry[]} log
+   */
+  dropIllusion(combatant, log) {
+    if (!combatant.marks.illusion) return;
+    delete combatant.marks.illusion;
+    log.push({ kind: 'illusionBroken', side: combatant.side, data: { pokemon: combatant.pokemon, ability: 'illusion' } });
+  }
+
+  /**
+   * A Mimicry's holder taking the type of the terrain as it is laid, and its
+   * own back as it goes, saying so each time (see `typesOf`).
+   *
+   * @param {Combatant} combatant
+   * @param {LogEntry[]} log
+   */
+  settleMimicry(combatant, log) {
+    if (!combatant || combatant.pokemon.hp <= 0) return;
+    const mimics = this.abilityOf(combatant)?.mimicry;
+    const type = mimics ? TERRAIN_TYPES[this.field.terrain ?? ''] ?? null : null;
+    if (type === (combatant.marks.terrainType ?? null)) return;
+    combatant.marks.terrainType = type;
+    if (type) this.byAbility(combatant, log, () => log.push({ kind: 'typeChanged', side: combatant.side, data: { types: [type] } }));
+    else if (mimics) log.push({ kind: 'message', side: combatant.side, data: { key: 'ability.mimicry.end' } });
+  }
+
+  /**
+   * Start a Protosynthesis or a Quark Drive as the sun or an Electric Terrain
+   * sets it off, on the stat that is highest then, and stop it once that is
+   * gone, saying so each time, as the games do. One lost along with its
+   * ability goes quietly, and one running on a Booster Energy is left as it
+   * is.
+   *
+   * @param {Combatant} combatant
+   * @param {LogEntry[]} log
+   */
+  settleBoost(combatant, log) {
+    if (!combatant || combatant.pokemon.hp <= 0 || combatant.marks.boosterEnergy) return;
+    const { marks } = combatant;
+    const wakes = this.abilityOf(combatant)?.wakes;
+    const awake = Boolean(wakes?.({ weather: this.weatherFor(combatant), terrain: this.field.terrain }));
+    if (awake === Boolean(marks.boostStat)) return;
+    if (awake) {
+      this.byAbility(combatant, log, () => this.startBoost(combatant, log));
+      return;
+    }
+    delete marks.boostStat;
+    if (wakes) {
+      log.push({ kind: 'message', side: combatant.side, data: { key: 'ability.paradox.end', ability: this.abilitySlugOf(combatant) } });
+    }
+  }
+
+  /**
+   * Put a Paradox boost on the stat that is highest now, and say which.
+   *
+   * @param {Combatant} combatant
+   * @param {LogEntry[]} log
+   */
+  startBoost(combatant, log) {
+    const stat = this.bestStat(combatant);
+    combatant.marks.boostStat = stat;
+    log.push({ kind: 'message', side: combatant.side, data: { key: 'ability.paradox.start', stat } });
+  }
+
+  /**
+   * The same for both sides, each time the weather or the terrain changes.
+   * @param {LogEntry[]} log
+   */
+  settleBoosts(log) {
+    for (const combatant of [this.player, this.foe]) {
+      this.settleBoost(combatant, log);
+      this.settleMimicry(combatant, log);
+    }
   }
 
   /**
@@ -632,7 +785,7 @@ export class Battle {
    */
   weatherFor(forCombatant) {
     for (const combatant of [this.player, this.foe]) {
-      if (combatant && this.ownAbility(combatant)?.suppressWeather) return null;
+      if (combatant && this.abilityOf(combatant)?.suppressWeather) return null;
     }
     if (forCombatant && heldShield(forCombatant.pokemon, 'weatherEffects')) return null;
     return this.field.weather;
@@ -651,6 +804,19 @@ export class Battle {
   }
 
   /**
+   * The weather a Weather Ball is thrown in, for the log to say which of its
+   * looks to show: the one its type is taken from.
+   *
+   * @param {Combatant} combatant
+   * @param {string} moveName
+   * @returns {{weather?: string}}
+   */
+  ballWeather(combatant, moveName) {
+    const weather = moveName === 'weather-ball' ? this.moveWeather(combatant) : null;
+    return weather ? { weather } : {};
+  }
+
+  /**
    * The ability a combatant is acting on, as far as the other side is
    * concerned.
    *
@@ -664,10 +830,11 @@ export class Battle {
   abilityOf(combatant, against) {
     // A Mold Breaker, or a move with one built in, sees past the ability.
     if (against && (this.ownAbility(against)?.ignoresAbilities || against.marks?.moldBreaking)) return null;
-    // A Neutralizing Gas on the field quiets every ability but its own.
+    // A Neutralizing Gas on the field quiets every ability but its own, the
+    // ones nothing can take away, and one under an Ability Shield.
     const other = combatant === this.player ? this.foe : this.player;
     const own = this.ownAbility(combatant);
-    if (other && !own?.neutralizes && this.ownAbility(other)?.neutralizes) return null;
+    if (own && !own.neutralizes && this.givesOffGas(other) && !this.lockedAbility(combatant)) return null;
     return own;
   }
 
@@ -706,8 +873,20 @@ export class Battle {
 
   /** @param {Combatant} combatant */
   ownAbility(combatant) {
+    // A Gastro Acid washes it off for as long as the Pokémon stays out.
+    if (combatant.volatile?.gastroAcid) return null;
     const slug = this.abilitySlugOf(combatant);
     return slug ? ABILITIES[slug] ?? null : null;
+  }
+
+  /**
+   * Whether a Pokémon is filling the field with Neutralizing Gas. One about to
+   * go back has stopped before it does (see `clearGas`).
+   *
+   * @param {Combatant|null} combatant
+   */
+  givesOffGas(combatant) {
+    return Boolean(combatant && combatant.pokemon.hp > 0 && !combatant.marks.gasSpent && this.ownAbility(combatant)?.neutralizes);
   }
 
   /** @param {Combatant} combatant */
@@ -765,10 +944,11 @@ export class Battle {
    * @param {Combatant} combatant
    * @param {number} amount
    * @param {LogEntry[]} log
-   * @param {{quiet?: boolean}} [options]
+   * @param {Record<string, any>} [data] carried onto the entry: `quiet` where a
+   *   line has already said so, the `item` that did it, or a `note` of its own
    * @returns {number} what was restored
    */
-  gainHp(combatant, amount, log, options = {}) {
+  gainHp(combatant, amount, log, data = {}) {
     const max = combatant.maxHp;
     if (combatant.pokemon.hp <= 0 || combatant.pokemon.hp >= max) return 0;
     if (combatant.volatile.healBlock > 0) {
@@ -777,7 +957,7 @@ export class Battle {
     }
     const restored = Math.min(max - combatant.pokemon.hp, Math.max(1, Math.floor(amount)));
     combatant.pokemon.hp += restored;
-    log.push({ kind: 'heal', side: combatant.side, data: { amount: restored, ...(options.quiet ? { quiet: true } : {}) } });
+    log.push({ kind: 'heal', side: combatant.side, data: { amount: restored, ...data } });
     return restored;
   }
 
@@ -866,6 +1046,18 @@ export class Battle {
   }
 
   /**
+   * The stat a combatant stands highest in, its stages counted: what a
+   * Paradox boost lands on. A tie goes to the first of them.
+   *
+   * @param {Combatant} combatant
+   * @returns {string}
+   */
+  bestStat(combatant) {
+    const worth = (stat) => Math.floor(this.rawStat(combatant, stat) * stageMultiplier(combatant.stages[stat] ?? 0));
+    return ['atk', 'def', 'spa', 'spd', 'spe'].reduce((top, stat) => (worth(stat) > worth(top) ? stat : top));
+  }
+
+  /**
    * Start a Perish Song's count on a combatant.
    *
    * @param {Combatant} combatant
@@ -885,6 +1077,28 @@ export class Battle {
    */
   lockedAbility(combatant) {
     return FIXED_ABILITIES.has(this.abilitySlugOf(combatant) ?? '') || Boolean(heldShield(combatant.pokemon, 'ability'));
+  }
+
+  /**
+   * Whether a combatant's ability can change hands.
+   * @param {Combatant} combatant
+   */
+  swapsAbility(combatant) {
+    return !this.lockedAbility(combatant) && !UNSWAPPABLE.has(this.abilitySlugOf(combatant) ?? '');
+  }
+
+  /**
+   * The coins of a Pay Day or a Make It Rain, five for each of the user's
+   * levels. Only the companion's are its to pick up, and there is nothing to
+   * win in a battle between friends.
+   *
+   * @param {Combatant} user
+   */
+  scatterCoins(user) {
+    if (user.side === 'player' && !this.friendly) {
+      this.coins = Math.min(COINS_CAP, this.coins + COINS_PER_LEVEL * levelOf(user.pokemon));
+    }
+    this.say(user, 'move.payDay');
   }
 
   /** The eighteen types a move can be, for a Conversion 2 to choose among. */
@@ -952,8 +1166,7 @@ export class Battle {
   breakScreens(side, log) {
     const screens = this.field.screens[side];
     if (screens.physical <= 0 && screens.special <= 0) return false;
-    screens.physical = 0;
-    screens.special = 0;
+    this.field.endScreens(side);
     log.push({ kind: 'message', side, data: { key: 'move.screensBroken' } });
     return true;
   }
@@ -964,7 +1177,35 @@ export class Battle {
     log.push({ kind: 'terrainEnded', data: { value: this.field.terrain } });
     this.field.terrain = null;
     this.field.terrainTurns = 0;
+    this.settleBoosts(log);
     return true;
+  }
+
+  /**
+   * Whether a Sticky Hold keeps the target's item where it is, saying so.
+   * Asked last, once there is an item to be had and somebody to have it.
+   *
+   * @param {Combatant} target
+   * @param {Combatant} user
+   * @param {LogEntry[]} log
+   */
+  clingsTo(target, user, log) {
+    if (!this.abilityOf(target, user)?.keepsItem) return false;
+    if (target.pokemon.hp > 0) this.nameAbility(target, log, 'ability.stickyHold');
+    return true;
+  }
+
+  /**
+   * The line naming an ability, and the one saying what it does.
+   *
+   * @param {Combatant} combatant
+   * @param {LogEntry[]} log
+   * @param {string} [key]
+   */
+  nameAbility(combatant, log, key) {
+    const ability = this.abilitySlugOf(combatant);
+    log.push({ kind: 'ability', side: combatant.side, data: { ability } });
+    if (key) log.push({ kind: 'message', side: combatant.side, data: { key, ability } });
   }
 
   /**
@@ -978,7 +1219,7 @@ export class Battle {
   stealItem(user, target, log) {
     const slug = target.pokemon.heldItem;
     if (user.pokemon.heldItem || !slug || user.pokemon.hp <= 0) return false;
-    if (this.abilityOf(target, user)?.keepsItem || this.bindsItem(target, slug) || this.bindsItem(user, slug)) return false;
+    if (this.bindsItem(target, slug) || this.bindsItem(user, slug) || this.clingsTo(target, user, log)) return false;
     target.pokemon.heldItem = null;
     user.pokemon.heldItem = slug;
     log.push({ kind: 'stole', side: user.side, data: { item: slug } });
@@ -996,7 +1237,7 @@ export class Battle {
   stealBerry(user, target, log) {
     const slug = target.pokemon.heldItem;
     if (!slug || itemOf(slug)?.pocket !== 'berries' || user.pokemon.hp <= 0) return false;
-    if (this.abilityOf(target, user)?.keepsItem) return false;
+    if (this.clingsTo(target, user, log)) return false;
     target.pokemon.heldItem = null;
     this.say(user, 'move.pluck', { item: slug });
     this.eatBerryNow(user, log, slug);
@@ -1083,6 +1324,49 @@ export class Battle {
     return hasFlag(move, 'sound') || hasFlag(move, 'bypasssub') || Boolean(this.abilityOf(user)?.infiltrates);
   }
 
+  /**
+   * Whether a target's substitute is there to take this move for it.
+   *
+   * @param {Combatant} user
+   * @param {Combatant} target
+   * @param {any} move
+   */
+  behindDoll(user, target, move) {
+    return target.volatile.substitute > 0 && !this.passesSubstitute(user, move);
+  }
+
+  /**
+   * Whether it stops a status move: one aimed at the Pokémon behind it, not
+   * one for everybody on the field, as a Flower Shield is.
+   *
+   * @param {Combatant} user
+   * @param {Combatant} target
+   * @param {any} move
+   */
+  dollStops(user, target, move) {
+    return move.damageClass === 'status' && aimsAtTarget(move) && move.target !== 'all-pokemon' && this.behindDoll(user, target, move);
+  }
+
+  /**
+   * A hit landing on a substitute, which breaks when it has taken what it was
+   * made of. Said while the doll still stands: a hit that breaks it is seen to
+   * land on it first.
+   *
+   * @param {Combatant} target
+   * @param {number} damage
+   * @returns {number} what it took of it
+   */
+  hitDoll(target, damage) {
+    const taken = Math.min(target.volatile.substitute, damage);
+    this.say(target, 'move.substitute.hit');
+    target.volatile.substitute -= taken;
+    if (target.volatile.substitute <= 0) {
+      target.volatile.substitute = 0;
+      this.say(target, 'move.substitute.end');
+    }
+    return taken;
+  }
+
   /** @param {Combatant} user */
   secondaryOdds(user) {
     return this.abilityOf(user)?.secondary ?? 1;
@@ -1122,7 +1406,11 @@ export class Battle {
   forceOut(user, target, log) {
     if (target.pokemon.hp <= 0 || user.pokemon.hp <= 0) return false;
     if (!this.canSendAnother(target) && target.side === 'player') return false;
-    if (target.volatile.ingrain || this.abilityOf(target, user)?.suctionCups) return false;
+    if (target.volatile.ingrain) return false;
+    if (this.abilityOf(target, user)?.suctionCups) {
+      this.nameAbility(target, log, this.abilitySlugOf(target) === 'suction-cups' ? 'ability.suctionCups' : undefined);
+      return false;
+    }
     if (this.canSendAnother(target)) return this.swapOut(target, log, { dragged: true });
     this.say(target, 'move.blownAway');
     this.finish('fled', log);
@@ -1233,7 +1521,10 @@ export class Battle {
     const { side } = next;
     const leaving = side === 'foe' ? this.foe : this.player;
     const standing = Boolean(leaving && leaving.pokemon.hp > 0);
-    if (leaving && standing) this.leaveField(leaving);
+    if (leaving && standing) {
+      this.clearGas(leaving, log);
+      this.leaveField(leaving);
+    }
     if (side === 'foe') {
       this.foeQueue.splice(this.foeQueue.indexOf(next), 1);
       if (leaving && standing) this.foeQueue.push(leaving);
@@ -1243,10 +1534,16 @@ export class Battle {
     this.settlePrimal(log);
     log.push({ kind: 'sendOut', side, data: { speciesId: next.pokemon.speciesId, pokemon: next.pokemon } });
     if (options.dragged) this.say(next, 'move.draggedOut');
+    // A Neutralizing Gas is out before its holder has trodden on anything.
+    const gas = this.ownAbility(next)?.neutralizes;
+    if (gas) this.enter(next, log);
     this.walkOntoHazards(next, log);
-    this.enter(next, log);
+    if (!gas) this.enter(next, log);
     const other = this.other(next);
-    if (other) this.imposeAgain(other, log);
+    if (!other) return;
+    this.imposeAgain(other, log);
+    // A Trace that has found nothing to copy yet looks at each new foe.
+    if (this.abilitySlugOf(other) === 'trace' && other.pokemon.hp > 0) this.startAbility(other, log);
   }
 
   /**
@@ -1275,7 +1572,7 @@ export class Battle {
     if (combatant.pokemon.hp <= 0 || abilityName(combatant.pokemon) !== 'imposter') return;
     const other = combatant === this.player ? this.foe : this.player;
     // A Neutralizing Gas quiets it now as it would on the way in.
-    if (!other || other.transform || this.ownAbility(other)?.neutralizes) return;
+    if (!other || other.transform || this.givesOffGas(other)) return;
     // Its own shape back for a moment: a Transform will not take over another.
     const was = { transform: combatant.transform, types: combatant.marks.types, ability: combatant.marks.ability };
     combatant.transform = undefined;
@@ -1306,7 +1603,14 @@ export class Battle {
     // the hero a Zero to Hero comes back as once it has been called back.
     const mega = combatant.marks.mega;
     const hero = combatant.marks.hero || (combatant.pokemon.hp > 0 && abilityName(combatant.pokemon) === 'zero-to-hero');
-    combatant.marks = { ...(mega ? { mega } : {}), ...(hero ? { hero: true } : {}) };
+    // An Ash-Greninja or a Complete Zygarde goes in and comes out as it is.
+    const { forme: worn, bonded, complete } = combatant.marks;
+    combatant.marks = {
+      ...(mega ? { mega } : {}),
+      ...(hero ? { hero: true } : {}),
+      ...(bonded ? { bonded, forme: worn } : {}),
+      ...(complete ? { complete, forme: worn } : {}),
+    };
     combatant.transform = undefined;
     combatant.charging = null;
     combatant.mustRecharge = false;
@@ -1314,7 +1618,7 @@ export class Battle {
     combatant.lastMove = null;
     combatant.repeats = 0;
     combatant.pokemon.toxic = combatant.pokemon.status === STATUS.POISON && combatant.pokemon.toxic;
-    const forme = standingForme(combatant.pokemon);
+    const forme = combatant.marks.forme ?? standingForme(combatant.pokemon);
     if (forme) combatant.pokemon.forme = forme;
     else delete combatant.pokemon.forme;
   }
@@ -1337,14 +1641,14 @@ export class Battle {
 
   /**
    * How heavy a combatant is, in hectograms as the dex keeps it: its
-   * species', or what it transformed into, doubled by a Heavy Metal, halved
-   * by a Light Metal or a Float Stone.
+   * species', or what it transformed into, less what an Autotomize shed,
+   * doubled by a Heavy Metal, halved by a Light Metal or a Float Stone.
    *
    * @param {Combatant} combatant
    */
   weightOf(combatant) {
     const species = speciesOf(combatant.transform?.speciesId ?? combatant.pokemon.speciesId);
-    let weight = species?.weight ?? 100;
+    let weight = Math.max(1, (species?.weight ?? 100) - (combatant.volatile.lightened ?? 0));
     const ability = this.abilityOf(combatant);
     if (ability?.weight) weight *= ability.weight;
     const float = heldPassive(combatant.pokemon, 'weight');
@@ -1377,6 +1681,8 @@ export class Battle {
    */
   transformInto(self, target, log) {
     if (!target || target.transform || self.transform) return false;
+    // Nor through a substitute, an Infiltrator's or an Imposter's neither.
+    if (target.volatile.substitute > 0) return false;
     const stats = statsOf(target.pokemon, target.marks.forme ?? null);
     self.transform = {
       speciesId: target.pokemon.speciesId,
@@ -1436,7 +1742,8 @@ export class Battle {
         const feared = battle.movesOf(foe).some((slot) => {
           const move = moveOf(slot.move);
           if (!move || move.damageClass === 'status') return false;
-          return Boolean(move.rules?.ohko) || typeEffectiveness(move.type, types) > 1;
+          const type = slot.move === 'hidden-power' ? hiddenPowerType(foe.pokemon) : move.type;
+          return Boolean(move.rules?.ohko) || typeEffectiveness(type, types) > 1;
         });
         if (feared) log.push({ kind: 'message', side: self.side, data: { key: 'ability.anticipation' } });
       },
@@ -1494,6 +1801,11 @@ export class Battle {
        */
       statsOf: (combatant) => ({ ...statsOf(combatant.pokemon, combatant.marks?.forme), ...(combatant.transform?.stats ?? {}) }),
 
+      /** @param {Combatant} combatant */
+      bestStat: (combatant) => battle.bestStat(combatant),
+
+      startBoost: () => battle.startBoost(self, log),
+
       /**
        * @param {string} kind
        * @param {Record<string, any>} [data]
@@ -1502,8 +1814,11 @@ export class Battle {
         log.push({ kind, side: self.side, data: { ability: battle.abilitySlugOf(self), ...data } });
       },
 
-      /** @param {Combatant} target @param {number} fraction of maximum HP */
-      damage(target, fraction) {
+      /** What the chart makes of a move the other side aims at the holder. @param {any} move */
+      weaknessTo: (move) => battle.effectivenessOf(foe, move, self),
+
+      /** @param {Combatant} target @param {number} fraction of maximum HP @param {string} [note] the line for it */
+      damage(target, fraction, note) {
         if (target.pokemon.hp <= 0) return;
         if (battle.abilityOf(target)?.indirectImmune) return;
         const amount = Math.max(1, Math.floor(target.maxHp * fraction));
@@ -1511,7 +1826,7 @@ export class Battle {
         log.push({
           kind: 'abilityDamage',
           side: target.side,
-          data: { amount, ability: battle.abilitySlugOf(self) },
+          data: { amount, ability: battle.abilitySlugOf(self), ...(note ? { note } : {}) },
         });
       },
 
@@ -1573,11 +1888,28 @@ export class Battle {
 
       /**
        * @param {string} weather
-       * @param {{primal?: boolean}} [options]
+       * @param {{primal?: boolean, line?: string}} [options] `line` for what
+       *   an ability says in place of the weather's own
        */
       setWeather: (weather, options) => this.startWeather(weather, self, log, options),
-      /** @param {string} terrain */
-      setTerrain: (terrain) => this.startTerrain(terrain, self, log),
+      /** @param {string} terrain @param {string} [line] */
+      setTerrain: (terrain, line) => this.startTerrain(terrain, self, log, line),
+
+      /**
+       * The holder's other shape, once and for the rest of the battle, with
+       * the line it changes on.
+       *
+       * @param {'bonded'|'complete'} mark what `formeFor` reads it by
+       * @param {string} key
+       */
+      takeShape: (mark, key) => {
+        if (self.marks[mark] || self.marks.mega || self.transform) return;
+        self.marks[mark] = true;
+        const at = log.length;
+        if (this.applyForme(self, this.formeState(self), log)) {
+          log.splice(at, 0, { kind: 'message', side: self.side, data: { key } });
+        } else delete self.marks[mark];
+      },
 
       /** @param {Combatant} target */
       transform: (target) => this.transformInto(self, target, log),
@@ -1590,7 +1922,7 @@ export class Battle {
        * @param {string} ability
        */
       replaceAbility: (target, ability) => {
-        if (this.abilitySlugOf(target) === ability) return false;
+        if (this.abilitySlugOf(target) === ability || this.lockedAbility(target)) return false;
         target.marks.ability = ability;
         log.push({ kind: 'abilityChanged', side: target.side, data: { ability } });
         return true;
@@ -1600,7 +1932,7 @@ export class Battle {
       swapAbilities: () => {
         const mine = this.abilitySlugOf(self);
         const theirs = this.abilitySlugOf(foe);
-        if (!mine || !theirs || mine === theirs) return false;
+        if (!mine || !theirs || mine === theirs || !this.swapsAbility(self) || !this.swapsAbility(foe)) return false;
         self.marks.ability = theirs;
         foe.marks.ability = mine;
         log.push({ kind: 'abilityChanged', side: foe.side, data: { ability: mine } });
@@ -1665,13 +1997,11 @@ export class Battle {
       clearScreens() {
         let cleared = false;
         for (const side of /** @type {const} */ (['player', 'foe'])) {
-          for (const kind of /** @type {const} */ (['physical', 'special'])) {
-            if (battle.field.screens[side][kind] <= 0) continue;
-            battle.field.screens[side][kind] = 0;
+          for (const value of battle.field.endScreens(side)) {
+            log.push({ kind: 'screenEnded', side, data: { value } });
             cleared = true;
           }
         }
-        if (cleared) log.push({ kind: 'screenEnded', side: self.side, data: {} });
         return cleared;
       },
 
@@ -1780,14 +2110,53 @@ export class Battle {
    * @param {Combatant} source
    * @param {LogEntry[]} log
    */
-  startWeather(weather, source, log, { primal = false } = {}) {
+  startWeather(weather, source, log, { primal = false, line = '' } = {}) {
     const extend = heldPassive(source.pokemon, 'extend');
     const turns = extend?.what === 'weather' ? extend.turns : FIELD_TURNS;
     if (!this.field.setWeather(weather, turns, primal)) return false;
-    log.push({ kind: 'weather', side: source.side, data: { weather, turns, ...(primal ? { primal: true } : {}) } });
+    log.push({ kind: 'weather', side: source.side, data: { weather, turns, ...(primal ? { primal: true } : {}), ...(line ? { line } : {}) } });
     this.checkSeeds(log);
     this.evaluateFormes(log);
+    this.settleBoosts(log);
     return true;
+  }
+
+  /**
+   * Say that a Neutralizing Gas has cleared, once nobody out is giving it off
+   * any more, and wake the ability it was keeping quiet: what that does on the
+   * way in it does now, whether or not it had done it already.
+   *
+   * @param {LogEntry[]} log
+   */
+  settleGas(log) {
+    const source = this.gassed;
+    const out = [this.player, this.foe].find((combatant) => this.givesOffGas(combatant));
+    if (out || !source) {
+      this.gassed = out ?? null;
+      return;
+    }
+    this.gassed = null;
+    log.push({ kind: 'message', side: source.side, data: { key: 'ability.neutralizingGas.end' } });
+    for (const combatant of [this.player, this.foe]) {
+      // Nor was one that cannot be quieted ever quiet.
+      if (!combatant || combatant === source || combatant.pokemon.hp <= 0 || this.lockedAbility(combatant)) continue;
+      this.startAbility(combatant, log, { again: true });
+    }
+    this.evaluateFormes(log);
+  }
+
+  /**
+   * The same for one going back while it still stands: the gas clears before
+   * it leaves, so an Intimidate that wakes up meets it, and not whoever comes
+   * out next.
+   *
+   * @param {Combatant} leaving
+   * @param {LogEntry[]} log
+   */
+  clearGas(leaving, log) {
+    if (!this.givesOffGas(leaving)) return;
+    leaving.marks.gasSpent = true;
+    this.settleGas(log);
   }
 
   /**
@@ -1799,6 +2168,7 @@ export class Battle {
    * @param {LogEntry[]} log
    */
   settlePrimal(log) {
+    this.settleGas(log);
     if (!this.field.primal) return;
     const weather = this.field.weather;
     const held = [this.player, this.foe].some(
@@ -1808,6 +2178,7 @@ export class Battle {
     this.field.endPrimal();
     log.push({ kind: 'weatherEnded', side: 'player', data: { value: weather, primal: true } });
     this.evaluateFormes(log);
+    this.settleBoosts(log);
   }
 
   /**
@@ -1826,16 +2197,36 @@ export class Battle {
   }
 
   /**
+   * Whether strong winds are taking the Flying type's weakness out of this
+   * attack: whoever called them, they cover every Flying type on the field,
+   * and leave what its other type fears alone.
+   *
+   * @param {any} move as it would leave, its type settled
+   * @param {Combatant} defender
+   */
+  windsCover(move, defender) {
+    return (
+      this.field.weather === WEATHER.WINDS &&
+      move.damageClass !== 'status' &&
+      this.typesOf(defender).includes('flying') &&
+      typeEffectiveness(move.type, ['flying']) > 1 &&
+      this.weatherFor() === WEATHER.WINDS
+    );
+  }
+
+  /**
    * @param {string} terrain
    * @param {Combatant} source
    * @param {LogEntry[]} log
+   * @param {string} [line] what an ability says in place of the terrain's own
    */
-  startTerrain(terrain, source, log) {
+  startTerrain(terrain, source, log, line = '') {
     const extend = heldPassive(source.pokemon, 'extend');
     const turns = extend?.what === 'terrain' ? extend.turns : FIELD_TURNS;
     if (!this.field.setTerrain(terrain, turns)) return false;
-    log.push({ kind: 'terrain', side: source.side, data: { terrain, turns } });
+    log.push({ kind: 'terrain', side: source.side, data: { terrain, turns, ...(line ? { line } : {}) } });
     this.checkSeeds(log);
+    this.settleBoosts(log);
     return true;
   }
 
@@ -1914,6 +2305,7 @@ export class Battle {
         for (const entry of entries) {
           if (entry && !entry.hp) entry.hp = this.hitPoints();
           if (entry && !entry.statuses) entry.statuses = this.statuses();
+          if (entry && !entry.dolls) entry.dolls = this.dolls();
           if (entry && !entry.field) entry.field = this.fieldState();
         }
         return push(...entries);
@@ -1924,7 +2316,7 @@ export class Battle {
     // the turn, not as they stand once the heal is done. Stamped now, it
     // moved the bar to the end of the heal on the berry's line, and the heal's
     // own line then had nothing left to show.
-    const opening = { hp: this.hitPoints(), statuses: this.statuses(), field: this.fieldState() };
+    const opening = { hp: this.hitPoints(), statuses: this.statuses(), dolls: this.dolls(), field: this.fieldState() };
     const splice = Array.prototype.splice.bind(log);
     Object.defineProperty(log, 'splice', {
       configurable: true,
@@ -1934,6 +2326,7 @@ export class Battle {
         for (const entry of entries) {
           if (entry && !entry.hp) entry.hp = before.hp;
           if (entry && !entry.statuses) entry.statuses = before.statuses;
+          if (entry && !entry.dolls) entry.dolls = before.dolls;
           if (entry && !entry.field) entry.field = before.field;
         }
         return splice(start, count, ...entries);
@@ -1970,15 +2363,26 @@ export class Battle {
   }
 
   /**
-   * The weather and the terrain right now, stamped on every line so the sky
-   * and the chips above the message box change on the line that changes
+   * Which side's Pokémon has a substitute standing in for it right now,
+   * stamped on every line so the doll comes and goes with the line that says so.
+   *
+   * @returns {{player: boolean, foe: boolean}}
+   */
+  dolls() {
+    const up = (/** @type {Combatant|null} */ combatant) => Boolean(combatant && combatant.pokemon.hp > 0 && combatant.volatile.substitute > 0);
+    return { player: up(this.player), foe: up(this.foe) };
+  }
+
+  /**
+   * The weather, the terrain and the rooms right now, stamped on every line so the
+   * sky, the ground and the chips above the message box change on the line that changes
    * them — a heavy rain that starts and lifts in one turn is shown starting
    * and then lifting, as the games show it, not skipped to how the turn ended.
    *
    * @returns {FieldState}
    */
   fieldState() {
-    return { weather: this.field.weather, primal: this.field.primal, terrain: this.field.terrain };
+    return { weather: this.field.weather, primal: this.field.primal, terrain: this.field.terrain, rooms: this.field.rooms };
   }
 
   /** What both sides are on right now. */
@@ -2039,9 +2443,10 @@ export class Battle {
 
     const first = this.orderOfPlay();
     // A Focus Punch is tightened before anybody moves, so a hit in between
-    // can break it.
+    // can break it; a Beak Blast heats up and a Shell Trap is set then too.
     for (const combatant of first) {
-      if (this.pendingMoves?.get(combatant) === 'focus-punch') this.say(combatant, 'move.focusPunch.start');
+      const readied = READIED[this.pendingMoves?.get(combatant) ?? ''];
+      if (readied) this.say(combatant, readied);
     }
     for (const [index, attacker] of first.entries()) {
       attacker.movedLast = index > 0;
@@ -2052,6 +2457,8 @@ export class Battle {
       if (attacker === this.foe && foeSpent) continue;
       const defender = attacker === this.player ? this.foe : this.player;
       if (attacker.pokemon.hp <= 0 || defender.pokemon.hp <= 0) continue;
+      // Pulled out of the sky by a Gravity, with the move it was up there for.
+      if (attacker.turn.broughtDown) continue;
       this.resolveMove(attacker, defender, log);
       this.collectSelfKnockout(attacker, log);
       this.checkFaint(log);
@@ -2119,7 +2526,7 @@ export class Battle {
    * @returns {string|null}
    */
   megaFormeOf(combatant) {
-    if (!combatant || combatant.pokemon.hp <= 0 || this.megaUsed[combatant.side] || combatant.marks.mega || combatant.transform) return null;
+    if (!combatant || combatant.pokemon.hp <= 0 || this.megaUsed[combatant.side] || combatant.marks.mega || combatant.marks.bonded || combatant.transform) return null;
     if (!this.friendly && combatant.side !== 'player' && !this.foeMega) return null;
     const forme = megaFormeFor(combatant.pokemon, this.ringOf(combatant));
     return forme && (speciesOf(combatant.pokemon.speciesId)?.forms ?? []).some((form) => form.slug === forme) ? forme : null;
@@ -2267,7 +2674,10 @@ export class Battle {
     if (volatile.leechSeed && other && other.pokemon.hp > 0 && combatant.pokemon.hp > 0 && !indirect) {
       const sapped = this.loseHp(combatant, Math.max(1, Math.floor(combatant.maxHp / 8)), log);
       this.say(combatant, 'move.leechSeed.sap');
-      if (this.abilityOf(combatant)?.drainHurts) this.loseHp(other, sapped, log);
+      if (this.abilityOf(combatant)?.drainHurts) {
+        this.nameAbility(combatant, log);
+        this.loseHp(other, sapped, log, { note: 'ability.liquidOoze' });
+      }
       else this.gainHp(other, this.rootHeal(other, sapped / other.maxHp), log, { quiet: true });
     }
     if (volatile.cursed && combatant.pokemon.hp > 0 && !indirect) {
@@ -2282,6 +2692,14 @@ export class Battle {
     if (volatile.octolock && combatant.pokemon.hp > 0) {
       this.applyStage(combatant, 'def', -1, log);
       this.applyStage(combatant, 'spd', -1, log);
+    }
+    // The candy on it slows it down for three turns, while the one that
+    // covered it is still out.
+    if (volatile.syrup && combatant.pokemon.hp > 0) {
+      const { by } = volatile.syrup;
+      const stays = by.pokemon.hp > 0 && by === other;
+      if (stays) this.applyStage(combatant, 'spe', -1, log);
+      if (!stays || --volatile.syrup.turns <= 0) volatile.syrup = null;
     }
     if (volatile.yawn > 0 && --volatile.yawn === 0 && combatant.pokemon.hp > 0 && !combatant.pokemon.status) {
       this.inflictStatus(combatant, 'sleep', log);
@@ -2348,8 +2766,11 @@ export class Battle {
           const move = { ...moveOf(future.move), slug: future.move, type: moveOf(future.move)?.type ?? 'psychic' };
           const result = this.computeDamage(future.from, here, move);
           if (result.effectiveness > 0) {
-            here.pokemon.hp = Math.max(0, here.pokemon.hp - result.damage);
-            log.push({ kind: 'damage', side: here.side, data: { amount: result.damage } });
+            if (this.behindDoll(future.from, here, move)) this.hitDoll(here, result.damage);
+            else {
+              here.pokemon.hp = Math.max(0, here.pokemon.hp - result.damage);
+              log.push({ kind: 'damage', side: here.side, data: { amount: result.damage } });
+            }
             if (result.effectiveness !== 1) log.push({ kind: 'effectiveness', side: here.side, data: { effectiveness: result.effectiveness } });
           }
         }
@@ -2414,7 +2835,7 @@ export class Battle {
    * about it has been broken, and what it last did.
    *
    * @param {Combatant} combatant
-   * @returns {{current: string|null, weather: string|null, weatherTurns: number, overhp: number, maxhp: number, broken: boolean, usedMove: string|null, relicSongs: number, stance: string|null, hero?: boolean, hangry: boolean, gulp: 'gulping'|'gorging'|null}}
+   * @returns {{current: string|null, weather: string|null, weatherTurns: number, overhp: number, maxhp: number, broken: boolean, usedMove: string|null, relicSongs: number, stance: string|null, hero?: boolean, bonded?: boolean, complete?: boolean, hangry: boolean, gulp: 'gulping'|'gorging'|null}}
    */
   formeState(combatant) {
     return {
@@ -2430,6 +2851,8 @@ export class Battle {
       hangry: Boolean(combatant.marks.hangry),
       gulp: combatant.marks.gulp ?? null,
       hero: Boolean(combatant.marks.hero),
+      bonded: Boolean(combatant.marks.bonded),
+      complete: Boolean(combatant.marks.complete),
     };
   }
 
@@ -2537,7 +2960,7 @@ export class Battle {
     const other = combatant === this.player ? this.foe : this.player;
     const ability = this.abilityOf(combatant);
     if (!ability?.turn || !other) return;
-    ability.turn(this.abilityContext(combatant, other, log));
+    this.byAbility(combatant, log, () => ability.turn(this.abilityContext(combatant, other, log)));
   }
 
   /**
@@ -2574,6 +2997,7 @@ export class Battle {
       log.push({ kind: `${gone.kind}Ended`, side: /** @type {any} */ (gone.side), data: { value: gone.value } });
     }
     this.syncSuppression();
+    this.settleBoosts(log);
   }
 
   /** An item first, then priority, then Speed, with a coin flip to break an exact tie. */
@@ -2612,14 +3036,20 @@ export class Battle {
     // Claw, a Quick Draw, or a Custap Berry on its last legs.
     const jumps = (combatant) => {
       const claw = heldPassive(combatant.pokemon, 'first');
-      if (claw && this.rng.chance(claw.chance)) return true;
+      if (claw && this.rng.chance(claw.chance)) {
+        this.say(combatant, 'item.movesFirst', { item: combatant.pokemon.heldItem });
+        return true;
+      }
       const custap = heldTrigger(combatant.pokemon);
       if (custap?.held.first) {
+        this.say(combatant, 'item.movesFirst', { item: combatant.pokemon.heldItem });
         this.consumeItem(combatant);
         return true;
       }
       const draw = this.abilityOf(combatant)?.movesFirst;
-      return Boolean(draw && this.rng.chance(draw));
+      if (!draw || !this.rng.chance(draw)) return false;
+      this.nameAbility(combatant, this.activeLog, 'ability.movesFirst');
+      return true;
     };
     // And something can give it up: a Lagging Tail, or a Stall.
     const dawdles = (combatant) =>
@@ -2920,6 +3350,14 @@ export class Battle {
       if (NO_REPEAT.has(slot.move) && attacker.lastMove === slot.move) return false;
       return true;
     });
+
+    // The other side, wild or trained, does not heal twice running, with the
+    // same move or another, while it has anything else to use: one low on
+    // health used to do nothing but heal until the PP ran out.
+    if (attacker.side === 'foe' && !this.friendly && purelyHeals(moveOf(attacker.lastMove ?? ''))) {
+      const others = left.filter((slot) => !purelyHeals(moveOf(slot.move)));
+      if (others.length > 0) left = others;
+    }
     if (!judging || left.length === 0) return left;
 
     // And what a thinking Pokémon would not reach for, as long as it has
@@ -3011,7 +3449,7 @@ export class Battle {
       attacker.flinched = false;
       log.push({ kind: 'flinch', side: attacker.side });
       const steadfast = this.abilityOf(attacker);
-      steadfast?.onFlinch?.(this.abilityContext(attacker, defender, log));
+      this.byAbility(attacker, log, () => steadfast?.onFlinch?.(this.abilityContext(attacker, defender, log)));
       this.breakLock(attacker);
       return;
     }
@@ -3055,13 +3493,23 @@ export class Battle {
       return;
     }
 
+    // A Shell Trap goes off only on a physical hit; without one it costs its
+    // PP and comes to nothing.
+    if (moveName === 'shell-trap' && attacker.turn.lastHit?.damageClass !== 'physical') {
+      this.spendPp(attacker, moveName);
+      this.say(attacker, 'move.shellTrap.failed');
+      attacker.marks.lastFailed = true;
+      return;
+    }
+
     // A move that keeps going — an Outrage, a Rollout, a Bide — only costs
     // PP on the turn it starts.
     const continuing = Boolean(attacker.volatile.locked?.started && attacker.volatile.locked.move === moveName && attacker.volatile.locked.paid);
     if (attacker.volatile.locked?.move === moveName) attacker.volatile.locked.paid = true;
 
     // The charge turn: everything but the move itself, and then the wait.
-    if (hasFlag(base, 'charge') && !attacker.charging && !this.skipsCharge(attacker, moveName, log)) {
+    const refused = moveName === 'sky-drop' && defender.volatile.substitute > 0;
+    if (hasFlag(base, 'charge') && !attacker.charging && !refused && !this.skipsCharge(attacker, moveName, log)) {
       this.spendPp(attacker, moveName);
       attacker.charging = moveName;
       const charge = CHARGE_TURNS[moveName];
@@ -3100,7 +3548,7 @@ export class Battle {
     attacker.repeats = attacker.lastMove === moveName ? attacker.repeats + 1 : 0;
     attacker.lastMove = moveName;
     // A guard only gets harder to put up while it keeps going up.
-    if (!PROTECT_MOVES[moveName] && moveName !== 'endure') attacker.volatile.protectStreak = 0;
+    if (!PROTECT_MOVES[moveName] && !STREAK_KEEPERS.has(moveName)) attacker.volatile.protectStreak = 0;
 
     let move = this.effectiveMove(attacker, defender, base, moveName);
 
@@ -3133,8 +3581,10 @@ export class Battle {
     };
     takeStance(move, moveName);
 
+    if (moveName === 'struggle') this.say(attacker, 'move.struggle');
+    if (moveName === 'chilly-reception') this.say(attacker, 'move.chillyReception');
     const announced = crownedSlug(attacker, moveName);
-    log.push({ kind: 'move', side: attacker.side, data: reappears ? { move: announced, reveal: true } : { move: announced } });
+    log.push({ kind: 'move', side: attacker.side, data: { move: announced, ...(reappears && { reveal: true }), ...this.ballWeather(attacker, moveName) } });
     this.seenMoves[attacker.side].add(moveName);
     const moveLogStart = log.length;
 
@@ -3156,7 +3606,7 @@ export class Battle {
       // A Me First hits half again as hard as the move it took.
       if (caller === 'me-first' && move.power) move = { ...move, power: Math.floor(move.power * 1.5) };
       takeStance(move, called);
-      log.push({ kind: 'move', side: attacker.side, data: { move: crownedSlug(attacker, called) } });
+      log.push({ kind: 'move', side: attacker.side, data: { move: crownedSlug(attacker, called), ...this.ballWeather(attacker, called) } });
     }
     this.lastMoveUsed = moveName;
     // A Sunsteel Strike or a Photon Geyser ignores the ability in its way.
@@ -3221,13 +3671,15 @@ export class Battle {
         log.push({ kind: 'failed', side: attacker.side });
         return;
       }
-      // Paid however the rest of the move goes: `takeTurn` collects it once
-      // the move is over, whichever way out of here it took.
-      attacker.marks.spent = true;
-      // But an Explosion's user is down before the blast lands, as the games
-      // from Black and White on have it, and a knock-out on both sides goes
-      // against it. A Memento's goes down after, having done what it does.
-      if (moveName !== 'memento') attacker.marks.spentAt = ++this.faintClock;
+      // An Explosion is paid for however the rest of the move goes: `takeTurn`
+      // collects it once the move is over, whichever way out of here it took.
+      // Its user is down before the blast lands, as the games from Black and
+      // White on have it, and a knock-out on both sides goes against it. A
+      // Memento costs its user nothing until it reaches its target (below).
+      if (moveName !== 'memento') {
+        attacker.marks.spent = true;
+        attacker.marks.spentAt = ++this.faintClock;
+      }
     }
 
     // A Future Sight is not a hit now; it is one two turns from now.
@@ -3256,7 +3708,9 @@ export class Battle {
     // accuracy roll.
     const prevented = this.preventedBy(attacker, defender, move);
     if (prevented) {
-      log.push({ kind: 'noEffect', side: defender.side, data: { cause: prevented } });
+      if (prevented === 'ability') this.nameAbility(defender, log);
+      const terrain = this.refusedByTerrain(attacker, defender, move) ? this.field.terrain : null;
+      log.push({ kind: 'noEffect', side: defender.side, data: { cause: prevented, ...(terrain ? { terrain } : {}) } });
       this.crash(attacker, move, log);
       this.breakLock(attacker);
       this.afterMove(attacker, defender, moveName, moveLogStart, log);
@@ -3280,7 +3734,9 @@ export class Battle {
       if (bouncer || defender.volatile.magicCoat === this.turn) {
         if (bouncer) log.push({ kind: 'ability', side: defender.side, data: { ability: this.abilitySlugOf(defender) } });
         log.push({ kind: 'bounced', side: defender.side });
-        this.applyStatusMove(defender, attacker, { ...move, bounced: true }, log);
+        // And a substitute the one it came from has up takes it there.
+        if (this.dollStops(defender, attacker, move)) log.push({ kind: 'failed', side: defender.side });
+        else this.applyStatusMove(defender, attacker, { ...move, bounced: true }, log);
         this.afterMove(attacker, defender, moveName, moveLogStart, log);
         return;
       }
@@ -3288,12 +3744,7 @@ export class Battle {
 
     // A substitute takes whatever status move was aimed at the Pokémon behind
     // it — unless it is one that goes through a doll.
-    if (
-      move.damageClass === 'status' &&
-      aimsAtTarget(move) &&
-      defender.volatile.substitute > 0 &&
-      !this.passesSubstitute(attacker, move)
-    ) {
+    if (this.dollStops(attacker, defender, move)) {
       log.push({ kind: 'failed', side: attacker.side });
       this.afterMove(attacker, defender, moveName, moveLogStart, log);
       return;
@@ -3307,6 +3758,8 @@ export class Battle {
       this.consumeItem(attacker);
       this.settleHeldFormes(log);
     }
+
+    if (moveName === 'poltergeist') this.say(defender, 'move.poltergeist', { item: defender.pokemon.heldItem });
 
     // Off the field for the turn: in the sky, underground, underwater or
     // simply gone. Only the moves that go looking reach it.
@@ -3334,10 +3787,17 @@ export class Battle {
       this.say(attacker, 'move.fickleBeam');
     }
 
+    // A Feint, and the moves that come from nowhere, take down a guard on
+    // the way through it.
+    if (PROTECT_BYPASS.has(moveName) && this.guardAgainst(attacker, defender, move, moveName)) {
+      this.say(defender, moveName === 'feint' ? 'move.feint' : 'move.guardBroken');
+    }
+
     // A Transform becomes the target outright.
     if (moveOf('transform')?.id === move.id) {
       if (!this.transformInto(attacker, defender, log)) log.push({ kind: 'failed', side: attacker.side });
     } else if (move.damageClass === 'status') {
+      if (moveName === 'memento') attacker.marks.spent = true;
       this.applyStatusMove(attacker, defender, move, log);
     } else {
       this.applyDamagingMove(attacker, defender, move, log);
@@ -3348,7 +3808,7 @@ export class Battle {
     if (moveName === 'struggle' && attacker.pokemon.hp > 0) {
       const recoil = Math.max(1, Math.floor(attacker.maxHp * STRUGGLE_RECOIL));
       attacker.pokemon.hp = Math.max(0, attacker.pokemon.hp - recoil);
-      log.push({ kind: 'damage', side: attacker.side, data: { amount: recoil, recoil: true } });
+      log.push({ kind: 'damage', side: attacker.side, data: { amount: recoil, recoil: true, note: 'battle.recoil' } });
     }
 
     this.afterUse(attacker, defender, move, log);
@@ -3579,6 +4039,7 @@ export class Battle {
       return false;
     }
     defender.pokemon.hp = Math.max(0, defender.pokemon.hp - damage);
+    if (defender.pokemon.hp <= 0) defender.marks.struckDown = true;
     log.push({ kind: 'damage', side: defender.side, data: { amount: damage } });
     return false;
   }
@@ -3728,9 +4189,7 @@ export class Battle {
     // Psychic Terrain refuses a move that would cut the queue at a Pokémon
     // standing on it — one aimed across the field, however it came by its
     // priority; a Protect is its user's own business.
-    const cutsIn =
-      aimsAtTarget(move) && attacker.side !== defender.side && this.priorityOf(attacker, defender, this.slugOf(move)) > 0;
-    if (cutsIn && terrainBlocksPriority(this.field.terrain, 1, this.grounded(defender))) return 'seen';
+    if (this.refusedByTerrain(attacker, defender, move)) return 'seen';
 
     // Powder does nothing to a Grass type, which is the one classification the
     // games gate on a type rather than on an ability.
@@ -3764,8 +4223,47 @@ export class Battle {
     // A Queenly Majesty, a Dazzling or an Armor Tail refuses the same moves
     // the terrain does, wherever its holder stands.
     const ability = this.abilityOf(defender, attacker);
-    if (cutsIn && ability?.blocksPriority) return 'ability';
+    if (ability?.blocksPriority && this.cutsIn(attacker, defender, move)) return 'ability';
+    // A one-hit KO does nothing to a Sturdy, however well it is aimed.
+    if (move.rules?.ohko && ability?.sturdy) return 'ability';
     return ability?.blockMove?.(this.abilityContext(defender, attacker, []), move) ? 'ability' : null;
+  }
+
+  /**
+   * Whether a move is one that cuts the queue at the other side's Pokémon.
+   *
+   * @param {Combatant} attacker
+   * @param {Combatant} defender
+   * @param {any} move
+   */
+  cutsIn(attacker, defender, move) {
+    return aimsAtTarget(move) && attacker.side !== defender.side && this.priorityOf(attacker, defender, this.slugOf(move)) > 0;
+  }
+
+  /**
+   * Whether Psychic Terrain under the defender refuses the move.
+   *
+   * @param {Combatant} attacker
+   * @param {Combatant} defender
+   * @param {any} move
+   */
+  refusedByTerrain(attacker, defender, move) {
+    return terrainBlocksPriority(this.field.terrain, 1, this.grounded(defender)) && this.cutsIn(attacker, defender, move);
+  }
+
+  /**
+   * Whether the terrain under a Pokémon is what keeps a condition off it: one
+   * it does not have yet and could otherwise take.
+   *
+   * @param {Combatant} target
+   * @param {string} ailment as the move data names it
+   */
+  terrainKeepsOff(target, ailment) {
+    if (!this.field.terrain || !this.grounded(target)) return false;
+    if (ailment === 'confusion') return this.field.terrain === TERRAIN.MISTY && !hasVolatile(target, VOLATILE.CONFUSION);
+    const status = AILMENT_STATUSES[ailment];
+    if (!status || target.pokemon.status || !terrainBlocksStatus(this.field.terrain, status)) return false;
+    return !IMMUNE_TYPES[status]?.some((type) => this.typesOf(target).includes(type));
   }
 
   /**
@@ -3802,8 +4300,7 @@ export class Battle {
     const status = AILMENT_STATUSES[ailment];
     if ((status || ailment === 'confusion') && categoryOf(move) === 'status') {
       const sealed = this.field.sides[defender.side].safeguard > 0 && !this.abilityOf(attacker)?.infiltrates;
-      const doll = defender.volatile.substitute > 0 && !this.passesSubstitute(attacker, move);
-      if (sealed || doll) return true;
+      if (sealed || this.behindDoll(attacker, defender, move)) return true;
       if (ailment === 'confusion') return hasVolatile(defender, VOLATILE.CONFUSION) || (this.field.terrain === TERRAIN.MISTY && this.grounded(defender));
       if (defender.pokemon.status) return true;
       if (terrainBlocksStatus(this.field.terrain, status) && this.grounded(defender)) return true;
@@ -4021,7 +4518,8 @@ export class Battle {
     }
     if (!answered) return false;
     if (lines.some((entry) => theirs(entry) && entry.kind === 'damage')) return false;
-    return attacker.marks.lastFailed || move.damageClass !== 'status' ||
+    const drivesOut = LEAVES_BATTLE.has(this.slugOf(move)) && !lines.some((entry) => entry.kind === 'sendOut');
+    return attacker.marks.lastFailed || move.damageClass !== 'status' || drivesOut ||
       lines.some((entry) => entry.kind === 'bounced' ||
         (theirs(entry) && (entry.kind === 'statusBlocked' || entry.kind === 'volatileBlocked' ||
           (entry.kind === 'effectiveness' && entry.data?.effectiveness === 0))));
@@ -4039,13 +4537,12 @@ export class Battle {
    * @param {LogEntry[]} log
    */
   blockedByGuard(attacker, defender, move, moveName, log) {
-    if (defender.volatile.protectTurn !== this.turn) return false;
-    // A Mat Block stops attacks and nothing else.
-    if (defender.volatile.protectMove === 'mat-block' && move.damageClass === 'status') return false;
-    // A guard is something to hide behind, not something to stand behind while
-    // the other side helps itself — a move aimed at its user goes through.
-    if (move.damageClass === 'status' && !(move.statChanges ?? []).some((change) => change.change < 0)) {
-      if ((move.meta?.ailment ?? 'none') === 'none') return false;
+    const guard = this.guardAgainst(attacker, defender, move, moveName);
+    if (!guard) return false;
+    // A Crafty Shield turns away even the moves that go through a Protect.
+    if (guard === 'crafty-shield') {
+      log.push({ kind: 'protected', side: defender.side, data: { move: guard } });
+      return true;
     }
     if (PROTECT_BYPASS.has(moveName) || move.rules?.unprotectable) return false;
 
@@ -4055,6 +4552,10 @@ export class Battle {
     if (ability?.unseenFist && hasFlag(move, 'contact')) return false;
     if (this.pierced(attacker, defender, move)) return false;
 
+    if (SIDE_GUARDS.has(guard)) {
+      log.push({ kind: 'protected', side: defender.side, data: { move: guard } });
+      return true;
+    }
     log.push({ kind: 'protected', side: defender.side });
 
     // What the guard charges for touching it.
@@ -4065,11 +4566,43 @@ export class Battle {
     if (price.damage) {
       const amount = Math.max(1, Math.floor(attacker.maxHp * price.damage));
       attacker.pokemon.hp = Math.max(0, attacker.pokemon.hp - amount);
-      log.push({ kind: 'damage', side: attacker.side, data: { amount } });
+      log.push({ kind: 'damage', side: attacker.side, data: { amount, note: 'battle.hurt' } });
     }
     if (price.stat) this.applyStage(attacker, price.stat, price.stages ?? -1, log);
     if (price.status) this.inflictStatus(attacker, STATUS_AILMENTS[price.status] ?? price.status, log);
     return true;
+  }
+
+  /**
+   * The guard up this turn that stands in a move's way, whether or not the
+   * move goes through it: the one the defender put up over itself, or over its
+   * side — a Wide Guard against what strikes everything around, a Quick Guard
+   * against what cuts the queue, a Crafty Shield against a status move.
+   *
+   * @param {Combatant} attacker
+   * @param {Combatant} defender
+   * @param {any} move
+   * @param {string} moveName
+   * @returns {string|null} the move that put it up
+   */
+  guardAgainst(attacker, defender, move, moveName) {
+    const status = move.damageClass === 'status';
+    if (defender.volatile.protectTurn === this.turn) {
+      const own = defender.volatile.protectMove ?? 'protect';
+      // A Mat Block stops attacks and nothing else. And a guard is something
+      // to hide behind, not something to stand behind while the other side
+      // helps itself — a move aimed at its user goes through.
+      const stops = !status ||
+        (own !== 'mat-block' &&
+          ((move.statChanges ?? []).some((change) => change.change < 0) || (move.meta?.ailment ?? 'none') !== 'none'));
+      if (stops) return own;
+    }
+    if (attacker.side === defender.side) return null;
+    const side = this.field.sides[defender.side];
+    if (side.wideGuard === this.turn && (move.target === 'all-opponents' || move.target === 'all-other-pokemon')) return 'wide-guard';
+    if (side.quickGuard === this.turn && aimsAtTarget(move) && this.priorityOf(attacker, defender, moveName) > 0) return 'quick-guard';
+    if (side.craftyShield === this.turn && status && aimsAtTarget(move) && move.target !== 'all-pokemon') return 'crafty-shield';
+    return null;
   }
 
   /**
@@ -4081,11 +4614,11 @@ export class Battle {
    * @param {any} move
    */
   pierced(attacker, defender, move) {
-    if (defender.volatile.protectTurn !== this.turn || !hasFlag(move, 'contact') || move.damageClass === 'status') return false;
+    if (!hasFlag(move, 'contact') || move.damageClass === 'status') return false;
     const ability = this.abilityOf(attacker);
     if (!ability?.piercesGuard || ability.unseenFist) return false;
     const slug = this.slugOf(move);
-    return !PROTECT_BYPASS.has(slug) && !move.rules?.unprotectable;
+    return !PROTECT_BYPASS.has(slug) && !move.rules?.unprotectable && Boolean(this.guardAgainst(attacker, defender, move, slug));
   }
 
   /**
@@ -4506,18 +5039,19 @@ export class Battle {
     // something good happens to the target instead of damage.
     if (this.absorbMove(attacker, defender, move, log)) return;
 
-    // A one-hit KO does nothing to a Sturdy, or to anything above its user.
+    // A one-hit KO does nothing to anything above its user (a Sturdy has
+    // already turned it away, see `preventedBy`).
     if (move.rules?.ohko) {
       const higher = levelOf(defender.pokemon) > levelOf(attacker.pokemon);
       const iceProof = move.rules.ohko === 'Ice' && this.typesOf(defender).includes('ice');
-      if (this.abilityOf(defender, attacker)?.sturdy && !higher && !iceProof) {
-        log.push({ kind: 'ability', side: defender.side, data: { ability: this.abilitySlugOf(defender) } });
-      }
-      if (higher || iceProof || this.abilityOf(defender, attacker)?.sturdy) {
+      if (higher || iceProof) {
         log.push({ kind: iceProof ? 'noEffect' : 'failed', side: iceProof ? defender.side : attacker.side });
         return;
       }
     }
+
+    // A Spectral Thief helps itself to the boosts before it strikes.
+    if (move.rules?.stealsBoosts && this.effectivenessOf(attacker, move, defender) > 0) this.stealBoosts(attacker, defender, log);
 
     const hits = this.hitCount(attacker, move);
     const startHp = defender.pokemon.hp;
@@ -4530,7 +5064,9 @@ export class Battle {
     let struck = 0;
     let effectiveness = 1;
     let critical = false;
-    const behindDoll = () => defender.volatile.substitute > 0 && !this.passesSubstitute(attacker, move);
+
+    // Said once, before the hits it softens. A one-hit KO has nothing to soften.
+    if (!move.rules?.ohko && this.windsCover(move, defender)) this.say(defender, 'weather.winds.weakened');
 
     for (let hit = 0; hit < hits && defender.pokemon.hp > 0; hit++) {
       // Each strike of a Triple Axel or a Population Bomb aims again — unless
@@ -4552,18 +5088,9 @@ export class Battle {
       if (result.effectiveness === 0) break;
       landed++;
 
-      // A substitute stands in for its Pokémon, and breaks when it has taken
-      // what it was made of.
-      if (behindDoll()) {
-        const taken = Math.min(defender.volatile.substitute, result.damage);
-        defender.volatile.substitute -= taken;
-        soaked += taken;
-        defender.marks.hitSubstitute = true;
-        this.say(defender, 'move.substitute.hit');
-        if (defender.volatile.substitute <= 0) {
-          defender.volatile.substitute = 0;
-          this.say(defender, 'move.substitute.end');
-        }
+      // A substitute stands in for its Pokémon.
+      if (this.behindDoll(attacker, defender, move)) {
+        soaked += this.hitDoll(defender, result.damage);
         continue;
       }
 
@@ -4583,6 +5110,7 @@ export class Battle {
       this.nameResistBerry(defender, log);
       const hpBefore = defender.pokemon.hp;
       defender.pokemon.hp = Math.max(survives ? 1 : 0, defender.pokemon.hp - result.damage);
+      if (defender.pokemon.hp <= 0) defender.marks.struckDown = true;
       total += result.damage;
       lost += hpBefore - defender.pokemon.hp;
       struck++;
@@ -4620,6 +5148,9 @@ export class Battle {
       return;
     }
 
+    // It was all the doll's, unless a later hit got past the one that broke it.
+    defender.marks.hitSubstitute = soaked > 0 && struck === 0;
+
     // A shattering disguise took every hit of the move: there is nothing to
     // report as damage, and none of what hangs off damage — drain, recoil,
     // secondary effects — applies to a hit nobody took.
@@ -4630,7 +5161,7 @@ export class Battle {
     // knocked it out on its own recoil.
     const dealt = lost + soaked;
 
-    // A berry eaten for a hit a substitute took is still announced.
+    // A berry eaten for a hit a Disguise took is still announced.
     this.nameResistBerry(defender, log);
 
     // The hits land first and the reasons follow them, which is the order the
@@ -4661,12 +5192,12 @@ export class Battle {
       // A Liquid Ooze turns the drink into the same amount of damage.
       if (this.abilityOf(defender, attacker)?.drainHurts) {
         log.push({ kind: 'ability', side: defender.side, data: { ability: this.abilitySlugOf(defender) } });
-        this.loseHp(attacker, healed, log);
+        this.loseHp(attacker, healed, log, { note: 'ability.liquidOoze' });
       } else {
-        this.gainHp(attacker, healed, log);
+        this.gainHp(attacker, healed, log, { note: 'battle.drained' });
       }
     } else if (drain < 0 && !this.recoilFree(attacker)) {
-      const recoil = this.loseHp(attacker, Math.max(1, Math.floor((dealt * -drain) / 100)), log, { recoil: true });
+      const recoil = this.loseHp(attacker, Math.max(1, Math.floor((dealt * -drain) / 100)), log, { recoil: true, note: 'battle.recoil' });
       // A white-striped Basculin counts the recoil it has lived through.
       if (speciesOf(attacker.pokemon.speciesId)?.evolutions?.some((evolution) => evolution.recoil)) {
         attacker.pokemon.recoilTaken = attacker.pokemon.hp > 0 ? (attacker.pokemon.recoilTaken ?? 0) + recoil : 0;
@@ -4676,14 +5207,16 @@ export class Battle {
     // A Shell Bell pays its holder a share of what it just dealt, and a Life
     // Orb charges for the extra damage it added.
     const shell = heldPassive(attacker.pokemon, 'drain');
-    if (shell && attacker.pokemon.hp > 0) this.gainHp(attacker, Math.max(1, Math.floor(dealt * shell.fraction)), log);
+    if (shell && attacker.pokemon.hp > 0) {
+      this.gainHp(attacker, Math.max(1, Math.floor(dealt * shell.fraction)), log, { item: attacker.pokemon.heldItem });
+    }
 
     const orb = heldPassive(attacker.pokemon, 'damage');
     // A Magic Guard pays nothing; a Sheer Force pays nothing for a move whose
     // side effect it gave up. A Rock Head is no help: this is not recoil.
     const sheer = this.abilityOf(attacker)?.noSecondary && hasSecondary(move);
     if (orb?.cost && !this.abilityOf(attacker)?.indirectImmune && !sheer) {
-      this.loseHp(attacker, Math.max(1, Math.floor(attacker.maxHp * orb.cost)), log, { recoil: true });
+      this.loseHp(attacker, Math.max(1, Math.floor(attacker.maxHp * orb.cost)), log, { recoil: true, note: 'item.lifeOrb' });
     }
 
     // What this hit is remembered for, this turn and for the battle.
@@ -4704,13 +5237,14 @@ export class Battle {
 
     defender.marks.lastDamage = total;
     if (total > 0) this.answerHit(attacker, defender, move, total, effectiveness, log);
-    this.applySecondaryEffects(attacker, defender, move, log, struck);
+    else this.popBalloon(defender, log);
+    this.applySecondaryEffects(attacker, defender, move, log, struck, landed);
 
     // Whatever the move does beyond its numbers: an item knocked away, a
     // hazard spun off, a Pokémon dragged out.
     const after = AFTER_HIT[slug];
     const refused = SECONDARY_AFTER_HIT.has(slug) && !this.secondaryAllowed(attacker, defender, move);
-    if (after && !refused && (total > 0 || PIVOTS.has(slug)) && this.running) {
+    if (after && !refused && (total > 0 || DESPITE_DOLL.has(slug)) && this.running) {
       after({ battle: this, user: attacker, target: defender, move, log, damage: total });
     }
 
@@ -4750,6 +5284,21 @@ export class Battle {
     // What the defender's item does about having been hit: a Red Card sends
     // the attacker away.
     if (total > 0 && defender.pokemon.hp > 0) this.answerWithSwitch(attacker, defender, log);
+  }
+
+  /**
+   * Take every stage the target has gained and give it to the user.
+   *
+   * @param {Combatant} user
+   * @param {Combatant} target
+   * @param {LogEntry[]} log
+   */
+  stealBoosts(user, target, log) {
+    const gained = Object.entries(target.stages).filter(([, stage]) => stage > 0);
+    if (!gained.length) return;
+    this.say(user, 'move.spectralThief');
+    for (const [stat] of gained) target.stages[stat] = 0;
+    for (const [stat, stage] of gained) this.applyStage(user, stat, stage, log, { source: 'self' });
   }
 
   /**
@@ -4799,6 +5348,7 @@ export class Battle {
   hitCount(attacker, move) {
     // A Beat Up lands once for each of its side that can still fight.
     if (this.slugOf(move) === 'beat-up') return this.beatUpParty(attacker).length;
+    if (ashShuriken(attacker, this.slugOf(move))) return ASH_SHURIKEN.hits;
     const min = move.meta?.minHits;
     // A Parental Bond adds a second, weaker hit to a move that had one.
     if (!min) return this.abilityOf(attacker)?.hitsTwice && move.damageClass !== 'status' ? 2 : 1;
@@ -4909,17 +5459,8 @@ export class Battle {
    */
   answerHit(attacker, defender, move, damage, effectiveness, log) {
     // An Illusion falls away at the first hit that reaches its holder.
-    if (defender.marks.illusion) {
-      delete defender.marks.illusion;
-      log.push({ kind: 'illusionBroken', side: defender.side, data: { pokemon: defender.pokemon, ability: 'illusion' } });
-    }
-    // A balloon pops on the first hit that reaches it, whatever the hit was.
-    const balloon = heldPassive(defender.pokemon, 'immune');
-    if (balloon?.popped && !defender.marks.popped) {
-      defender.marks.popped = true;
-      log.push({ kind: 'message', side: defender.side, data: { key: 'item.balloon.popped' } });
-      defender.pokemon.heldItem = null;
-    }
+    this.dropIllusion(defender, log);
+    this.popBalloon(defender, log);
 
     // A Cramorant spits what it caught at whatever hit it: a quarter of the
     // attacker's health, and an Arrokuda lowers its Defense where a Pikachu
@@ -4928,10 +5469,16 @@ export class Battle {
     if (caught && this.ownAbility(defender)?.gulpMissile && attacker.pokemon.hp > 0) {
       defender.marks.gulp = null;
       log.push({ kind: 'ability', side: defender.side, data: { ability: this.abilitySlugOf(defender) } });
-      if (!this.abilityOf(attacker)?.indirectImmune) this.loseHp(attacker, Math.floor(attacker.maxHp / 4), log);
+      if (!this.abilityOf(attacker)?.indirectImmune) this.loseHp(attacker, Math.floor(attacker.maxHp / 4), log, { note: 'battle.hurt' });
       if (caught === 'gulping') this.applyStage(attacker, 'def', -1, log, { ability: this.abilitySlugOf(defender) });
       else this.inflictAilment(defender, attacker, 'paralysis', log);
       if (defender.pokemon.hp > 0) this.evaluateFormes(log);
+    }
+
+    // Touching a beak that is still heating up burns.
+    const heating = this.pendingMoves?.get(defender) === 'beak-blast' && !defender.turn.moved;
+    if (heating && attacker.pokemon.hp > 0 && this.touches(attacker, defender, move)) {
+      this.inflictAilment(defender, attacker, 'burn', log);
     }
 
     // A Sticky Barb clings to whatever touched its holder, if that hand is
@@ -5121,7 +5668,8 @@ export class Battle {
 
     const held = this.heldDamage(attacker, move, effectiveness, peek);
     const charged = this.chargeMultiplier(attacker, move, peek);
-    const resisted = this.heldResist(defender, move, effectiveness, peek);
+    // A berry is not eaten for a hit its holder's substitute takes.
+    const resisted = this.behindDoll(attacker, defender, move) ? 1 : this.heldResist(defender, move, effectiveness, peek);
     // A Hydro Steam is the one water move the sun makes stronger.
     let weather = weatherDamage(this.moveWeather(attacker), move.type);
     if (slug === 'hydro-steam' && this.moveWeather(attacker) === WEATHER.SUN) weather = 1.5;
@@ -5203,10 +5751,12 @@ export class Battle {
     if (seesGhosts && ['normal', 'fighting'].includes(move.type)) types = types.filter((type) => type !== 'ghost');
 
     // A Freeze-Dry is strong against Water whatever the chart says.
+    const covered = this.windsCover(move, defender);
     let value = 1;
     for (const type of types) {
       let one = typeEffectiveness(move.type, [type]);
       if (slug === 'freeze-dry' && type === 'water') one = 2;
+      if (covered && type === 'flying') one = 1;
       value *= one;
     }
     // A Flying Press is Fighting and Flying at once.
@@ -5292,6 +5842,20 @@ export class Battle {
   }
 
   /**
+   * An Air Balloon popping on the first hit that lands, whatever the hit was
+   * and whether its holder or its holder's substitute took it.
+   *
+   * @param {Combatant} holder
+   * @param {LogEntry[]} log
+   */
+  popBalloon(holder, log) {
+    if (!heldPassive(holder.pokemon, 'immune')?.popped || holder.marks.popped) return;
+    holder.marks.popped = true;
+    log.push({ kind: 'message', side: holder.side, data: { key: 'item.balloon.popped' } });
+    holder.pokemon.heldItem = null;
+  }
+
+  /**
    * The line for a resisting berry eaten on the way in.
    *
    * @param {Combatant} defender
@@ -5331,11 +5895,13 @@ export class Battle {
    * @param {LogEntry[]} log
    * @param {number} [strikes] how many hits reached the Pokémon itself: each
    *   one rolls for the move's chances, as a Twineedle poisons on either needle
+   * @param {number} [landed] how many landed at all, its substitute's among them
    */
-  applySecondaryEffects(attacker, defender, move, log, strikes = 1) {
+  applySecondaryEffects(attacker, defender, move, log, strikes = 1, landed = strikes) {
     const meta = move.meta;
     const slug = this.slugOf(move);
-    const changes = chargeOwnsStats(slug) ? [] : move.statChanges ?? [];
+    // A Syrup Bomb's drops come at the end of each turn (see `AFTER_HIT`).
+    const changes = chargeOwnsStats(slug) || move.rules?.secondaryVolatile === 'syrupbomb' ? [] : move.statChanges ?? [];
     const isSelf = (change) => change.self ?? change.change > 0;
 
     // The price of the move itself — a Close Combat's drops, a Make It
@@ -5383,13 +5949,14 @@ export class Battle {
 
     // A chance at stages: its user's own (a Flame Charge's Speed), which
     // nothing on the other side can refuse, and the target's, which can be.
-    // Stages do stack, so each hit that comes up moves them again.
+    // Stages do stack, so each hit that comes up moves them again — its user's
+    // for the hits a substitute took as well.
     const ownSide = changes.filter((change) => isSelf(change) && change.secondary !== false);
     const theirs = reaches ? changes.filter((change) => !isSelf(change)) : [];
     if ((ownSide.length || theirs.length) && meta.statChance > 0) {
-      for (let strike = 0; strike < strikes; strike++) {
+      for (let strike = 0; strike < landed; strike++) {
         if (this.rng.next() < (meta.statChance / 100) * odds) {
-          this.applyStatChanges(attacker, defender, move, log, [...(attacker.pokemon.hp > 0 ? ownSide : []), ...theirs]);
+          this.applyStatChanges(attacker, defender, move, log, [...(attacker.pokemon.hp > 0 ? ownSide : []), ...(strike < strikes ? theirs : [])]);
         }
       }
     }
@@ -5464,7 +6031,11 @@ export class Battle {
     const own = STATUS_MOVES[slug];
     if (own) {
       did = own({ battle: this, user: attacker, target: defender, move, log });
-      if (!did && log.length === before) log.push({ kind: 'failed', side: attacker.side });
+      if (!did && log.length === before) {
+        // A Yawn and a Rest are a sleep under another name.
+        const sleeper = slug === 'yawn' ? defender : slug === 'rest' && attacker.pokemon.hp < attacker.maxHp ? attacker : null;
+        this.cameToNothing(attacker, sleeper, 'sleep', log);
+      }
       return;
     }
 
@@ -5490,12 +6061,33 @@ export class Battle {
     if (move.statChanges?.length && !chargeOwnsStats(slug)) {
       if (this.applyStatChanges(attacker, defender, move, log)) did = true;
     }
+    // A hundred kilograms of it comes off with an Autotomize, where there is
+    // that much to lose.
+    if (slug === 'autotomize' && did && this.weightOf(attacker) > 1) {
+      attacker.volatile.lightened = (attacker.volatile.lightened ?? 0) + 1000;
+      this.say(attacker, 'move.autotomize');
+    }
 
     // "하지만 실패했다!" — which is a different thing from a type the move
     // cannot touch, and is only worth saying when nothing else was. A Swords
     // Dance at the ceiling has already said that its Attack will go no
     // higher, and a Clear Body has already refused the drop in its own name.
-    if (!did && log.length === before) log.push({ kind: 'failed', side: attacker.side });
+    if (!did && log.length === before) this.cameToNothing(attacker, defender, meta?.ailment ?? 'none', log);
+  }
+
+  /**
+   * "But it failed!" — or, where the terrain is what kept a condition off,
+   * that it did.
+   *
+   * @param {Combatant} attacker
+   * @param {Combatant|null} target who the condition was for
+   * @param {string} ailment
+   * @param {LogEntry[]} log
+   */
+  cameToNothing(attacker, target, ailment, log) {
+    if (target && this.terrainKeepsOff(target, ailment)) {
+      log.push({ kind: 'noEffect', side: target.side, data: { cause: 'seen', terrain: this.field.terrain } });
+    } else log.push({ kind: 'failed', side: attacker.side });
   }
 
   /**
@@ -5617,11 +6209,13 @@ export class Battle {
       hazards.toxicSpikes = 0;
       log.push({ kind: 'hazardCleared', side: arriving.side, data: { hazard: 'toxicSpikes' } });
     }
-    if (toll.damage > 0 && !this.abilityOf(arriving)?.indirectImmune) {
-      const amount = Math.max(1, Math.floor(arriving.maxHp * toll.damage));
+    for (const { hazard, damage } of this.abilityOf(arriving)?.indirectImmune ? [] : toll.hurts) {
+      if (arriving.pokemon.hp <= 0) break;
+      const amount = Math.max(1, Math.floor(arriving.maxHp * damage));
       arriving.pokemon.hp = Math.max(0, arriving.pokemon.hp - amount);
-      log.push({ kind: 'hazardDamage', side: arriving.side, data: { amount } });
+      log.push({ kind: 'hazardDamage', side: arriving.side, data: { amount, hazard } });
     }
+    if (arriving.pokemon.hp <= 0) return;
     if (toll.stat) this.applyStage(arriving, toll.stat, -1, log);
     if (toll.status && arriving.pokemon.hp > 0) {
       this.inflictStatus(arriving, STATUS_AILMENTS[toll.status] ?? toll.status, log, { toxic: toll.toxic });
@@ -5920,7 +6514,10 @@ export class Battle {
     const ability = this.abilityOf(winner);
     if (!ability?.onKnockOut) return;
 
-    this.byAbility(winner, log, () => ability.onKnockOut(this.abilityContext(winner, fallen, log)));
+    this.byAbility(winner, log, () => ability.onKnockOut(this.abilityContext(winner, fallen, log, {
+      byAttack: Boolean(fallen.marks.struckDown),
+      moreToCome: this.benchOf(fallen.side).length > 0,
+    })));
   }
 
   /**
@@ -6305,9 +6902,15 @@ export function expectedDamage(battle, attacker, defender, move) {
   const weighed = weightPower(move, battle.weightOf(attacker), battle.weightOf(defender));
   if (weighed !== null) move = { ...move, power: weighed };
   if (!move.power) return 0;
+  // A Shell Trap needs a physical hit to go off, which only what the other
+  // side has shown can say: even odds before it has shown anything.
+  if (slug === 'shell-trap') {
+    const odds = Object.keys(defender.usedOn ?? {}).length ? seenShare(defender, (used) => used.damageClass === 'physical') : 0.5;
+    return battle.computeDamage(attacker, defender, move, { peek: true }).damage * odds;
+  }
   const hits = slug === 'beat-up'
     ? ((move.accuracy ?? 100) / 100) * battle.beatUpParty(attacker).length
-    : expectedHits(move, slug);
+    : ashShuriken(attacker, slug) ? ASH_SHURIKEN.hits * ((move.accuracy ?? 100) / 100) : expectedHits(move, slug);
   return battle.computeDamage(attacker, defender, move, { peek: true }).damage * hits;
 }
 

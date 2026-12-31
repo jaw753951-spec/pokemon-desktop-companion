@@ -20,7 +20,7 @@ import {
   HOLD_BOOST_GLIDE_MS,
   HOLD_BOOST_RAMP_MS,
 } from '../../shared/constants.mjs';
-import { companionMotion, drawCompanionPose, glideLift, hoverLift, swimLift } from './companion-motion.mjs';
+import { bobs, companionMotion, drawCompanionPose, glideLift, hoverLift, swimLift } from './companion-motion.mjs';
 import { spriteFootprint, walkerShadowWidth } from './companion-parts.mjs';
 
 /**
@@ -321,7 +321,7 @@ export function drawWalker(
   else if (motion === 'glide') hop = glideLift(time);
   else if (motion === 'slither' && travelling) hop = glideLift(time) * 0.35;
   else if (motion !== 'burrow' && travelling) hop = 0.75 * Math.sin((Math.PI * distance) / STRIDE) ** 2;
-  else if (motion !== 'burrow' && lift === null) hop = idleBob(time);
+  else if (bobs(motion) && lift === null) hop = idleBob(time);
   const flip = (sprite.facing ?? 'left') !== facing;
 
   // On whole screen pixels, which at half scale are half-pixels of the

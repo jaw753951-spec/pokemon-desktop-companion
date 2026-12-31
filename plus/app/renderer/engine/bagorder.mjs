@@ -23,11 +23,10 @@
  *   Pokémon uses — a Dialga's orb and crystal, an Oricorio's nectars — kept
  *   together and in the order of the Pokédex; then the items that only evolve
  *   something, the stones any number of families use first and then each
- *   family's own; then the Gems, Normal first and the rest in the games' type
- *   order; then the sets collected a type at a time — Arceus's plates,
- *   Genesect's drives, Silvally's memories — each set together and in that
- *   type order too; and at the very bottom the Mega Stones, in the order of
- *   the Pokédex.
+ *   family's own; then the Mega Stones, in the order of the Pokédex; then the
+ *   Gems, Normal first and the rest in the games' type order; and last the
+ *   sets collected a type at a time — Arceus's plates, Genesect's drives,
+ *   Silvally's memories — each set together and in that type order too.
  */
 import { gameData, speciesIdBySlug } from '../core/data.mjs';
 import { name as localized } from '../core/i18n.mjs';
@@ -173,7 +172,7 @@ function byUse(a, b) {
 }
 
 /** The misc pocket's groups, in the order they are listed. */
-const MISC_GROUP = { anyone: 0, onePokemon: 1, evolution: 2, gem: 3, typeSet: 4, megaStone: 5 };
+const MISC_GROUP = { anyone: 0, onePokemon: 1, evolution: 2, megaStone: 3, gem: 4, typeSet: 5 };
 
 /**
  * Where a misc item goes: its group (`MISC_GROUP`) and, within the group,
@@ -186,7 +185,7 @@ const MISC_GROUP = { anyone: 0, onePokemon: 1, evolution: 2, gem: 3, typeSet: 4,
 function placeOf({ slug, item }) {
   const { owners, evolves, megaStones } = index();
   const owner = owners.get(slug);
-  // The Mega Stones sit together under everything else, by the Pokédex.
+  // The Mega Stones sit together just above the Gems, by the Pokédex.
   if (megaStones.has(slug)) return { group: MISC_GROUP.megaStone, family: owner ?? 0, order: 0 };
   const set = TYPE_SET_ITEMS.get(slug);
   if (set) return { group: MISC_GROUP.typeSet, family: owner ?? 0, order: set.order };

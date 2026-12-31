@@ -9,6 +9,12 @@
 /** The six stat keys, in the order the games display them. */
 export const STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 
+/** The types a Hidden Power can be, in the order the games count them. */
+export const HIDDEN_POWER_TYPES = [
+  'fighting', 'flying', 'poison', 'ground', 'rock', 'bug', 'ghost', 'steel',
+  'fire', 'water', 'grass', 'electric', 'psychic', 'ice', 'dragon', 'dark',
+];
+
 /** Stat stages run -6..+6 and multiply by these. */
 const STAGE_MULTIPLIERS = [
   2 / 8, 2 / 7, 2 / 6, 2 / 5, 2 / 4, 2 / 3,

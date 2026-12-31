@@ -257,6 +257,25 @@ test('a Substitute costs a quarter and takes the next hit', options, () => {
   assert.equal(player.hp, full - cost);
 });
 
+test('every line says whether a substitute is standing, as things stood on it', options, () => {
+  const battle = fight(fixed(MACHAMP, 60, ['substitute']), fixed(SNORLAX, 40, ['tackle']));
+  const log = battle.takeTurn();
+  const line = (key) => log.findIndex((entry) => entry.data?.key === key);
+  const move = log.findIndex((entry) => entry.kind === 'move' && entry.side === 'player');
+  assert.deepEqual(log[move].dolls, { player: false, foe: false });
+  // Paid for with the doll already up, and hit while it still is.
+  const paid = log.find((entry) => entry.data?.cost);
+  for (const entry of [paid, log[line('move.substitute.start')], log[line('move.substitute.hit')]]) {
+    assert.deepEqual(entry.dolls, { player: true, foe: false });
+  }
+
+  // The hit that breaks one lands on it, and the line after says it is gone.
+  battle.player.volatile.substitute = 1;
+  const last = battle.takeTurn().filter((entry) => ['move.substitute.hit', 'move.substitute.end'].includes(entry.data?.key));
+  assert.deepEqual(last.map((entry) => entry.dolls.player), [true, false]);
+  assert.equal(battle.dolls().player, false);
+});
+
 test('Leech Seed drains the target and feeds the user', options, () => {
   const player = fixed(BULBASAUR, 50, ['leech-seed']);
   player.hp = 10;
@@ -503,6 +522,81 @@ test('what goes through a substitute is what the games say does', options, () =>
   const hole = behindDoll('hyperspace-hole');
   assert.equal(hole.foe.volatile.substitute, 60);
   assert.ok(hole.foe.pokemon.hp < maxHp(hole.foe.pokemon));
+});
+
+/** One turn of a move at a foe behind a sturdy doll. */
+function atDoll(slug, { user = MACHAMP, ability = 'no-ability', foe = punchbag(), turns = 1, before = (_battle) => {} } = {}) {
+  const player = fixed(user, 60, [slug]);
+  player.ability = ability;
+  const battle = fight(player, foe);
+  battle.foe.volatile.substitute = 5000;
+  before(battle);
+  for (let turn = 0; turn < turns; turn++) battle.takeTurn();
+  return battle;
+}
+
+test('what a move does to its user or the field, it does off a substitute too', options, () => {
+  assert.equal(atDoll('power-up-punch').player.stages.atk, 1);
+  const spun = atDoll('rapid-spin', { before: (battle) => battle.field.addHazard('player', 'spikes') });
+  assert.equal(spun.field.hazards.player.spikes, 0);
+  assert.equal(spun.player.stages.spe, 1);
+  assert.equal(atDoll('stone-axe').field.hazards.foe.stealthRock, 1);
+  const smashed = atDoll('brick-break', { before: (battle) => battle.field.setScreen('foe', 'physical', 5) });
+  assert.equal(smashed.field.screens.foe.physical, 0);
+  // A Flower Shield is for everybody on the field, and nobody's doll is in its way.
+  assert.equal(atDoll('flower-shield', { user: BULBASAUR }).player.stages.def, 1);
+});
+
+test('a hit a substitute takes pops a balloon, and has no berry eaten for it', options, () => {
+  const holding = (/** @type {string} */ item) => Object.assign(punchbag(), { heldItem: item });
+  assert.equal(atDoll('rock-smash', { foe: holding('air-balloon') }).foe.pokemon.heldItem, null);
+  assert.equal(atDoll('rock-smash', { foe: holding('chople-berry') }).foe.pokemon.heldItem, 'chople-berry');
+  assert.equal(atDoll('rock-smash', { foe: holding('chople-berry'), ability: 'infiltrator' }).foe.pokemon.heldItem, null);
+});
+
+test('not even an Infiltrator transforms into a Pokémon behind a substitute', options, () => {
+  assert.equal(atDoll('transform', { ability: 'infiltrator' }).player.transform, undefined);
+  assert.equal(atDoll('transform', { ability: 'infiltrator', before: (battle) => { battle.foe.volatile.substitute = 0; } })
+    .player.transform?.speciesId, SNORLAX);
+});
+
+test('a Substitute slips its user out of a binding move, once it is up', options, () => {
+  const bound = (/** @type {(battle: any) => void} */ before) => {
+    const battle = fight(fixed(MACHAMP, 60, ['substitute']), punchbag());
+    battle.bindTarget(battle.foe, battle.player, { ...moveOf('wrap'), slug: 'wrap' });
+    assert.ok(battle.player.volatile.bound);
+    before(battle);
+    const log = battle.takeTurn();
+    return { battle, squeezed: log.filter((entry) => entry.kind === 'damage' && entry.side === 'player' && !entry.data?.cost).length };
+  };
+  const free = bound(() => {});
+  assert.equal(free.battle.player.volatile.bound, null);
+  assert.equal(free.squeezed, 0, 'nor is it squeezed that turn');
+  // One that comes to nothing frees nobody.
+  assert.ok(bound((battle) => { battle.player.pokemon.hp = Math.floor(battle.player.maxHp / 4); }).battle.player.volatile.bound);
+});
+
+test('a Memento a substitute stops costs its user nothing', options, () => {
+  assert.ok(atDoll('memento').player.pokemon.hp > 0);
+  const through = atDoll('memento', { ability: 'infiltrator' });
+  assert.equal(through.player.pokemon.hp, 0);
+  assert.equal(through.foe.stages.atk, -2);
+});
+
+test('a Future Sight lands on the substitute up when it comes', options, () => {
+  const battle = atDoll('future-sight', { turns: 4 });
+  assert.equal(battle.foe.pokemon.hp, maxHp(battle.foe.pokemon));
+  assert.ok(battle.foe.volatile.substitute < 5000);
+});
+
+test('a status move sent back meets its user\'s own substitute', options, () => {
+  const mirror = Object.assign(punchbag(), { ability: 'magic-bounce' });
+  const toxic = (/** @type {number} */ doll) => atDoll('toxic', { foe: mirror, before: (battle) => {
+    battle.foe.volatile.substitute = 0;
+    battle.player.volatile.substitute = doll;
+  } }).player.pokemon.status;
+  assert.equal(toxic(0), 'psn');
+  assert.equal(toxic(50), null);
 });
 
 test('a Magic Bounce sends back only what the games mark as reflectable', options, () => {

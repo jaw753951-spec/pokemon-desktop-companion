@@ -28,7 +28,10 @@ const fight = (player, foes, trainerBattle = false) =>
   new Battle({ rng: new Rng(5), player, foes, policy: defaultAutoBattle(), trainerBattle });
 
 test('a one-hit KO at something higher fails without a roll, rather than missing', options, () => {
-  const battle = fight(make('dugtrio', 30, ['fissure']), [make('geodude', 40, ['defense-curl'])]);
+  const geodude = make('geodude', 40, ['defense-curl']);
+  // Its Sturdy would turn the move away before the levels are looked at.
+  geodude.ability = 'rock-head';
+  const battle = fight(make('dugtrio', 30, ['fissure']), [geodude]);
   const fissure = moveOf('fissure');
   for (let roll = 0; roll < 20; roll++) assert.equal(battle.rollAccuracy(battle.player, /** @type {any} */ (battle.foe), fissure), true);
   const log = battle.takeTurn();
@@ -74,7 +77,7 @@ test('each line carries the sky as it stood then, so the screen changes on the l
     weather: WEATHER.RAIN,
     trainerBattle: true,
   });
-  assert.deepEqual(battle.startingField, { weather: WEATHER.RAIN, primal: false, terrain: null });
+  assert.deepEqual(battle.startingField, { weather: WEATHER.RAIN, primal: false, terrain: null, rooms: [] });
   const log = battle.takeTurn();
   const drought = log.find((entry) => entry.kind === 'weather');
   assert.equal(drought?.field?.weather, WEATHER.SUN);
@@ -89,8 +92,8 @@ test('each line carries the sky as it stood then, so the screen changes on the l
   const turn = primal.takeTurn();
   const lit = turn.find((entry) => entry.kind === 'weather' && entry.data?.primal);
   const lifted = turn.find((entry) => entry.kind === 'weatherEnded' && entry.data?.primal);
-  assert.deepEqual(lit?.field, { weather: WEATHER.SUN, primal: true, terrain: null });
-  assert.deepEqual(lifted?.field, { weather: null, primal: false, terrain: null });
+  assert.deepEqual(lit?.field, { weather: WEATHER.SUN, primal: true, terrain: null, rooms: [] });
+  assert.deepEqual(lifted?.field, { weather: null, primal: false, terrain: null, rooms: [] });
 });
 
 test('a wild Pokémon picks its moves at random; a trainer\'s weighs them', options, () => {

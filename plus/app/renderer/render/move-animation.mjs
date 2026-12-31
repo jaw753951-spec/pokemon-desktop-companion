@@ -8,14 +8,17 @@ const RING_S=0.5;
 const X_SCALE=FIELD_WIDTH/512;
 const Y_SCALE=FIELD_HEIGHT/320;
 let catalogue={};
-const ready=loadJson('data','move-animations.json').then(data=>{catalogue=data;}).catch(()=>{});
+const ready=loadJson('data','move-animations.json').then(data=>{
+  catalogue=data;
+  for(const move of LEFT_AWAY)for(const clip of Object.values(catalogue[move]??{}))walkHome(clip);
+  for(const clip of Object.values(catalogue.substitute??{}))makeRoom(clip);
+}).catch(()=>{});
 const images=new Map();
 /**
  * Moves the animations were never made for, played with the nearest one
  * that was: the same kind of blow, in the same colour.
  */
 const BORROWED={
-  'vice-grip':'crush-grip',
   'court-change':'skill-swap',
   'grassy-glide':'leaf-blade',
   'tera-blast':'hyper-beam',
@@ -24,13 +27,80 @@ const BORROWED={
   'nihil-light':'dazzling-gleam',
   'secret-power':'tri-attack',
 };
+/**
+ * The rooms' own pictures, which stay up as the battle's ground once the move
+ * is over (see `battleground.mjs`): the animation opens on the same ones, so
+ * the one runs into the other.
+ */
+const ROOMS={
+  'g920.png':'battle/room-trick.png',
+  'g1037.png':'battle/room-magic.png',
+  'g1123.png':'battle/room-wonder.png',
+};
+/**
+ * Clips made for the far side that colour the wrong Pokémon: the glow of the
+ * one using the move was left on the companion's side, so a foe's Sacred Fire
+ * lit up its target. The ordinary clip is played from the foe's side instead,
+ * as it is for every move with no clip of the foe's own.
+ */
+const WRONG_SIDE=new Set(['sacred-fire opponent','magnetic-flux opponent']);
+/**
+ * Moves whose clips end with their user still away from its place, so that it
+ * was back there between one frame and the next: these are given a way home.
+ */
+const LEFT_AWAY=['body-press','behemoth-blade'];
+/** How many frames the way home takes: as many as a Flying Press's own. */
+const STEPS_HOME=5;
+/** Where the clips' two battlers stand, by their slots: the near side and the far. */
+const HOMES={'-1':[128,224],'-2':[384,96]};
+/**
+ * Lead a clip's battlers from where its last frames leave them to their own
+ * places and shapes, a step a frame. A clip that already ends on them standing
+ * there keeps that frame as the last; the pictures of the move itself end
+ * where they always did.
+ *
+ * @param {any} clip changed in place
+ */
+export function walkHome(clip) {
+  const battlers=(frame)=>frame.filter((cel)=>cel[0]<0);
+  const stands=(cel)=>cel[1]===HOMES[cel[0]][0]&&cel[2]===HOMES[cel[0]][1]&&cel[3]===100&&cel[4]===100;
+  const frames=clip.frames,last=frames[frames.length-1];
+  if(battlers(last).every(stands))frames.pop();
+  const from=battlers(frames[frames.length-1]);
+  for(let step=1;step<=STEPS_HOME+1;step++){
+    const part=step/(STEPS_HOME+1);
+    frames.push(from.map((cel)=>{
+      const [x,y]=HOMES[cel[0]];
+      const to=[cel[0],x,y,100,100];
+      return cel.map((value,index)=>index>0&&index<5?Math.round(value+(to[index]-value)*part):value);
+    }));
+  }
+}
+/** How many of a Substitute's frames its user takes to shrink out of sight. */
+const MAKES_ROOM=4;
+/**
+ * Keep of a Substitute's clip only its user going out of sight. The rest of it
+ * drops a doll and takes it away again; here the doll that lands stays, so it
+ * is the battler's to show (see `Battler.raiseDoll`).
+ *
+ * @param {any} clip changed in place
+ */
+function makeRoom(clip) {
+  clip.frames=clip.frames.slice(0,MAKES_ROOM).map((frame)=>frame.filter((cel)=>cel[0]<0));
+  clip.events=clip.events.filter((event)=>event[0]<MAKES_ROOM);
+}
+/** The sheet a move's animation is drawn from, once the catalogue is in. */
+export const sheetOf=(move)=>ready.then(()=>clipsOf(move)?.normal?.sheet).then((sheet)=>{
+  if(!sheet)throw new Error('No animation sheet for '+move);
+  return ROOT+sheet;
+});
 const clipsOf=(move)=>catalogue[move]??catalogue[BORROWED[move]];
 
 function image(file) {
   if (!file) return null;
   if(!images.has(file)) {
     const resource=new Image();
-    resource.src=url('assets',ROOT+file);
+    resource.src=url('assets',ROOMS[file]??ROOT+file);
     if(images.size>=80)images.delete(images.keys().next().value);
     images.set(file,resource);
   }
@@ -80,6 +150,8 @@ export class MoveAnimation {
     this.bringsBack=false;
     /** The battler a charge turn's animation takes out of sight — up on a Fly — which stays so after it. @type {any} */
     this.leaver=null;
+    /** Called once, as it stops. @type {(()=>void)|null} */
+    this.onStop=null;
     /** The two layers, as Essentials keeps them: a picture, and a plain colour for when there is none. */
     this.layers=[0,1].map(()=>({file:null,ox:0,oy:0,opacity:0,color:[0,0,0,0],plane:{opacity:0,color:[0,0,0,255]},old:null}));
     this.timingFrame=-1;
@@ -87,13 +159,19 @@ export class MoveAnimation {
     warm(clip,audio);
     this.update(0);
   }
-  static start(move,side,charging,player,foe,playerSpot,foeSpot,audio,self=false) {
+  /**
+   * @param {string} [variant] a clip the move has beside its ordinary one: a
+   *   Weather Ball's for the weather, a Future Sight coming down
+   *   (`landing`). A move without it plays the ordinary one.
+   */
+  static start(move,side,charging,player,foe,playerSpot,foeSpot,audio,self=false,variant='') {
     const variants=clipsOf(move);
     if(!variants)return null;
     const opp=side==='foe';
-    const dedicated=opp && Boolean(charging?variants.chargeOpponent:variants.opponent);
-    const clip=charging ? (dedicated?variants.chargeOpponent:variants.charge)
-      : (dedicated?variants.opponent:variants.normal);
+    const kind=charging?'charge':variant&&variants[variant]?variant:'normal';
+    const farSide=kind==='normal'?'opponent':kind+'Opponent';
+    const dedicated=opp && Boolean(variants[farSide]) && !WRONG_SIDE.has(move+' '+farSide);
+    const clip=variants[dedicated?farSide:kind];
     if(!clip)return null;
     const reverse=opp&&!dedicated;
     const user=reverse?foe:player, target=reverse?player:foe;
@@ -119,8 +197,10 @@ export class MoveAnimation {
     return over<=0?1:Math.max(0,1-over/Math.max(1,this.tail));
   }
   stop(){
-    if(this.active)this.leaver?.vanish();
+    if(!this.active)return;
     this.active=false;
+    this.leaver?.vanish();
+    this.onStop?.();
   }
   update(delta) {
     if(!this.active)return;
@@ -216,7 +296,10 @@ export class MoveAnimation {
       ctx.fillRect(0,0,FIELD_WIDTH,FIELD_HEIGHT);
     }
     const art=image(layer.file);
-    if(art&&layer.opacity>0){
+    if(art&&layer.opacity>0&&ROOMS[layer.file]){
+      ctx.globalAlpha=Math.min(1,layer.opacity/255)*fade;
+      ctx.drawImage(art,0,0,FIELD_WIDTH,FIELD_HEIGHT);
+    } else if(art&&layer.opacity>0){
       const width=Math.max(1,Math.round(art.naturalWidth*X_SCALE)),height=Math.max(1,Math.round(art.naturalHeight*Y_SCALE));
       const picture=tinted(art,width,height,layer.color);
       ctx.globalAlpha=Math.min(1,layer.opacity/255)*fade;

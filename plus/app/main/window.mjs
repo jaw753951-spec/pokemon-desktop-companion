@@ -75,7 +75,8 @@ export function createWindow(settings) {
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    skipTaskbar: true,
+    // On the taskbar while it runs, like any other program.
+    skipTaskbar: false,
     autoHideMenuBar: true,
     useContentSize: true,
     webPreferences: {
@@ -98,8 +99,7 @@ export function createWindow(settings) {
   // screen. The options above take those away from the window's own controls,
   // but a window manager can still force them — a keyboard shortcut, a menu
   // on the window, a double-click some desktops honour on any window — so
-  // each is undone the moment it happens. A minimized companion would be lost
-  // besides: it has no taskbar entry to bring it back by.
+  // each is undone the moment it happens.
   current.on('minimize', () => current?.restore());
   current.on('maximize', () => current?.unmaximize());
   current.on('enter-full-screen', () => current?.setFullScreen(false));

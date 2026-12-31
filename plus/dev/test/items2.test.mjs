@@ -82,7 +82,8 @@ test('each ball earns its bonus only where it should', options, () => {
   assert.equal(ballBonus('net-ball', settled('caterpie', 5), { areaTags: ['forest'] }), 5.25);
   assert.equal(ballBonus('net-ball', settled('caterpie', 5), { areaTags: ['cave'] }), 0.6);
   assert.equal(ballBonus('net-ball', onix, { areaTags: ['water'] }), 0.6);
-  assert.equal(ballBonus('quick-ball', onix, { throws: 0 }), 7.5);
+  // A Quick Ball gives up one of its 7.5, being in its element on every catch.
+  assert.equal(ballBonus('quick-ball', onix, { throws: 0 }), 6.5);
   assert.equal(ballBonus('quick-ball', onix, { throws: 1 }), 0.6);
   assert.equal(ballBonus('dusk-ball', onix, { time: 'night' }), 4.5);
   assert.equal(ballBonus('dusk-ball', onix, { time: 'day', areaTags: ['cave'] }), 4.5);

@@ -61,6 +61,47 @@ test('it heals when the health has run low, not at the top of it', options, () =
   assert.equal(foePicks(battle), 'soft-boiled');
 });
 
+test('it never heals twice running while it has anything else to use', options, () => {
+  const low = (/** @type {Battle} */ battle) => {
+    const foe = /** @type {any} */ (battle.foe);
+    foe.pokemon.hp = Math.floor(maxHp(foe.pokemon) * 0.3);
+    return foe;
+  };
+  const battle = fight(settled('eevee', 30, ['tackle']), settled('chansey', 30, ['pound', 'soft-boiled', 'moonlight']));
+  const foe = low(battle);
+  assert.ok(['soft-boiled', 'moonlight'].includes(foePicks(battle)));
+  // Neither the same one again nor the other one.
+  foe.lastMove = 'soft-boiled';
+  assert.equal(foePicks(battle), 'pound');
+  // After anything else, it may.
+  foe.lastMove = 'pound';
+  assert.equal(battle.stillAllowed(foe, foe.pokemon.moves).length, 3);
+
+  // A Rest, a Roost and a Wish count; what only heals on the side does not.
+  const open = (/** @type {string} */ last, /** @type {string} */ slug) => {
+    foe.lastMove = last;
+    return battle.stillAllowed(foe, [{ move: 'pound', pp: 5 }, { move: slug, pp: 5 }], { judging: false }).some((slot) => slot.move === slug);
+  };
+  for (const slug of ['rest', 'roost', 'wish', 'moonlight', 'life-dew']) assert.ok(!open(slug, slug), slug);
+  for (const slug of ['giga-drain', 'drain-punch', 'strength-sap', 'leech-seed']) {
+    assert.ok(open(slug, slug), slug);
+    assert.ok(open('moonlight', slug), slug);
+  }
+
+  // With nothing but healing left, it heals.
+  const only = fight(settled('eevee', 30, ['tackle']), settled('chansey', 30, ['soft-boiled']));
+  low(only).lastMove = 'soft-boiled';
+  assert.equal(foePicks(only), 'soft-boiled');
+
+  // A wild one is held to it too; the companion's own setting is not.
+  const wild = fight(settled('eevee', 30, ['tackle', 'moonlight']), settled('chansey', 30, ['pound', 'soft-boiled']), false);
+  low(wild).lastMove = 'soft-boiled';
+  for (let i = 0; i < 30; i++) assert.equal(foePicks(wild), 'pound');
+  wild.player.lastMove = 'moonlight';
+  assert.equal(wild.stillAllowed(wild.player, wild.movesOf(wild.player)).some((slot) => slot.move === 'moonlight'),
+    !wild.alreadyInPlace(wild.player, /** @type {any} */ (wild.foe), 'moonlight'));
+});
+
 test('it sets up while there is time, and stops once it has', options, () => {
   // A Swarm Scyther: a Technician's Quick Attack hits half as hard again, and
   // is then nearly as good as the dance.

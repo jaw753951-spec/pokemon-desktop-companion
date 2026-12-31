@@ -12,7 +12,7 @@ import { NEEDS_ASSETS, useRealGameData } from './helpers/data.mjs';
 import { settled } from './helpers/fixtures.mjs';
 import { Rng } from '../../app/renderer/core/rng.mjs';
 import { ALCREMIE_LOOKS } from '../../app/shared/alcremie.mjs';
-import { artOf, gameData, speciesIdBySlug } from '../../app/renderer/core/data.mjs';
+import { artOf, gameData, speciesIdBySlug, speciesOf } from '../../app/renderer/core/data.mjs';
 import { Battle } from '../../app/renderer/engine/battle.mjs';
 import { restoreHeldItem } from '../../app/renderer/engine/items.mjs';
 import {
@@ -22,6 +22,7 @@ import {
   maxHp,
   resetToLevel,
 } from '../../app/renderer/engine/pokemon.mjs';
+import { experienceForLevel } from '../../app/renderer/engine/stats.mjs';
 import { defaultAutoBattle, leagueOpen, Session } from '../../app/renderer/engine/session.mjs';
 import { rollWildPokemon } from '../../app/renderer/engine/encounter.mjs';
 import { buildParty, resolveLeague } from '../../app/renderer/scenes/league.mjs';
@@ -42,7 +43,13 @@ test('badges and the champion title belong to the Pokémon that won them', optio
 
   session.champion = true;
   assert.equal(session.active.champion, true);
+  // The League opens again to the one it crowned at level 100, not before.
+  const { growthRate } = speciesOf(4);
   assert.equal(leagueOpen(session), false);
+  session.active.experience = experienceForLevel(growthRate, 99);
+  assert.equal(leagueOpen(session), false);
+  session.active.experience = experienceForLevel(growthRate, 100);
+  assert.equal(leagueOpen(session), true);
 
   // Another Pokémon walks out with nothing: no badge, no crown, no League.
   session.switchActive(0);

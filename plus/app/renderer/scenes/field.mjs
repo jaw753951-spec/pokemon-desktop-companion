@@ -21,7 +21,7 @@ import { loadImage, loadSprite } from '../core/assets.mjs';
 import { artOf, gameData, speciesOf, spriteKey } from '../core/data.mjs';
 import { nameOf, walkSteps } from '../engine/pokemon.mjs';
 import { megaStage } from '../render/mega-entrance.mjs';
-import { companionMotion, motionFrame, onFoot } from '../render/companion-motion.mjs';
+import { bobs, companionMotion, motionFrame, onFoot } from '../render/companion-motion.mjs';
 
 import { name as localized, t } from '../core/i18n.mjs';
 import { eventModifiers, healAfterBattle, restockBerry } from '../engine/items.mjs';
@@ -63,9 +63,6 @@ const CROSSING_AFTER_BATTLE_MS = 1000;
 
 /** Field pixels to a step: one tile of the map. */
 const STEP_PX = 16;
-
-/** How much faster than its ordinary walk the feet ever go, however hurried the road. */
-const STEP_PACE = 1.12;
 
 /**
  * What the road needs to know of a Pokémon to move its picture. A copy, since
@@ -120,8 +117,13 @@ export function fieldScene(session) {
   /** What the picture on screen is of, which a Mega Evolution changes before its own is loaded. */
   let companionLook = lookOf(session.active);
   let offset = 0;
-  /** The road walked at a walking pace, which the steps go by: hurrying along it does not hurry the feet. */
-  let stepDistance = 0;
+  /**
+   * The clock the companion's motions with no steps in them run on — wings
+   * beating, a glide, the bob of one standing — in milliseconds. It runs as
+   * fast as the road goes by, so a hurry shows on a flier as it does on feet,
+   * which go by the ground covered.
+   */
+  let motionTime = 0;
   /**
    * Set while a battle, the capture screen or the league is on top: those
    * replace the view, so the walk and its timers stop with it.
@@ -604,8 +606,8 @@ export function fieldScene(session) {
       // on the view it landed.
       //
       // Held rather than counted, and released rather than spent: the road
-      // runs fast while the pointer is down and glides back to its own pace
-      // within a second of it coming up. A stock of clicks that drained
+      // runs fast while the pointer is down and is back at its own pace a
+      // fifth of a second after it comes up. A stock of clicks that drained
       // afterwards had the companion sprinting for seconds after the player
       // had stopped asking it to.
       onPointerDown = (event) => {
@@ -702,15 +704,16 @@ export function fieldScene(session) {
       // those never reaches here.
       boost = nextBoost(boost, boosting, deltaMs);
       const walking = events?.walking ?? true;
+      const pace = walking ? boostPace(boost, HOLD_BOOST_WALK) : 1;
+      motionTime += deltaMs * pace;
       if (walking) {
         const from = offset;
-        offset += (WALK_SPEED * boostPace(boost, HOLD_BOOST_WALK) * deltaMs) / 1000;
+        offset += (WALK_SPEED * pace * deltaMs) / 1000;
         // Never past whatever is being walked up to: a long frame would carry
         // the companion a few pixels beyond the spot, which at a door leaves
         // it standing at the side of the doorway instead of in it.
         const stop = events?.stopAt;
         if (stop !== null && stop !== undefined && offset > stop) offset = stop;
-        if (offset > from) stepDistance += Math.min(offset - from, (WALK_SPEED * STEP_PACE * deltaMs) / 1000);
         // A tile of road is a step, the way the games count them.
         if (session.active && offset > from) walkSteps(session.active, (offset - from) / STEP_PX);
       }
@@ -836,15 +839,17 @@ export function fieldScene(session) {
     const shown = Boolean(companion && showActor && !events?.hidesActor && alpha > 0);
     const stop = events?.stopAt;
     const moving = !paused && (events?.walking ?? true) && (stop == null || offset < stop);
-    const lift = events?.actorLift ?? null;
+    const { motion } = companionLook;
+    // A bob on top of a glide is two beats at once, which reads as a tremble:
+    // whatever floats goes on floating while it gathers.
+    const lift = events?.gathering && !bobs(motion) ? null : events?.actorLift ?? null;
     const carried = events?.carried ?? null;
     const scale = actorScale(companion, session.active);
     // Walking, it changes as it covers ground — the hop, the dust; standing,
     // as it bobs, or as whatever it is busy with lifts it.
-    const pose = moving ? `walk${stepDistance}` : lift !== null ? `lift${lift}` : `bob${idleBob(session.playtime)}`;
-    const { motion } = companionLook;
+    const pose = moving ? `walk${offset}` : lift !== null ? `lift${lift}` : `bob${idleBob(motionTime)}`;
     const actorKey = [
-      onFoot(motion) ? '' : motionFrame(session.playtime),
+      onFoot(motion) ? '' : motionFrame(motionTime),
       shown ? `${companionSpriteId}|${scale}|${pose}|${lift ?? ''}|${alpha}` : 'none',
       carried ? carried.icon : '',
       megaStage.hidingCompanion ? 'mega' : '',
@@ -867,14 +872,14 @@ export function fieldScene(session) {
           const walk = {
             x: COMPANION_X,
             y: groundY(),
-            distance: stepDistance,
+            distance: offset,
             moving,
             ...companionLook,
             // Standing still in front of a berry tree for ten seconds reads as
             // a frozen game; the bob says it is picking.
             lift,
             scale,
-            time: session.playtime,
+            time: motionTime,
           };
           // Faded as it steps through a doorway, shadow and all.
           context.globalAlpha *= alpha;
