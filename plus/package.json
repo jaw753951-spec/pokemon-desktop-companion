@@ -1,0 +1,11 @@
+{
+  "name": "pokemon-desktop-companion",
+  "version": "1.0.5",
+  "private": true,
+  "description": "Pokémon Desktop Companion — a non-commercial fan-made desktop tamagotchi",
+  "type": "module",
+  "main": "app/main/main.mjs",
+  "desktopName": "pokemon-desktop-companion.desktop",
+  "author": "jaw753951-spec",
+  "license": "UNLICENSED"
+}

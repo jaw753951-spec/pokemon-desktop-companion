@@ -1,0 +1,1 @@
+for(let i=0;i<300;i++){ const c=document.querySelector(".friend-countdown"); if(document.querySelector(".friend-move") && document.querySelector(".friend-turn-lower") && c && /\d/.test(c.textContent)) break; await wait(150);}

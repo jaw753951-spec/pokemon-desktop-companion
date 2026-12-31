@@ -1,0 +1,13 @@
+Running Two Windows on the Same PC
+
+1. Start Pokemon Desktop Companion as usual. This first window uses your usual save.
+2. Start it once more. A second window opens with a separate profile. Start a new game there if it has no save yet.
+   Only two windows open at a time: starting it a third time brings the second window forward.
+3. Enter the game in both windows and click "Friends" next to "Settings".
+4. In the first window, choose Battle or Trade and create a room.
+5. Copy the invite code that starts with 127.0.0.1.
+6. Paste the code into the second window and select "Join".
+
+To trade a Pokemon, place it in the Box first.
+If the windows overlap, drag one by its top edge.
+If you close the first window while the second is open, the next start opens your usual save again.

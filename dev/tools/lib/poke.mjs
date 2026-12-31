@@ -104,7 +104,10 @@ export function latestFlavorText(entries, language, textKey = 'flavor_text') {
  * @param {string} text
  */
 export function isRetiredPlaceholder(text) {
-  return /^dummy data$|can.t be used\. It.s recommended|사용할 수 없는 기술입니다|使えない技です|使用できない技です|无法使用的招式|無法使用的招式|kann nicht eingesetzt werden|ne peut pas être utilisée|non può essere usata|no se puede usar/i.test(
+  // The Japanese line is spaced with full-width spaces ("この技は　使えません",
+  // and in kana "このわざは　つかえません"), which the clean-up below turns
+  // into ordinary ones; the Chinese ones name "this move" outright.
+  return /^dummy data$|can.t be used\. It.s recommended|사용할 수 없는 기술입니다|この(?:技|わざ)は ?(?:使|つか)えません|使えない技です|使用できない技です|无法使用(?:的|这个)招式|無法使用(?:的|此)招式|kann nicht eingesetzt werden|ne peut pas être utilisée|non può essere usata|no se puede usar/i.test(
     // The dumps keep their line breaks as a literal backslash-n.
     String(text ?? '').replace(/\\n|\s+/g, ' '),
   );
