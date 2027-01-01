@@ -92,14 +92,17 @@ function makeRoom(clip) {
 }
 /**
  * Clips that lay one picture over the whole screen out of cels: a Fissure's
- * ground, which cracks open under the target. It was drawn for the 512×288
- * battle area the animations were made on, where the field here stands for
- * 512×320, so the picture stopped short — a strip of the battleground showing
- * under it — and its two rows of pieces overlapped. Played from the far side,
- * each piece went to its mirrored place without being turned round itself, so
- * the ground came apart into blocks with a gap through them.
+ * ground, which cracks open under the target, and the wash a Luster Purge and
+ * a Searing Shot throw over everything, one piece repeated. They were drawn
+ * for the 512×288 battle area the animations were made on, where the field
+ * here stands for 512×320, so the picture stopped short — a strip of the
+ * battleground showing under it — and its two rows of pieces overlapped, a
+ * brighter band across the screen wherever the wash was faint. Played from
+ * the far side, each piece went to its mirrored place without being turned
+ * round itself, so a Fissure's ground came apart into blocks with a gap
+ * through them. Every cel these clips fix to the screen is a piece of it.
  */
-const WHOLE_SCREEN=['fissure'];
+const WHOLE_SCREEN=['fissure','luster-purge','searing-shot'];
 /** How tall the screen was that the whole-screen pictures were drawn for. */
 const DRAWN_HEIGHT=288;
 /**

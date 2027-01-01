@@ -77,3 +77,25 @@ test('a Fissure lays its ground over the whole field, its two rows meeting', loo
   // The bottom row's pieces are the top half of their cells: the picture ends where the field does.
   assert.ok(Math.abs(rows[1] - FIELD_HEIGHT) < 0.5, `the ground should reach the bottom, not stop at ${rows[1]}`);
 });
+
+test('a Luster Purge and a Searing Shot wash the whole field, with no band where the rows of it meet', looks, async () => {
+  const { FIELD_WIDTH, FIELD_HEIGHT } = await import('../../app/shared/constants.mjs');
+  const half = (192 / 2) * (FIELD_WIDTH / 512);
+  for (const move of ['luster-purge', 'searing-shot']) {
+    for (const side of ['player', 'foe']) {
+      const animation = /** @type {any} */ (await start(move, side, ''));
+      assert.equal(animation.clip.wholeScreen, true, move);
+      let washed = 0;
+      for (const frame of animation.clip.frames) {
+        const rows = [...new Set(frame.filter((/** @type {any} */ cel) => cel[0] >= 0 && cel[10] === 4)
+          .map((/** @type {any} */ cel) => animation.point(cel).y))].sort((a, b) => a - b);
+        if (rows.length < 2) continue;
+        washed++;
+        assert.equal(rows.length, 2, `${move} ${side}`);
+        assert.ok(Math.abs(rows[1] - rows[0] - 2 * half) < 0.5, `${move} ${side}: the rows should meet, ${rows[1] - rows[0]} apart`);
+        assert.ok(rows[0] - half <= 0.5 && rows[1] + half >= FIELD_HEIGHT - 0.5, `${move} ${side}: the wash should cover the field`);
+      }
+      assert.ok(washed > 10, `${move} ${side}`);
+    }
+  }
+});
