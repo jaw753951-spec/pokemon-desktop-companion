@@ -12,6 +12,7 @@ const ready=loadJson('data','move-animations.json').then(data=>{
   catalogue=data;
   for(const move of LEFT_AWAY)for(const clip of Object.values(catalogue[move]??{}))walkHome(clip);
   for(const clip of Object.values(catalogue.substitute??{}))makeRoom(clip);
+  for(const move of WHOLE_SCREEN)for(const clip of Object.values(catalogue[move]??{}))fillScreen(clip);
 }).catch(()=>{});
 const images=new Map();
 /**
@@ -88,6 +89,30 @@ const MAKES_ROOM=4;
 function makeRoom(clip) {
   clip.frames=clip.frames.slice(0,MAKES_ROOM).map((frame)=>frame.filter((cel)=>cel[0]<0));
   clip.events=clip.events.filter((event)=>event[0]<MAKES_ROOM);
+}
+/**
+ * Clips that lay one picture over the whole screen out of cels: a Fissure's
+ * ground, which cracks open under the target. It was drawn for the 512×288
+ * battle area the animations were made on, where the field here stands for
+ * 512×320, so the picture stopped short — a strip of the battleground showing
+ * under it — and its two rows of pieces overlapped. Played from the far side,
+ * each piece went to its mirrored place without being turned round itself, so
+ * the ground came apart into blocks with a gap through them.
+ */
+const WHOLE_SCREEN=['fissure'];
+/** How tall the screen was that the whole-screen pictures were drawn for. */
+const DRAWN_HEIGHT=288;
+/**
+ * Spread a whole-screen clip's pieces down to fill the field, and mark it to
+ * be turned round whole on the far side (see `drawCells`).
+ *
+ * @param {any} clip changed in place
+ */
+export function fillScreen(clip) {
+  clip.wholeScreen=true;
+  for(const frame of clip.frames)for(const cel of frame){
+    if(cel[0]>=0&&cel[10]===4)cel[2]=Math.round(cel[2]*320/DRAWN_HEIGHT);
+  }
 }
 /** The sheet a move's animation is drawn from, once the catalogue is in. */
 export const sheetOf=(move)=>ready.then(()=>clipsOf(move)?.normal?.sheet).then((sheet)=>{
@@ -430,7 +455,8 @@ export class MoveAnimation {
       blendInto(ctx,blend,coloured?0:this.clip.hue);
       ctx.translate(Math.round(x),Math.round(y));
       ctx.rotate(-angle*Math.PI/180);
-      const mirror=Boolean(flip)!==(this.direction<0&&cel[10]===3);
+      const turned=cel[10]===3||(cel[10]===4&&this.clip.wholeScreen);
+      const mirror=Boolean(flip)!==(this.direction<0&&turned);
       ctx.scale(zx/100*X_SCALE*(mirror?-1:1),zy/100*X_SCALE);
       if(coloured)ctx.drawImage(coloured,-CELL_SIZE/2,-CELL_SIZE/2,CELL_SIZE,CELL_SIZE);
       else ctx.drawImage(sheet,sx,sy,CELL_SIZE,CELL_SIZE,-CELL_SIZE/2,-CELL_SIZE/2,CELL_SIZE,CELL_SIZE);

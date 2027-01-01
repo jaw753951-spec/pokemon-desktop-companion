@@ -4589,11 +4589,12 @@ export class Battle {
     const status = move.damageClass === 'status';
     if (defender.volatile.protectTurn === this.turn) {
       const own = defender.volatile.protectMove ?? 'protect';
-      // A Mat Block stops attacks and nothing else. And a guard is something
+      // A Mat Block stops attacks and nothing else, and so do the guards that
+      // charge a stage or a burn (`attacksOnly`). And a guard is something
       // to hide behind, not something to stand behind while the other side
       // helps itself — a move aimed at its user goes through.
       const stops = !status ||
-        (own !== 'mat-block' &&
+        (own !== 'mat-block' && !PROTECT_MOVES[own]?.attacksOnly &&
           ((move.statChanges ?? []).some((change) => change.change < 0) || (move.meta?.ailment ?? 'none') !== 'none'));
       if (stops) return own;
     }

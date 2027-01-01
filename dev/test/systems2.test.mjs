@@ -346,6 +346,25 @@ test('a Spiky Shield charges whatever touched it', options, () => {
   assert.ok(foe.hp < before, 'the Pokémon that ran into it should have paid');
 });
 
+test('the guards that charge a stage or a burn stop attacks and let status moves through', options, () => {
+  const growled = (/** @type {string} */ guard) => {
+    const battle = fight(settled(PIKACHU, 50, [guard]), settled(GEODUDE, 50, ['growl']));
+    const log = battle.takeTurn();
+    return { stopped: log.some((entry) => entry.kind === 'protected'), atk: battle.player.stages.atk };
+  };
+  assert.deepEqual(growled('protect'), { stopped: true, atk: 0 });
+  assert.deepEqual(growled('spiky-shield'), { stopped: true, atk: 0 });
+  for (const guard of ['burning-bulwark', 'kings-shield', 'obstruct', 'silk-trap']) {
+    assert.deepEqual(growled(guard), { stopped: false, atk: -1 }, guard);
+  }
+
+  // An attack is still stopped, and burns what touched it.
+  const foe = settled(GEODUDE, 50, ['tackle']);
+  const battle = fight(settled(PIKACHU, 50, ['burning-bulwark']), foe);
+  assert.ok(battle.takeTurn().some((entry) => entry.kind === 'protected'));
+  assert.equal(foe.status, 'brn');
+});
+
 test('a move can be taken away', options, () => {
   const player = settled(PIKACHU, 50, ['taunt', 'thunderbolt']);
   const foe = settled(GEODUDE, 60, ['defense-curl', 'tackle']);

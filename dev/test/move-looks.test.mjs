@@ -62,3 +62,18 @@ test('no clip that was mended points past the picture it is drawn from', looks, 
     }
   }
 });
+
+test('a Fissure lays its ground over the whole field, its two rows meeting', looks, async () => {
+  const animation = /** @type {any} */ (await start('fissure', 'player', ''));
+  assert.equal(animation.clip.wholeScreen, true);
+  const { FIELD_WIDTH, FIELD_HEIGHT } = await import('../../app/shared/constants.mjs');
+  // A piece is 192 across in the clip's measure, drawn at the field's width.
+  const half = (192 / 2) * (FIELD_WIDTH / 512);
+  const rows = [...new Set(animation.clip.frames[0].filter((/** @type {any} */ cel) => cel[0] >= 0 && cel[6] === 0)
+    .map((/** @type {any} */ cel) => animation.point(cel).y))].sort((a, b) => a - b);
+  assert.equal(rows.length, 2);
+  assert.ok(Math.abs(rows[0] - half) < 0.5, `the ground starts at the top, not ${rows[0] - half}`);
+  assert.ok(Math.abs(rows[0] + half - (rows[1] - half)) < 0.5, 'the rows should meet');
+  // The bottom row's pieces are the top half of their cells: the picture ends where the field does.
+  assert.ok(Math.abs(rows[1] - FIELD_HEIGHT) < 0.5, `the ground should reach the bottom, not stop at ${rows[1]}`);
+});

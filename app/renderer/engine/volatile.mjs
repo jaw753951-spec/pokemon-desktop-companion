@@ -153,9 +153,11 @@ export function oppositeGenders(one, other) {
  * eighth of its health while a King's Shield costs it a stage of Attack. So
  * the eight of them are named, with the price each one charges for touching
  * it — `damage` as a fraction of the attacker's maximum, `stat` as a stage it
- * takes off, `status` as a condition it hands over.
+ * takes off, `status` as a condition it hands over. The four that came with
+ * a price of a stage or a burn are `attacksOnly`: like a Mat Block, they stop
+ * attacks and let a status move through, where a Protect stops both.
  *
- * @type {Record<string, {damage?: number, stat?: string, stages?: number, status?: string}>}
+ * @type {Record<string, {damage?: number, stat?: string, stages?: number, status?: string, attacksOnly?: boolean}>}
  */
 export const PROTECT_MOVES = {
   protect: {},
@@ -163,10 +165,10 @@ export const PROTECT_MOVES = {
   'max-guard': {},
   'spiky-shield': { damage: 1 / 8 },
   'baneful-bunker': { status: 'psn' },
-  'burning-bulwark': { status: 'brn' },
-  'kings-shield': { stat: 'atk', stages: -1 },
-  obstruct: { stat: 'def', stages: -2 },
-  'silk-trap': { stat: 'spe', stages: -1 },
+  'burning-bulwark': { status: 'brn', attacksOnly: true },
+  'kings-shield': { stat: 'atk', stages: -1, attacksOnly: true },
+  obstruct: { stat: 'def', stages: -2, attacksOnly: true },
+  'silk-trap': { stat: 'spe', stages: -1, attacksOnly: true },
 };
 
 /**
